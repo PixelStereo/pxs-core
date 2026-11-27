@@ -25,7 +25,6 @@ struct Preset {
 
     std::string name;
     std::string scope; // selected capture scope in the preset library
-    std::map<std::string, std::string> timelines; // stable timeline id -> JSON definition, restored by the application's timeline host
     std::map<std::string, std::string> values; // address -> its VALUE, a JSON array (one entry per argument)
     std::vector<Action> actions;               // done after the values, in this order
 
