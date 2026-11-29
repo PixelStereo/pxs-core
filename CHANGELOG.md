@@ -3,6 +3,17 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
+## 0.21.0
+
+### Changed
+- Breaking: the direction is a property of the patch, not of the endpoint. A MIDI port is one endpoint with an input and an output; an OSC
+  socket sends and receives. `Patch` gains `direction` (in or out) and `channel` (an audio channel, from 1).
+- Breaking: two kinds are added. `Timecode` is a device kind with no addresses (MTC on a MIDI endpoint, LTC on an audio endpoint). `Audio`
+  is an endpoint kind (an audio device by its name, `@default` for the system's).
+- Breaking: `defaultEndpoint(kind)` replaces `defaultEndpoint(kind, direction)`.
+- One table decides what may be patched: `allowed(device kind, endpoint kind, direction)`. `Registry::patchProblem` reads it.
+- Saved endpoints have no `direction`; saved patches have `direction` and `channel`. Files of the previous form are not read.
+
 ## 0.20.0
 
 ### Changed
