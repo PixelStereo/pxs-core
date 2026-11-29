@@ -152,6 +152,34 @@ bool Address::operator==(const Address &o) const
     return std::tie(path, min, max, type, channel, fine, message, number) == std::tie(o.path, o.min, o.max, o.type, o.channel, o.fine, o.message, o.number);
 }
 
+// A new device of a kind, with one address to start from
+std::optional<Device> defaultDevice(Kind kind)
+{
+    Device d;
+    d.kind = kind;
+    Address a;
+    switch (kind) {
+    case Kind::Osc:
+        d.name = "OSC device";
+        d.host = "127.0.0.1";
+        d.port = 9001;
+        a.path = "/value";
+        break;
+    case Kind::Dmx:
+        d.name = "DMX fixture";
+        a.path = "/dimmer";
+        break;
+    case Kind::Midi:
+        d.name = "MIDI device";
+        a.path = "/cc/1";
+        a.number = 1;
+        break;
+    case Kind::OscQuery: return std::nullopt;
+    }
+    d.addresses.push_back(std::move(a));
+    return d;
+}
+
 const Address *Device::address(std::string_view path) const
 {
     for (const Address &a : addresses)
