@@ -6,8 +6,9 @@ package. A consumer pins a **tag**, never a branch and never a commit that is no
 ## Cut a release
 
 1. Everything for the release is merged on `main` and CI is green. Squash-merge is fine: the tag is made on `main`.
-2. Update `CHANGELOG.md` (move the entries under the new version) and `project(pxs-core VERSION x.y.z)` in `CMakeLists.txt`.
-3. Merge that, then tag the merge commit on `main`:
+2. Run `scripts/set_version.sh x.y.z` to update `VERSION` and `dart/pubspec.yaml` together and validate the result.
+   Update `CHANGELOG.md` and include the version files in the release PR.
+3. After the release PR passes CI and is merged, tag the merge commit on `main`:
    ```sh
    git tag -a v0.9.1 -m "pxs-core 0.9.1" && git push origin v0.9.1
    ```
