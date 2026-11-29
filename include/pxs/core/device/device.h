@@ -83,6 +83,9 @@ struct Device {
     bool operator!=(const Device &o) const { return !(*this == o); }
 };
 
+// A manual device with one starting address. OSCQuery requires an explicit host and port.
+std::optional<Device> defaultDevice(Kind kind);
+
 // ---- what a value is on the wire
 
 // The value as 0..1 of the address's range (clamped; an empty range: 0)
