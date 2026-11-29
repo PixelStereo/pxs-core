@@ -3,6 +3,19 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
+## 0.20.0
+
+### Changed
+- Breaking: the device model is three layers. A `Device` is what an application addresses (OSC addresses, DMX circuits, MIDI
+  messages). An `Endpoint` is an IN or OUT point of the transport (OSC or OSCQuery host and port, a MIDI port, a DMX output). A
+  `Patch` connects a device to an endpoint, and for DMX gives the universe and the start address. A DMX fixture may be patched on
+  several outputs.
+- MIDI channels belong to each address, not to the device.
+- The registry keeps devices and endpoints under one id space and reports DMX overlaps per output and universe.
+
+### Removed
+- Device JSON in the previous form (host, port, universe and start on the device). Files of the previous form are not read.
+
 ## 0.18.0
 
 ### Added
