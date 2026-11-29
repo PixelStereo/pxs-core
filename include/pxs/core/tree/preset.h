@@ -38,7 +38,7 @@ struct Preset {
     Preset resolved(const Preset &overrides, double fadeOverride = -1) const;
     double duration() const;
 
-    bool isEmpty() const { return values.empty() && actions.empty() && timelines.empty(); }
+    bool isEmpty() const { return values.empty() && actions.empty(); }
     void removeParameter(const std::string &path);
     // The preset as JSON text, and back (a text that is not a JSON object, or members of another type, give what could be read)
     std::string toJson() const;
