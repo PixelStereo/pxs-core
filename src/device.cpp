@@ -363,7 +363,8 @@ std::string Endpoint::key() const
     const std::string prefix = std::string(device::key(kind)) + ":";
     if (kind == Kind::Osc || kind == Kind::OscQuery)
         return prefix + (kind == Kind::OscQuery && !manual ? name : host + ":" + std::to_string(port));
-    if (kind == Kind::Midi) return prefix + midiPort;
+    // A MIDI port is its name; one not chosen yet is told apart by its name (two of them are two endpoints)
+    if (kind == Kind::Midi) return prefix + (midiPort.empty() ? name : midiPort);
     if (kind == Kind::Audio) return prefix + audioDevice;
     return prefix + name;
 }
