@@ -1,4 +1,5 @@
-// Devices: what a value is on the wire of each kind (OSC tags, DMX 8 and 16 bits, MIDI), the checks, the JSON, the ids kept by key
+// Devices, endpoints and patches: what a value is on the wire of each kind (OSC tags, DMX 8 and 16 bits, MIDI), the checks, the JSON,
+// the DMX overlaps, the ids kept by key
 #include "check.h"
 
 #include <pxs/core/device/device.h>
@@ -66,68 +67,91 @@ void dmxOut()
 {
     Device d;
     d.kind = Kind::Dmx;
-    d.start = 10;
+    d.name = "Spot";
     Address dimmer = at("/dimmer");
     dimmer.channel = 1;
     Address pan = at("/pan");
     pan.channel = 2;
     pan.fine = true;
     d.addresses = {dimmer, pan};
+    Patch p;
+    p.endpoint = 5;
+    p.universe = 2;
+    p.start = 10;
+    d.patches = {p};
 
     CHECK(dmxBytes(dimmer, 1) == std::vector<std::uint8_t>{1});
     CHECK(dmxBytes(dimmer, 256) == std::vector<std::uint8_t>{255}); // clamped
     CHECK(dmxBytes(pan, 32768) == (std::vector<std::uint8_t>{128, 0})); // 32768: coarse then fine
     CHECK(dmxBytes(pan, 65535) == (std::vector<std::uint8_t>{255, 255}));
     CHECK(dmxBytes(pan, -270) == (std::vector<std::uint8_t>{0, 0}));
-    const auto fine = dmxBytes(pan, 300); // 300 = 0x012C
-    CHECK(fine == (std::vector<std::uint8_t>{0x01, 0x2C}));
+    CHECK(dmxBytes(pan, 300) == (std::vector<std::uint8_t>{0x01, 0x2C})); // 300 = 0x012C
 
-    CHECK(dmxChannels(d, dimmer) == std::make_pair(10, 1));
-    CHECK(dmxChannels(d, pan) == std::make_pair(11, 2));
+    CHECK(dmxChannels(d, p, dimmer) == std::make_pair(10, 1));
+    CHECK(dmxChannels(d, p, pan) == std::make_pair(11, 2));
     std::array<std::uint8_t, 512> universe{};
-    CHECK(writeDmx(d, dimmer, 255, universe.data(), universe.size()));
-    CHECK(writeDmx(d, pan, 65535, universe.data(), universe.size()));
+    CHECK(writeDmx(d, p, dimmer, 255, universe.data(), universe.size()));
+    CHECK(writeDmx(d, p, pan, 65535, universe.data(), universe.size()));
     CHECK(universe[9] == 255 && universe[10] == 255 && universe[11] == 255 && universe[8] == 0 && universe[12] == 0);
     CHECK(d.footprint() == 3);
-
-    d.start = 511; // pan would take 512 and 513
-    CHECK(dmxChannels(d, pan) == std::make_pair(0, 0));
-    CHECK(!writeDmx(d, pan, 0, universe.data(), universe.size()));
-    CHECK(!d.validate().empty());
-    d.start = 510;
     CHECK(d.validate().empty());
+
+    // The same fixture on a second output at another start address: its own channels there
+    Patch second;
+    second.endpoint = 6;
+    second.universe = 1;
+    second.start = 100;
+    d.patches.push_back(second);
+    CHECK(dmxChannels(d, second, pan) == std::make_pair(101, 2));
+
+    // A 16-bit circuit does not cross the end of its universe
+    Patch last;
+    last.start = 511;
+    d.patches = {last};
+    CHECK(dmxChannels(d, last, pan) == std::make_pair(0, 0));
+    CHECK(!writeDmx(d, last, pan, 0, universe.data(), universe.size()));
+    CHECK(!d.validate().empty());
+    last.start = 510;
+    d.patches = {last};
+    CHECK(d.validate().empty());
+    Patch bad = last;
+    bad.universe = 0;
+    d.patches = {bad};
+    CHECK(!d.validate().empty());
+    bad.universe = 1;
+    bad.start = 513;
+    d.patches = {bad};
+    CHECK(!d.validate().empty());
 }
 
 void midiOut()
 {
-    Device d;
-    d.kind = Kind::Midi;
-    d.midiChannel = 2;
     Address cc = at("/fader");
     cc.number = 7;
-    CHECK(midiBytes(d, cc, 1) == (midi::Bytes{0xB1, 7, 1}));
+    cc.midiChannel = 2;
+    CHECK(midiBytes(cc, 1) == (midi::Bytes{0xB1, 7, 1}));
     Address note = at("/hit");
     note.message = midi::Kind::Note;
     note.number = 60;
-    CHECK(midiBytes(d, note, 127) == (midi::Bytes{0x91, 60, 127}));
-    CHECK(midiBytes(d, note, 0) == midi::noteOff(2, 60));
+    note.midiChannel = 2;
+    CHECK(midiBytes(note, 127) == (midi::Bytes{0x91, 60, 127}));
+    CHECK(midiBytes(note, 0) == midi::noteOff(2, 60));
     Address bend = at("/bend");
     bend.message = midi::Kind::PitchBend;
-    CHECK(midiBytes(d, bend, 8191.5) == midi::pitchBend(2, 0.5));
+    bend.midiChannel = 2;
+    CHECK(midiBytes(bend, 8191.5) == midi::pitchBend(2, 0.5));
     Address program = at("/scene");
     program.message = midi::Kind::ProgramChange;
     program.number = 5;
-    CHECK(midiBytes(d, program, 1) == (midi::Bytes{0xC1, 5}));
-    CHECK(midiBytes(d, program, 0.2).empty());
+    program.midiChannel = 2;
+    CHECK(midiBytes(program, 1) == (midi::Bytes{0xC1, 5}));
+    CHECK(midiBytes(program, 0.2).empty());
 }
 
 void checks()
 {
     Device osc;
     osc.kind = Kind::Osc;
-    CHECK(!osc.validate().empty()); // no host
-    osc.host = "127.0.0.1";
-    osc.port = 9000;
     CHECK(osc.validate().empty()); // no address: open, any path
     osc.addresses = {at("/a"), at("/a")};
     CHECK(!osc.validate().empty()); // twice
@@ -135,8 +159,20 @@ void checks()
     CHECK(!osc.validate().empty()); // no '/'
     Device midi;
     midi.kind = Kind::Midi;
-    midi.midiChannel = 17;
+    Address channel = at("/x");
+    channel.midiChannel = 17;
+    midi.addresses = {channel};
     CHECK(!midi.validate().empty());
+
+    Endpoint out = *defaultEndpoint(Kind::Osc, Direction::Out);
+    CHECK(out.validate().empty() && out.port == 9001);
+    out.host.clear();
+    CHECK(!out.validate().empty());
+    CHECK(!defaultEndpoint(Kind::Dmx, Direction::In)); // a DMX output sends
+    Endpoint dmxIn;
+    dmxIn.kind = Kind::Dmx;
+    dmxIn.direction = Direction::In;
+    CHECK(!dmxIn.validate().empty());
 }
 
 void json()
@@ -145,29 +181,54 @@ void json()
     d.id = 7;
     d.kind = Kind::Dmx;
     d.name = "Spot";
-    d.universe = 2;
-    d.start = 33;
     Address pan = at("/pan");
     pan.channel = 3;
     pan.fine = true;
     d.addresses = {pan};
+    d.patches = {Patch{4, 2, 33}, Patch{9, 1, 1}};
     const auto back = fromJson(toJson(d));
     CHECK(back && *back == d);
 
     Device m;
     m.kind = Kind::Midi;
     m.name = "Synth";
-    m.midiPort = "IAC";
-    m.midiChannel = 3;
     Address note = at("/hit");
     note.message = midi::Kind::Note;
     note.number = 36;
+    note.midiChannel = 3;
     m.addresses = {note};
     CHECK(fromJson(toJson(m)) == m);
 
-    CHECK(!fromJson("not json") && !fromJson("{\"kind\":\"laser\"}") && !fromJson("{\"kind\":\"osc\",\"name\":3}"));
+    Endpoint e = *defaultEndpoint(Kind::Osc, Direction::In);
+    e.id = 3;
+    const auto endpoint = endpointFromJson(toJson(e));
+    CHECK(endpoint && *endpoint == e && endpoint->direction == Direction::In);
+
+    CHECK(!fromJson("not json") && !fromJson("{\"kind\":\"laser\"}"));
+    const auto wrongType = fromJson("{\"kind\":\"osc\",\"name\":3}"); // a member of another type: its default
+    CHECK(wrongType && wrongType->name.empty());
     const auto partial = fromJson("{\"kind\":\"osc\",\"name\":\"A\"}");
-    CHECK(partial && partial->port == 0 && partial->addresses.empty());
+    CHECK(partial && partial->addresses.empty() && partial->patches.empty());
+}
+
+void overlaps()
+{
+    Registry r;
+    Device spot;
+    spot.kind = Kind::Dmx;
+    spot.name = "Spot";
+    spot.addresses = {at("/dimmer")};
+    spot.patches = {Patch{5, 1, 10}};
+    Device wash = spot;
+    wash.name = "Wash"; // the same channel of the same universe of the same output
+    Device elsewhere = spot;
+    elsewhere.name = "Elsewhere";
+    elsewhere.patches = {Patch{5, 2, 10}}; // another universe: no overlap
+    r.put(spot);
+    r.put(wash);
+    r.put(elsewhere);
+    const auto overlapped = r.dmxOverlaps();
+    CHECK(overlapped.size() == 1 && overlapped.front().endpoint == 5 && overlapped.front().universe == 1 && overlapped.front().channel == 10);
 }
 
 void registry()
@@ -176,21 +237,27 @@ void registry()
     Device a;
     a.kind = Kind::Osc;
     a.name = "Mixer";
-    a.host = "10.0.0.2";
-    a.port = 8000;
     const auto id = r.put(a);
-    CHECK(id == 1 && r.find(id) && r.find(id)->name == "Mixer");
+    CHECK(id == 1 && r.findDevice(id) && r.findDevice(id)->name == "Mixer");
+
+    Endpoint out;
+    out.kind = Kind::Osc;
+    out.host = "10.0.0.2";
+    out.port = 8000;
+    const auto eid = r.put(out);
+    CHECK(eid == 2 && r.findEndpoint(eid) && r.findEndpoint(eid)->host == "10.0.0.2");
+    CHECK(r.endpoints().size() == 1 && r.devices().size() == 1);
 
     Device found;
     found.kind = Kind::OscQuery;
     found.name = "Video";
     found.manual = false;
     const auto vid = r.put(found);
-    CHECK(vid == 2);
-    CHECK(r.all().front()->kind == Kind::OscQuery); // OSCQuery first
+    CHECK(vid == 3);
+    CHECK(r.devices().front()->kind == Kind::OscQuery); // OSCQuery first
 
     // Gone and found again: the same id
-    CHECK(r.remove(vid) && !r.find(vid));
+    CHECK(r.remove(vid) && !r.findDevice(vid));
     CHECK(r.put(found) == vid);
 
     // Sent again only when it changed
@@ -199,33 +266,17 @@ void registry()
     r.forgetSent(id);
     CHECK(r.changed(id, "/a", 0.6));
 
-    // Saved: the devices made by hand and every id; read back, the device found on the network stays, the ids are the same
+    // Saved: the things made by hand and every id; read back, the ones found on the network stay, the ids are the same
     const std::string saved = r.toJson();
     Registry other;
     CHECK(other.fromJson(saved));
-    CHECK(other.size() == 1 && other.find(id) && other.find(id)->host == "10.0.0.2");
+    CHECK(other.devices().size() == 1 && other.endpoints().size() == 1 && other.findEndpoint(eid)->host == "10.0.0.2");
     CHECK(other.put(found) == vid);
     Device next;
     next.kind = Kind::Midi;
     next.name = "New";
-    CHECK(other.put(next) == 3); // past every id kept
-    CHECK(!other.fromJson("[]") && other.size() == 3); // not a registry: nothing changes
-
-    // Read into a registry that already found a device on the network: it takes the id the text keeps for it, not one of the text's
-    Registry running;
-    Device elsewhere;
-    elsewhere.kind = Kind::OscQuery;
-    elsewhere.name = "Lights";
-    elsewhere.manual = false;
-    CHECK(running.put(elsewhere) == 1); // 1 is the Mixer's in the text
-    CHECK(running.put(found) == 2);     // 2 is Video's in the text too
-    CHECK(running.fromJson(saved));
-    CHECK(running.find(id) && running.find(id)->name == "Mixer");
-    CHECK(running.find(vid) && running.find(vid)->name == "Video");
-    const Device *lights = nullptr;
-    for (const Device *d : running.all())
-        if (d->name == "Lights") lights = d;
-    CHECK(lights && lights->id != id && lights->id != vid && running.size() == 3);
+    CHECK(other.put(next) == 4); // past every id kept
+    CHECK(!other.fromJson("[]") && other.devices().size() == 3); // not a registry: nothing changes
 }
 
 void renamed()
@@ -235,11 +286,11 @@ void renamed()
     a.kind = Kind::Dmx;
     a.name = "A";
     const auto first = r.put(a);
-    Device b = *r.find(first);
+    Device b = *r.findDevice(first);
     b.name = "B"; // renamed
     CHECK(r.put(b) == first);
     const auto second = r.put(a); // a new "A"
-    CHECK(second != first && r.size() == 2 && r.find(first) && r.find(first)->name == "B");
+    CHECK(second != first && r.devices().size() == 2 && r.findDevice(first) && r.findDevice(first)->name == "B");
     const std::string saved = r.toJson();
     CHECK(saved.find("\"dmx:A\":" + std::to_string(second)) != std::string::npos);
     CHECK(saved.find("\"dmx:B\":" + std::to_string(first)) != std::string::npos);
@@ -249,7 +300,7 @@ void renamed()
     Registry stale;
     CHECK(stale.fromJson("{\"devices\":[{\"id\":1,\"kind\":\"dmx\",\"name\":\"B\"}],\"ids\":{\"dmx:A\":1,\"dmx:B\":1}}"));
     const auto again = stale.put(a);
-    CHECK(again != 1 && stale.find(1) && stale.find(1)->name == "B");
+    CHECK(again != 1 && stale.findDevice(1) && stale.findDevice(1)->name == "B");
 }
 
 } // namespace
@@ -263,6 +314,7 @@ int main()
     midiOut();
     checks();
     json();
+    overlaps();
     registry();
     renamed();
     return pxs_test::finish("device");

@@ -44,6 +44,18 @@ bool isOscType(char t) { return t == 'f' || t == 'd' || t == 'i' || t == 'h' || 
 
 double finite(double v, double def) { return std::isfinite(v) ? v : def; }
 
+// Json members read with a default, whatever their type in the text: a member of another type is the default
+template <typename T>
+T member(const Json &j, const char *name, T def)
+{
+    if (!j.is_object() || !j.contains(name)) return def;
+    try {
+        return j.at(name).get<T>();
+    } catch (const Json::exception &) {
+        return def;
+    }
+}
+
 Json addressJson(const Address &a, Kind kind)
 {
     Json j{{"path", a.path}};
@@ -57,6 +69,7 @@ Json addressJson(const Address &a, Kind kind)
         j["fine"] = a.fine;
     }
     if (kind == Kind::Midi) {
+        j["midi_channel"] = a.midiChannel;
         j["message"] = messageKey(a.message);
         j["number"] = a.number;
     }
@@ -67,65 +80,93 @@ Address addressFrom(const Json &j, Kind kind)
 {
     Address a;
     if (!j.is_object()) return a;
-    a.path = j.value("path", std::string());
+    a.path = member<std::string>(j, "path", std::string());
     if (kind == Kind::Osc) {
-        a.min = finite(j.value("min", 0.0), 0.0);
-        a.max = finite(j.value("max", 1.0), 1.0);
+        a.min = finite(member(j, "min", 0.0), 0.0);
+        a.max = finite(member(j, "max", 1.0), 1.0);
     }
-    const std::string type = j.value("type", std::string("f"));
+    const std::string type = member<std::string>(j, "type", std::string("f"));
     a.type = type.size() == 1 && isOscType(type[0]) ? type[0] : 'f';
-    a.channel = j.value("channel", 1);
-    a.fine = j.value("fine", false);
-    a.message = messageFromKey(j.value("message", std::string("cc")));
-    a.number = j.value("number", 0);
+    a.channel = member(j, "channel", 1);
+    a.fine = member(j, "fine", false);
+    a.midiChannel = member(j, "midi_channel", 1);
+    a.message = messageFromKey(member<std::string>(j, "message", std::string("cc")));
+    a.number = member(j, "number", 0);
     return a;
+}
+
+Json patchJson(const Patch &p)
+{
+    return Json{{"endpoint", p.endpoint}, {"universe", p.universe}, {"start", p.start}};
+}
+
+Patch patchFrom(const Json &j)
+{
+    Patch p;
+    p.endpoint = member(j, "endpoint", std::uint64_t(0));
+    p.universe = member(j, "universe", 1);
+    p.start = member(j, "start", 1);
+    return p;
 }
 
 Json deviceJson(const Device &d)
 {
     Json j{{"id", d.id}, {"kind", key(d.kind)}, {"name", d.name}};
-    if (d.kind == Kind::Osc || d.kind == Kind::OscQuery) {
-        j["host"] = d.host;
-        j["port"] = d.port;
-    }
-    if (d.kind == Kind::Dmx) {
-        j["universe"] = d.universe;
-        j["start"] = d.start;
-    }
-    if (d.kind == Kind::Midi) {
-        j["midi_port"] = d.midiPort;
-        j["channel"] = d.midiChannel;
-    }
-    if (d.kind != Kind::OscQuery) {
-        Json list = Json::array();
-        for (const Address &a : d.addresses) list.push_back(addressJson(a, d.kind));
-        j["addresses"] = list;
-    }
+    Json list = Json::array();
+    for (const Address &a : d.addresses) list.push_back(addressJson(a, d.kind));
+    j["addresses"] = list;
+    Json patches = Json::array();
+    for (const Patch &p : d.patches) patches.push_back(patchJson(p));
+    j["patches"] = patches;
     return j;
 }
 
 std::optional<Device> deviceFrom(const Json &j)
 {
     if (!j.is_object()) return std::nullopt;
-    const auto kind = kindFromKey(j.value("kind", std::string()));
+    const auto kind = kindFromKey(member<std::string>(j, "kind", std::string()));
     if (!kind) return std::nullopt;
     Device d;
     d.kind = *kind;
-    d.id = j.value("id", std::uint64_t(0));
-    d.name = j.value("name", std::string());
-    d.host = j.value("host", std::string());
-    const int port = j.value("port", 0);
-    d.port = port > 0 && port <= 65535 ? std::uint16_t(port) : 0;
-    d.universe = j.value("universe", 1);
-    d.start = j.value("start", 1);
-    d.midiPort = j.value("midi_port", std::string());
-    d.midiChannel = j.value("channel", 1);
+    d.id = member(j, "id", std::uint64_t(0));
+    d.name = member<std::string>(j, "name", std::string());
     if (d.kind != Kind::OscQuery) {
-        const Json list = j.value("addresses", Json::array());
+        const Json list = j.contains("addresses") ? j.at("addresses") : Json::array();
         if (list.is_array())
             for (const Json &a : list) d.addresses.push_back(addressFrom(a, d.kind));
     }
+    const Json patches = j.contains("patches") ? j.at("patches") : Json::array();
+    if (patches.is_array())
+        for (const Json &p : patches) d.patches.push_back(patchFrom(p));
     return d;
+}
+
+Json endpointJson(const Endpoint &e)
+{
+    return Json{{"id", e.id},
+                {"direction", key(e.direction)},
+                {"kind", key(e.kind)},
+                {"name", e.name},
+                {"host", e.host},
+                {"port", e.port},
+                {"midi_port", e.midiPort}};
+}
+
+std::optional<Endpoint> endpointFrom(const Json &j)
+{
+    if (!j.is_object()) return std::nullopt;
+    const auto kind = kindFromKey(member<std::string>(j, "kind", std::string()));
+    if (!kind) return std::nullopt;
+    Endpoint e;
+    e.id = member(j, "id", std::uint64_t(0));
+    e.direction = directionFromKey(member<std::string>(j, "direction", std::string("out"))).value_or(Direction::Out);
+    e.kind = *kind;
+    e.name = member<std::string>(j, "name", std::string());
+    e.host = member<std::string>(j, "host", std::string());
+    const int port = member(j, "port", 0);
+    e.port = port > 0 && port <= 65535 ? std::uint16_t(port) : 0;
+    e.midiPort = member<std::string>(j, "midi_port", std::string());
+    return e;
 }
 
 // A JSON text, read without an exception (a text that is not JSON: null)
@@ -147,12 +188,21 @@ std::optional<Kind> kindFromKey(std::string_view key)
     return std::nullopt;
 }
 
-bool Address::operator==(const Address &o) const
+const char *key(Direction d) { return d == Direction::In ? "in" : "out"; }
+
+std::optional<Direction> directionFromKey(std::string_view key)
 {
-    return std::tie(path, min, max, type, channel, fine, message, number) == std::tie(o.path, o.min, o.max, o.type, o.channel, o.fine, o.message, o.number);
+    if (key == "in") return Direction::In;
+    if (key == "out") return Direction::Out;
+    return std::nullopt;
 }
 
-// A new device of a kind, with one address to start from
+bool Address::operator==(const Address &o) const
+{
+    return std::tie(path, min, max, type, channel, fine, midiChannel, message, number)
+        == std::tie(o.path, o.min, o.max, o.type, o.channel, o.fine, o.midiChannel, o.message, o.number);
+}
+
 std::optional<Device> defaultDevice(Kind kind)
 {
     Device d;
@@ -161,8 +211,6 @@ std::optional<Device> defaultDevice(Kind kind)
     switch (kind) {
     case Kind::Osc:
         d.name = "OSC device";
-        d.host = "127.0.0.1";
-        d.port = 9001;
         a.path = "/value";
         break;
     case Kind::Dmx:
@@ -178,6 +226,29 @@ std::optional<Device> defaultDevice(Kind kind)
     }
     d.addresses.push_back(std::move(a));
     return d;
+}
+
+std::optional<Endpoint> defaultEndpoint(Kind kind, Direction direction)
+{
+    Endpoint e;
+    e.kind = kind;
+    e.direction = direction;
+    switch (kind) {
+    case Kind::Osc:
+        e.name = direction == Direction::In ? "OSC in" : "OSC out";
+        e.host = direction == Direction::In ? "0.0.0.0" : "127.0.0.1";
+        e.port = direction == Direction::In ? 9000 : 9001;
+        return e;
+    case Kind::Midi:
+        e.name = "MIDI";
+        return e;
+    case Kind::Dmx:
+        if (direction == Direction::In) return std::nullopt; // DMX outputs send
+        e.name = "DMX output";
+        return e;
+    case Kind::OscQuery: return std::nullopt; // found on the network, or added by its host and port
+    }
+    return std::nullopt;
 }
 
 const Address *Device::address(std::string_view path) const
@@ -226,27 +297,25 @@ std::string namespaceSegment(std::string_view name)
 std::string Device::key() const
 {
     std::string k = std::string(device::key(kind)) + ":";
-    if (kind == Kind::OscQuery && manual) return k + host + ":" + std::to_string(port);
     return k + name;
 }
 
 std::string Device::validate() const
 {
-    if (kind == Kind::Osc || kind == Kind::OscQuery) {
-        if (host.empty()) return "No host";
-        if (port == 0) return "No port";
-    }
-    if (kind == Kind::Dmx) {
-        if (universe < 0 || universe > 63999) return "The universe is out of range";
-        if (start < 1 || start > dmx::kChannelCount) return "The start address is not within 1 to 512";
-    }
-    if (kind == Kind::Midi && (midiChannel < 1 || midiChannel > 16)) return "The MIDI channel is not within 1 to 16";
     std::set<std::string> seen;
     for (const Address &a : addresses) {
         if (a.path.empty() || a.path[0] != '/') return "An address does not start with /: " + a.path;
         if (!seen.insert(a.path).second) return "The address " + a.path + " is there twice";
-        if (kind == Kind::Dmx && dmxChannels(*this, a).first == 0) return "The address " + a.path + " is past channel 512";
+        if (kind == Kind::Dmx && (a.channel < 1 || a.channel > kChannelCount)) return "The circuit " + a.path + " is not within channels 1 to 512";
+        if (kind == Kind::Midi && (a.midiChannel < 1 || a.midiChannel > 16)) return "The MIDI channel of " + a.path + " is not within 1 to 16";
         if (kind == Kind::Midi && (a.number < 0 || a.number > 127)) return "The MIDI number of " + a.path + " is not within 0 to 127";
+    }
+    for (const Patch &p : patches) {
+        if (kind != Kind::Dmx) continue;
+        if (p.universe < 1 || p.universe > kMaxUniverse) return "The universe is not within 1 to " + std::to_string(kMaxUniverse);
+        if (p.start < 1 || p.start > kChannelCount) return "The start address is not within 1 to 512";
+        for (const Address &a : addresses)
+            if (dmxChannels(*this, p, a).first == 0) return "The circuit " + a.path + " does not fit in the universe from channel " + std::to_string(p.start);
     }
     return {};
 }
@@ -261,8 +330,32 @@ int Device::footprint() const
 
 bool Device::operator==(const Device &o) const
 {
-    return std::tie(id, kind, name, manual, host, port, universe, start, midiPort, midiChannel, addresses)
-        == std::tie(o.id, o.kind, o.name, o.manual, o.host, o.port, o.universe, o.start, o.midiPort, o.midiChannel, o.addresses);
+    return id == o.id && kind == o.kind && name == o.name && manual == o.manual && addresses == o.addresses && patches == o.patches;
+}
+
+std::string Endpoint::key() const
+{
+    const std::string prefix = std::string(device::key(direction)) + ":" + device::key(kind) + ":";
+    if (kind == Kind::Osc || kind == Kind::OscQuery)
+        return prefix + (kind == Kind::OscQuery && !manual ? name : host + ":" + std::to_string(port));
+    if (kind == Kind::Midi) return prefix + midiPort;
+    return prefix + name;
+}
+
+std::string Endpoint::validate() const
+{
+    if (kind == Kind::Dmx && direction == Direction::In) return "A DMX endpoint is an output";
+    if (kind == Kind::Osc || kind == Kind::OscQuery) {
+        if (host.empty()) return "No host";
+        if (port == 0) return "No port";
+    }
+    return {};
+}
+
+bool Endpoint::operator==(const Endpoint &o) const
+{
+    return id == o.id && direction == o.direction && kind == o.kind && name == o.name && manual == o.manual && host == o.host
+        && port == o.port && midiPort == o.midiPort;
 }
 
 // ---- the wire
@@ -315,11 +408,12 @@ osc::Message oscMessage(const Address &a, double value)
     return oscMessage(a.path, a.type, value);
 }
 
-std::pair<int, int> dmxChannels(const Device &d, const Address &a)
+std::pair<int, int> dmxChannels(const Device &d, const Patch &p, const Address &a)
 {
+    if (d.kind != Kind::Dmx) return {0, 0};
     const int width = a.fine ? 2 : 1;
-    const long first = long(d.start) + long(a.channel) - 1;
-    if (a.channel < 1 || d.start < 1 || first + width - 1 > dmx::kChannelCount) return {0, 0};
+    const long first = long(p.start) + long(a.channel) - 1;
+    if (a.channel < 1 || p.start < 1 || first + width - 1 > kChannelCount) return {0, 0};
     return {int(first), width};
 }
 
@@ -331,23 +425,23 @@ std::vector<std::uint8_t> dmxBytes(const Address &a, double value)
     return {std::uint8_t(v >> 8), std::uint8_t(v & 0xff)};
 }
 
-bool writeDmx(const Device &d, const Address &a, double value, std::uint8_t *universe, std::size_t size)
+bool writeDmx(const Device &d, const Patch &p, const Address &a, double value, std::uint8_t *universe, std::size_t size)
 {
-    const auto [first, width] = dmxChannels(d, a);
+    const auto [first, width] = dmxChannels(d, p, a);
     if (first == 0 || !universe || std::size_t(first - 1 + width) > size) return false;
     const auto bytes = dmxBytes(a, value);
     std::copy(bytes.begin(), bytes.end(), universe + (first - 1));
     return true;
 }
 
-midi::Bytes midiBytes(const Device &d, const Address &a, double value)
+midi::Bytes midiBytes(const Address &a, double value)
 {
     const double u = std::clamp(finite(value, 0), 0.0, double(nativeMaximum(Kind::Midi, a))) / nativeMaximum(Kind::Midi, a);
     switch (a.message) {
-    case midi::Kind::ControlChange: return midi::controlChange(d.midiChannel, a.number, u);
-    case midi::Kind::Note: return u > 0 ? midi::noteOn(d.midiChannel, a.number, u) : midi::noteOff(d.midiChannel, a.number);
-    case midi::Kind::PitchBend: return midi::pitchBend(d.midiChannel, u);
-    case midi::Kind::ProgramChange: return u >= 0.5 ? midi::programChange(d.midiChannel, a.number) : midi::Bytes{};
+    case midi::Kind::ControlChange: return midi::controlChange(a.midiChannel, a.number, u);
+    case midi::Kind::Note: return u > 0 ? midi::noteOn(a.midiChannel, a.number, u) : midi::noteOff(a.midiChannel, a.number);
+    case midi::Kind::PitchBend: return midi::pitchBend(a.midiChannel, u);
+    case midi::Kind::ProgramChange: return u >= 0.5 ? midi::programChange(a.midiChannel, a.number) : midi::Bytes{};
     }
     return {};
 }
@@ -365,16 +459,31 @@ std::optional<Device> fromJson(const std::string &json)
     }
 }
 
+std::string toJson(const Endpoint &e) { return endpointJson(e).dump(); }
+
+std::optional<Endpoint> endpointFromJson(const std::string &json)
+{
+    try {
+        return endpointFrom(parse(json));
+    } catch (const Json::exception &) {
+        return std::nullopt;
+    }
+}
+
+// ---- the registry
+
 std::uint64_t Registry::idFor(const std::string &key)
 {
     const auto it = m_ids.find(key);
     if (it != m_ids.end()) {
-        const auto held = m_devices.find(it->second);
-        if (held == m_devices.end() || held->second.key() == key) return it->second;
+        const std::uint64_t id = it->second;
+        const bool held = m_devices.count(id) || m_endpoints.count(id);
+        const bool sameKey = (m_devices.count(id) && m_devices.at(id).key() == key) || (m_endpoints.count(id) && m_endpoints.at(id).key() == key);
+        if (!held || sameKey) return id;
         m_ids.erase(it); // its id is another device's now: a new one
     }
     for (bool used = true; used;) {
-        used = m_devices.count(m_next) > 0;
+        used = m_devices.count(m_next) > 0 || m_endpoints.count(m_next) > 0;
         for (const auto &[k, id] : m_ids) used = used || id == m_next;
         if (used) ++m_next;
     }
@@ -382,13 +491,22 @@ std::uint64_t Registry::idFor(const std::string &key)
     return m_next++;
 }
 
+namespace {
+
+// Keeps the key of an id: a renamed (or moved) thing leaves its old key, which a new one may take
+void rekey(std::map<std::string, std::uint64_t> &ids, std::uint64_t id, const std::string &key)
+{
+    for (auto it = ids.begin(); it != ids.end();) it = it->second == id && it->first != key ? ids.erase(it) : std::next(it);
+    ids[key] = id;
+}
+
+} // namespace
+
 std::uint64_t Registry::put(Device d)
 {
     if (d.id == 0) d.id = idFor(d.key());
     else {
-        // One key for each id: a device renamed (or moved, an OSCQuery device added by hand) leaves its old key, which a new device may take
-        for (auto it = m_ids.begin(); it != m_ids.end();) it = it->second == d.id && it->first != d.key() ? m_ids.erase(it) : std::next(it);
-        m_ids[d.key()] = d.id;
+        rekey(m_ids, d.id, d.key());
         m_next = std::max(m_next, d.id + 1);
     }
     const std::uint64_t id = d.id;
@@ -396,29 +514,88 @@ std::uint64_t Registry::put(Device d)
     return id;
 }
 
+std::uint64_t Registry::put(Endpoint e)
+{
+    if (e.id == 0) e.id = idFor(e.key());
+    else {
+        rekey(m_ids, e.id, e.key());
+        m_next = std::max(m_next, e.id + 1);
+    }
+    const std::uint64_t id = e.id;
+    m_endpoints[id] = std::move(e);
+    return id;
+}
+
 bool Registry::remove(std::uint64_t id)
 {
     forgetSent(id);
+    if (m_endpoints.erase(id) > 0) return true;
     return m_devices.erase(id) > 0;
 }
 
-Device *Registry::find(std::uint64_t id)
+Device *Registry::findDevice(std::uint64_t id)
 {
     const auto it = m_devices.find(id);
     return it == m_devices.end() ? nullptr : &it->second;
 }
 
-const Device *Registry::find(std::uint64_t id) const
+const Device *Registry::findDevice(std::uint64_t id) const
 {
     const auto it = m_devices.find(id);
     return it == m_devices.end() ? nullptr : &it->second;
 }
 
-std::vector<const Device *> Registry::all() const
+Endpoint *Registry::findEndpoint(std::uint64_t id)
+{
+    const auto it = m_endpoints.find(id);
+    return it == m_endpoints.end() ? nullptr : &it->second;
+}
+
+const Endpoint *Registry::findEndpoint(std::uint64_t id) const
+{
+    const auto it = m_endpoints.find(id);
+    return it == m_endpoints.end() ? nullptr : &it->second;
+}
+
+std::vector<const Device *> Registry::devices() const
 {
     std::vector<const Device *> out;
     for (const auto &[id, d] : m_devices) out.push_back(&d);
     std::stable_sort(out.begin(), out.end(), [](const Device *a, const Device *b) { return std::tie(a->kind, a->name) < std::tie(b->kind, b->name); });
+    return out;
+}
+
+std::vector<const Endpoint *> Registry::endpoints() const
+{
+    std::vector<const Endpoint *> out;
+    for (const auto &[id, e] : m_endpoints) out.push_back(&e);
+    std::stable_sort(out.begin(), out.end(), [](const Endpoint *a, const Endpoint *b) {
+        return std::tie(a->direction, a->kind, a->name) < std::tie(b->direction, b->kind, b->name);
+    });
+    return out;
+}
+
+std::vector<DmxOverlap> Registry::dmxOverlaps() const
+{
+    // The device that holds each channel of each (output, universe), and the overlaps found
+    std::map<std::tuple<std::uint64_t, int, int>, std::uint64_t> held;
+    std::vector<DmxOverlap> out;
+    for (const auto &[id, d] : m_devices) {
+        if (d.kind != Kind::Dmx) continue;
+        for (const Patch &p : d.patches)
+            for (const Address &a : d.addresses) {
+                const auto [first, width] = dmxChannels(d, p, a);
+                for (int c = first; c && c < first + width; ++c) {
+                    const auto slot = std::make_tuple(p.endpoint, p.universe, c);
+                    const auto it = held.find(slot);
+                    if (it == held.end()) {
+                        held[slot] = id;
+                    } else if (it->second != id) {
+                        out.push_back({p.endpoint, p.universe, c, it->second, id});
+                    }
+                }
+            }
+    }
     return out;
 }
 
@@ -446,11 +623,14 @@ void Registry::forgetSent(std::uint64_t id)
 std::string Registry::toJson() const
 {
     Json devices = Json::array();
-    for (const Device *d : all())
-        if (d->manual) devices.push_back(deviceJson(*d));
+    for (const auto &[id, d] : m_devices)
+        if (d.manual) devices.push_back(deviceJson(d));
+    Json endpoints = Json::array();
+    for (const auto &[id, e] : m_endpoints)
+        if (e.manual) endpoints.push_back(endpointJson(e));
     Json ids = Json::object();
     for (const auto &[k, id] : m_ids) ids[k] = id;
-    return Json{{"devices", devices}, {"ids", ids}}.dump();
+    return Json{{"devices", devices}, {"endpoints", endpoints}, {"ids", ids}}.dump();
 }
 
 bool Registry::fromJson(const std::string &json)
@@ -459,30 +639,49 @@ bool Registry::fromJson(const std::string &json)
         const Json j = parse(json);
         if (!j.is_object()) return false;
         std::map<std::string, std::uint64_t> ids;
-        const Json idList = j.value("ids", Json::object());
+        const Json idList = j.contains("ids") ? j.at("ids") : Json::object();
         if (idList.is_object())
             for (const auto &[k, v] : idList.items())
                 if (v.is_number_unsigned() && v.get<std::uint64_t>() > 0) ids[k] = v.get<std::uint64_t>();
         std::vector<Device> devices;
-        const Json list = j.value("devices", Json::array());
+        const Json list = j.contains("devices") ? j.at("devices") : Json::array();
         if (list.is_array())
             for (const Json &e : list)
                 if (auto d = deviceFrom(e)) devices.push_back(std::move(*d));
-        // Replaces the devices made by hand; the ones found on the network stay, with the id the text keeps for them (or a new one)
-        std::vector<Device> found;
+        std::vector<Endpoint> endpoints;
+        const Json endpointList = j.contains("endpoints") ? j.at("endpoints") : Json::array();
+        if (endpointList.is_array())
+            for (const Json &e : endpointList)
+                if (auto x = endpointFrom(e)) endpoints.push_back(std::move(*x));
+
+        // Replaces the things made by hand; the ones found on the network stay, with the id the text keeps for them (or a new one)
+        std::vector<Device> foundDevices;
         for (auto &[id, d] : m_devices)
-            if (!d.manual) found.push_back(std::move(d));
+            if (!d.manual) foundDevices.push_back(std::move(d));
+        std::vector<Endpoint> foundEndpoints;
+        for (auto &[id, e] : m_endpoints)
+            if (!e.manual) foundEndpoints.push_back(std::move(e));
         m_devices.clear();
+        m_endpoints.clear();
         m_ids = std::move(ids);
         m_last.clear();
         m_next = 1;
         for (const auto &[k, id] : m_ids) m_next = std::max(m_next, id + 1);
+        for (Endpoint &e : endpoints) {
+            e.manual = true;
+            if (e.id && m_endpoints.count(e.id)) e.id = 0; // twice the same id in the text: the second takes its key's
+            put(std::move(e));
+        }
         for (Device &d : devices) {
             d.manual = true;
-            if (d.id && m_devices.count(d.id)) d.id = 0; // twice the same id in the text: the second takes its key's
+            if (d.id && m_devices.count(d.id)) d.id = 0;
             put(std::move(d));
         }
-        for (Device &d : found) {
+        for (Endpoint &e : foundEndpoints) {
+            e.id = 0;
+            put(std::move(e));
+        }
+        for (Device &d : foundDevices) {
             d.id = 0;
             put(std::move(d));
         }
