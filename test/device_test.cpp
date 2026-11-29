@@ -164,15 +164,18 @@ void checks()
     midi.addresses = {channel};
     CHECK(!midi.validate().empty());
 
-    Endpoint out = *defaultEndpoint(Kind::Osc, Direction::Out);
+    Endpoint out = *defaultEndpoint(Kind::Osc);
     CHECK(out.validate().empty() && out.port == 9001);
     out.host.clear();
     CHECK(!out.validate().empty());
-    CHECK(!defaultEndpoint(Kind::Dmx, Direction::In)); // a DMX output sends
-    Endpoint dmxIn;
-    dmxIn.kind = Kind::Dmx;
-    dmxIn.direction = Direction::In;
-    CHECK(!dmxIn.validate().empty());
+    CHECK(!defaultEndpoint(Kind::Timecode) && !defaultEndpoint(Kind::OscQuery)); // a device, and found on the network
+    Endpoint audio = *defaultEndpoint(Kind::Audio);
+    CHECK(audio.validate().empty() && audio.audioDevice == "@default");
+    audio.audioDevice.clear();
+    CHECK(!audio.validate().empty());
+    Endpoint timecode;
+    timecode.kind = Kind::Timecode;
+    CHECK(!timecode.validate().empty()); // a timecode is a device, not an endpoint
 }
 
 void json()
@@ -185,7 +188,7 @@ void json()
     pan.channel = 3;
     pan.fine = true;
     d.addresses = {pan};
-    d.patches = {Patch{4, 2, 33}, Patch{9, 1, 1}};
+    d.patches = {Patch{4, Direction::Out, 2, 33}, Patch{9, Direction::In, 1, 1}};
     const auto back = fromJson(toJson(d));
     CHECK(back && *back == d);
 
@@ -199,10 +202,11 @@ void json()
     m.addresses = {note};
     CHECK(fromJson(toJson(m)) == m);
 
-    Endpoint e = *defaultEndpoint(Kind::Osc, Direction::In);
+    Endpoint e = *defaultEndpoint(Kind::Audio);
     e.id = 3;
+    e.audioDevice = "Scarlett 2i2";
     const auto endpoint = endpointFromJson(toJson(e));
-    CHECK(endpoint && *endpoint == e && endpoint->direction == Direction::In);
+    CHECK(endpoint && *endpoint == e && endpoint->audioDevice == "Scarlett 2i2");
 
     CHECK(!fromJson("not json") && !fromJson("{\"kind\":\"laser\"}"));
     const auto wrongType = fromJson("{\"kind\":\"osc\",\"name\":3}"); // a member of another type: its default
@@ -218,12 +222,12 @@ void overlaps()
     spot.kind = Kind::Dmx;
     spot.name = "Spot";
     spot.addresses = {at("/dimmer")};
-    spot.patches = {Patch{5, 1, 10}};
+    spot.patches = {Patch{5, Direction::Out, 1, 10}};
     Device wash = spot;
     wash.name = "Wash"; // the same channel of the same universe of the same output
     Device elsewhere = spot;
     elsewhere.name = "Elsewhere";
-    elsewhere.patches = {Patch{5, 2, 10}}; // another universe: no overlap
+    elsewhere.patches = {Patch{5, Direction::Out, 2, 10}}; // another universe: no overlap
     r.put(spot);
     r.put(wash);
     r.put(elsewhere);
@@ -279,6 +283,47 @@ void registry()
     CHECK(!other.fromJson("[]") && other.devices().size() == 3); // not a registry: nothing changes
 }
 
+void patchRules()
+{
+    // The one table: which kinds may be patched on which endpoint, in which direction
+    CHECK(allowed(Kind::Midi, Kind::Midi, Direction::In) && allowed(Kind::Midi, Kind::Midi, Direction::Out));
+    CHECK(allowed(Kind::Osc, Kind::Osc, Direction::In) && !allowed(Kind::Osc, Kind::Midi, Direction::Out));
+    CHECK(allowed(Kind::Dmx, Kind::Dmx, Direction::Out) && !allowed(Kind::Dmx, Kind::Audio, Direction::Out));
+    CHECK(!allowed(Kind::OscQuery, Kind::Osc, Direction::Out)); // an OSCQuery server is patched on its own kind
+    CHECK(allowed(Kind::Timecode, Kind::Midi, Direction::Out) && allowed(Kind::Timecode, Kind::Audio, Direction::In)); // MTC, LTC
+    CHECK(!allowed(Kind::Timecode, Kind::Dmx, Direction::Out) && !allowed(Kind::Audio, Kind::Audio, Direction::Out));
+
+    Registry r;
+    Endpoint midi = *defaultEndpoint(Kind::Midi);
+    midi.midiPort = "IAC";
+    const auto midiId = r.put(midi);
+    Endpoint audio = *defaultEndpoint(Kind::Audio);
+    audio.audioDevice = "Scarlett";
+    const auto audioId = r.put(audio);
+
+    Device tc;
+    tc.kind = Kind::Timecode;
+    tc.name = "Show clock";
+    tc.patches = {Patch{midiId, Direction::Out, 1, 1, 1}, Patch{audioId, Direction::Out, 1, 1, 2}};
+    CHECK(r.patchProblem(tc).empty());
+    tc.patches.push_back(Patch{audioId, Direction::In, 1, 1, 1}); // read LTC from the same device: allowed
+    CHECK(r.patchProblem(tc).empty());
+    tc.patches = {Patch{audioId, Direction::Out, 1, 1, 0}};
+    CHECK(!r.patchProblem(tc).empty()); // channels start at 1
+
+    Device spot;
+    spot.kind = Kind::Dmx;
+    spot.patches = {Patch{midiId, Direction::Out, 1, 1, 1}};
+    CHECK(!r.patchProblem(spot).empty()); // a DMX fixture on a MIDI port
+    spot.patches = {Patch{99, Direction::Out, 1, 1, 1}};
+    CHECK(r.patchProblem(spot).empty()); // the output is not there yet: offline, not invalid
+
+    Device keyboard;
+    keyboard.kind = Kind::Midi;
+    keyboard.patches = {Patch{audioId, Direction::Out, 1, 1, 1}};
+    CHECK(!r.patchProblem(keyboard).empty());
+}
+
 void renamed()
 {
     Registry r;
@@ -317,5 +362,6 @@ int main()
     overlaps();
     registry();
     renamed();
+    patchRules();
     return pxs_test::finish("device");
 }

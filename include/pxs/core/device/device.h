@@ -1,14 +1,17 @@
 #pragma once
 // The model of what an application drives, the same in every application. Three layers, kept apart:
 //
-//   Device    what an app addresses: an OSC namespace (its addresses, each a path, a tag and a range), a DMX fixture (its circuits,
-//             each a channel offset on 8 or 16 bits), a MIDI instrument (its messages, each a channel, a kind and a number).
-//   Endpoint  a point of the transport, IN or OUT: an OSC host and port, an OSCQuery server, a MIDI port, a DMX output. Its settings
-//             (the network card, the protocol…) belong to the platform: an endpoint only has the identity the logic needs.
-//   Patch     where a device is connected: a DMX fixture on a DMX output, in one of its universes, from a start address. An OSC or
-//             MIDI device is patched on an endpoint of its kind. A device may have several patches.
+//   Device    what an app addresses or reads: an OSC namespace (its addresses, each a path, a tag and a range), a DMX fixture (its circuits,
+//             each a channel offset on 8 or 16 bits), a MIDI instrument (its messages, each a channel, a kind and a number), a timecode
+//             source (no addresses: a time, read or sent).
+//   Endpoint  a point of the transport: an OSC host and port, an OSCQuery server, a MIDI port, an audio device, a DMX output. Its
+//             settings (the network card, the protocol…) belong to the platform: an endpoint only has the identity the logic needs. An
+//             endpoint has no direction: a MIDI port is both an input and an output, an OSC socket both sends and receives.
+//   Patch     where a device is connected: on an endpoint, IN or OUT (its direction), and where on it: a DMX universe and start address,
+//             an audio channel. A device may have several patches. Which kinds may be patched together is `allowed`, below.
 //
-// The logic only: the sockets, the DMX outputs, the MIDI ports and the discovery of OSCQuery servers are the platform's (pxs-qt).
+// The logic only: the sockets, the DMX outputs, the MIDI ports, the audio devices and the discovery of OSCQuery servers are the platform's
+// (pxs-qt).
 //
 // Values on the wire:
 //   OSC       a message at the path, of the address's tag: f, d, i, h, T (on / off: on from the middle of the range).
@@ -17,6 +20,7 @@
 //   MIDI      a control change (14 bits: the MSB controller and the LSB controller 32 above it, if the platform sends both), a note
 //             (its value is the velocity; 0 is a note off), a pitch bend (14 bits), or a program change (sent when the value reaches
 //             the middle of its range), on the address's channel (1..16).
+//   Timecode  MTC on a MIDI endpoint, LTC on an audio endpoint (the platform encodes or decodes it).
 //   OSCQuery  its addresses are read from the server (pxs-core::tree's RemoteTree): they are not kept with the device.
 #include <pxs/core/midi/message.h>
 #include <pxs/core/osc/codec.h>
@@ -32,15 +36,15 @@
 
 namespace pxs::core::device {
 
-// What a device drives, and what an endpoint carries
-enum class Kind { OscQuery = 0, Osc, Dmx, Midi };
-inline constexpr int kKindCount = 4;
-// IN: values come in (received). OUT: values go out (sent)
+// What a device drives or reads, and what an endpoint carries
+enum class Kind { OscQuery = 0, Osc, Dmx, Midi, Timecode, Audio };
+inline constexpr int kKindCount = 6;
+// IN: values come in (received, or read). OUT: values go out (sent, or written)
 enum class Direction { In = 0, Out = 1 };
 
 std::string namespaceSegment(std::string_view name);
-const char *key(Kind k);  // as saved: "oscquery", "osc", "dmx", "midi"
-const char *name(Kind k); // "OSCQuery", "OSC", "DMX", "MIDI"
+const char *key(Kind k);  // as saved: "oscquery", "osc", "dmx", "midi", "timecode", "audio"
+const char *name(Kind k); // "OSCQuery", "OSC", "DMX", "MIDI", "Timecode", "Audio"
 std::optional<Kind> kindFromKey(std::string_view key);
 const char *key(Direction d); // "in", "out"
 std::optional<Direction> directionFromKey(std::string_view key);
@@ -71,48 +75,58 @@ struct Address {
     bool operator!=(const Address &o) const { return !(*this == o); }
 };
 
-// A point of the transport. An IN or OUT endpoint of a kind: OSC and OSCQuery (a host and a port), MIDI (a port, by its name), DMX (a
-// DMX output: its settings are the platform's, under the same id).
+// A point of the transport, of a kind: OSC and OSCQuery (a host and a port), MIDI (a port, by its name), audio (an audio device, by its
+// name), DMX (a DMX output: its settings are the platform's, under the same id)
 struct Endpoint {
     std::uint64_t id = 0; // 0: none yet (the registry gives it)
-    Direction direction = Direction::Out;
     Kind kind = Kind::Osc;
     std::string name;
-    bool manual = true;   // made by hand; an OSCQuery server found on the network is not, and is not saved
-    std::string host;     // OSC, OSCQuery: a name or an address
+    bool manual = true;     // made by hand; an OSCQuery server found on the network is not, and is not saved
+    std::string host;       // OSC, OSCQuery: a name or an address
     std::uint16_t port = 0; // OSC: the UDP port; OSCQuery: its HTTP port
-    std::string midiPort; // MIDI: the port's name (empty: the first one)
+    std::string midiPort;   // MIDI: the port's name (empty: the first one)
+    std::string audioDevice; // Audio: the device's name ("@default": the system's)
 
     std::string key() const;
-    // Why it cannot carry values, or empty: a host and a port (OSC, OSCQuery), a MIDI port named or the first (MIDI), a DMX output
+    // Why it cannot carry values, or empty: a host and a port (OSC, OSCQuery), an audio device (Audio), a DMX output. Timecode is not an
+    // endpoint kind
     std::string validate() const;
     bool operator==(const Endpoint &o) const;
     bool operator!=(const Endpoint &o) const { return !(*this == o); }
 };
 
-// Where a DMX device is patched: on the DMX output `endpoint`, in `universe` (application numbering: the platform converts it to the
-// protocol's), from the channel `start`
+// Where a device is connected: on the endpoint `endpoint`, in or out (`direction`); a DMX circuit on the universe (application numbering:
+// the platform converts it to the protocol's) from the channel `start`; an audio device's channel `channel` (1: its first)
 struct Patch {
     std::uint64_t endpoint = 0;
+    Direction direction = Direction::Out;
     int universe = 1;
     int start = 1;
-    bool operator==(const Patch &o) const { return endpoint == o.endpoint && universe == o.universe && start == o.start; }
+    int channel = 1;
+    bool operator==(const Patch &o) const
+    {
+        return endpoint == o.endpoint && direction == o.direction && universe == o.universe && start == o.start && channel == o.channel;
+    }
     bool operator!=(const Patch &o) const { return !(*this == o); }
 };
+
+// Whether a device of `device` kind may be patched on an endpoint of `endpoint` kind, in `direction`. The one table: validation, the
+// registry's patch check, and the platform's lists read it
+bool allowed(Kind device, Kind endpoint, Direction direction);
 
 struct Device {
     std::uint64_t id = 0; // 0: none yet (the registry gives it)
     Kind kind = Kind::Osc;
     std::string name;
     bool manual = true;   // made by hand; an OSCQuery device found on the network is not, and is not saved
-    std::vector<Address> addresses; // OSCQuery: none (they are read from the server)
-    std::vector<Patch> patches;     // DMX: one or more (a fixture may be on several outputs). OSC, MIDI: its endpoints are the patches' ids
+    std::vector<Address> addresses; // OSCQuery and timecode: none (their values are read from the server, or are the time)
+    std::vector<Patch> patches;     // DMX: one or more (a fixture may be on several outputs). OSC, MIDI, timecode: their endpoints
 
     const Address *address(std::string_view path) const;
     // What it is, for its id across launches: its kind and its name (an OSCQuery server found on the network: its name)
     std::string key() const;
-    // Why it cannot send, or empty: addresses that start with '/' and are not twice the same, MIDI channels and numbers within their
-    // ranges, DMX circuits that fit in the 512 channels from each patch's start, patches within the universe and channel ranges
+    // Why it cannot be sent to or read from, or empty: addresses that start with '/' and are not twice the same, MIDI channels and numbers
+    // within their ranges, DMX circuits that fit in the 512 channels from each patch's start, patches within the universe and channel ranges
     std::string validate() const;
     // The DMX channels it takes from its start address: its highest channel (1: one channel), 0 for another kind
     int footprint() const;
@@ -122,8 +136,9 @@ struct Device {
 
 // A device made by hand, of a kind, with the usual starting address for it; OSCQuery: none (it is found, or made from its server)
 std::optional<Device> defaultDevice(Kind kind);
-// An endpoint made by hand of a kind and a direction, with the usual host and port (OSC: 127.0.0.1:9001); DMX and MIDI: the first port
-std::optional<Endpoint> defaultEndpoint(Kind kind, Direction direction);
+// An endpoint made by hand of a kind, with the usual host and port (OSC: 127.0.0.1:9001), port (MIDI, audio: the first one) or output
+// (DMX). Timecode and OSCQuery: none (OSCQuery is found on the network, or added by its host and port)
+std::optional<Endpoint> defaultEndpoint(Kind kind);
 
 // ---- what a value is on the wire
 
@@ -180,10 +195,14 @@ public:
     const Device *findDevice(std::uint64_t id) const;
     Endpoint *findEndpoint(std::uint64_t id);
     const Endpoint *findEndpoint(std::uint64_t id) const;
-    // Devices: OSCQuery, OSC, DMX, MIDI, each by name. Endpoints: IN then OUT, then kind and name
+    // Devices: by kind, then name. Endpoints: by kind, then name
     std::vector<const Device *> devices() const;
     std::vector<const Endpoint *> endpoints() const;
-    // Two DMX circuits on the same channel of the same universe of one output
+    // Why the device's patches cannot be used, or empty: a patch on an endpoint that is not there, a kind pair that `allowed` refuses,
+    // a patch that does not fit (DMX universe and start, audio channel). An endpoint that is not there yet is not a problem: the device is
+    // offline until it is
+    std::string patchProblem(const Device &d) const;
+    // Two DMX circuits on the same channel of the same universe of one output (OUT patches only)
     std::vector<DmxOverlap> dmxOverlaps() const;
 
     // A value about to be sent: false when it is the one sent there last (OSC and MIDI need not send it again; DMX streams its universe

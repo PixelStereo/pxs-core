@@ -18,7 +18,8 @@ using Json = nlohmann::json;
 struct KindInfo {
     const char *key, *name;
 };
-const KindInfo kKinds[kKindCount] = {{"oscquery", "OSCQuery"}, {"osc", "OSC"}, {"dmx", "DMX"}, {"midi", "MIDI"}};
+const KindInfo kKinds[kKindCount] = {{"oscquery", "OSCQuery"}, {"osc", "OSC"}, {"dmx", "DMX"}, {"midi", "MIDI"},
+                                     {"timecode", "Timecode"}, {"audio", "Audio"}};
 const KindInfo &info(Kind k) { return kKinds[std::clamp(int(k), 0, kKindCount - 1)]; }
 
 const char *messageKey(midi::Kind k)
@@ -97,15 +98,18 @@ Address addressFrom(const Json &j, Kind kind)
 
 Json patchJson(const Patch &p)
 {
-    return Json{{"endpoint", p.endpoint}, {"universe", p.universe}, {"start", p.start}};
+    return Json{{"endpoint", p.endpoint}, {"direction", key(p.direction)}, {"universe", p.universe}, {"start", p.start},
+                {"channel", p.channel}};
 }
 
 Patch patchFrom(const Json &j)
 {
     Patch p;
     p.endpoint = member(j, "endpoint", std::uint64_t(0));
+    p.direction = directionFromKey(member<std::string>(j, "direction", std::string("out"))).value_or(Direction::Out);
     p.universe = member(j, "universe", 1);
     p.start = member(j, "start", 1);
+    p.channel = member(j, "channel", 1);
     return p;
 }
 
@@ -144,12 +148,12 @@ std::optional<Device> deviceFrom(const Json &j)
 Json endpointJson(const Endpoint &e)
 {
     return Json{{"id", e.id},
-                {"direction", key(e.direction)},
                 {"kind", key(e.kind)},
                 {"name", e.name},
                 {"host", e.host},
                 {"port", e.port},
-                {"midi_port", e.midiPort}};
+                {"midi_port", e.midiPort},
+                {"audio_device", e.audioDevice}};
 }
 
 std::optional<Endpoint> endpointFrom(const Json &j)
@@ -159,13 +163,13 @@ std::optional<Endpoint> endpointFrom(const Json &j)
     if (!kind) return std::nullopt;
     Endpoint e;
     e.id = member(j, "id", std::uint64_t(0));
-    e.direction = directionFromKey(member<std::string>(j, "direction", std::string("out"))).value_or(Direction::Out);
     e.kind = *kind;
     e.name = member<std::string>(j, "name", std::string());
     e.host = member<std::string>(j, "host", std::string());
     const int port = member(j, "port", 0);
     e.port = port > 0 && port <= 65535 ? std::uint16_t(port) : 0;
     e.midiPort = member<std::string>(j, "midi_port", std::string());
+    e.audioDevice = member<std::string>(j, "audio_device", std::string());
     return e;
 }
 
@@ -222,31 +226,52 @@ std::optional<Device> defaultDevice(Kind kind)
         a.path = "/cc/1";
         a.number = 1;
         break;
-    case Kind::OscQuery: return std::nullopt;
+    case Kind::Timecode:
+        d.name = "Timecode";
+        return d; // a time, not parameters: no address
+    case Kind::OscQuery:
+    case Kind::Audio: return std::nullopt;
     }
     d.addresses.push_back(std::move(a));
     return d;
 }
 
-std::optional<Endpoint> defaultEndpoint(Kind kind, Direction direction)
+bool allowed(Kind device, Kind endpoint, Direction direction)
+{
+    switch (device) {
+    case Kind::OscQuery: return endpoint == Kind::OscQuery && direction == Direction::Out;
+    case Kind::Osc: return endpoint == Kind::Osc; // out: values sent; in: received (not wired yet)
+    case Kind::Dmx: return endpoint == Kind::Dmx; // out: the universes it sends; in: received (not wired yet)
+    case Kind::Midi: return endpoint == Kind::Midi; // out: sent; in: received (not wired yet)
+    case Kind::Timecode: return endpoint == Kind::Midi || endpoint == Kind::Audio; // MTC, LTC; in: read, out: written
+    case Kind::Audio: return false;
+    }
+    return false;
+}
+
+std::optional<Endpoint> defaultEndpoint(Kind kind)
 {
     Endpoint e;
     e.kind = kind;
-    e.direction = direction;
     switch (kind) {
     case Kind::Osc:
-        e.name = direction == Direction::In ? "OSC in" : "OSC out";
-        e.host = direction == Direction::In ? "0.0.0.0" : "127.0.0.1";
-        e.port = direction == Direction::In ? 9000 : 9001;
+        e.name = "OSC";
+        e.host = "127.0.0.1";
+        e.port = 9001;
         return e;
     case Kind::Midi:
         e.name = "MIDI";
         return e;
+    case Kind::Audio:
+        e.name = "Audio";
+        e.audioDevice = "@default";
+        return e;
     case Kind::Dmx:
-        if (direction == Direction::In) return std::nullopt; // DMX outputs send
         e.name = "DMX output";
         return e;
-    case Kind::OscQuery: return std::nullopt; // found on the network, or added by its host and port
+    case Kind::OscQuery:  // found on the network, or added by its host and port
+    case Kind::Timecode:  // a device, not a transport
+        return std::nullopt;
     }
     return std::nullopt;
 }
@@ -335,27 +360,29 @@ bool Device::operator==(const Device &o) const
 
 std::string Endpoint::key() const
 {
-    const std::string prefix = std::string(device::key(direction)) + ":" + device::key(kind) + ":";
+    const std::string prefix = std::string(device::key(kind)) + ":";
     if (kind == Kind::Osc || kind == Kind::OscQuery)
         return prefix + (kind == Kind::OscQuery && !manual ? name : host + ":" + std::to_string(port));
     if (kind == Kind::Midi) return prefix + midiPort;
+    if (kind == Kind::Audio) return prefix + audioDevice;
     return prefix + name;
 }
 
 std::string Endpoint::validate() const
 {
-    if (kind == Kind::Dmx && direction == Direction::In) return "A DMX endpoint is an output";
+    if (kind == Kind::Timecode) return "A timecode is a device, not an endpoint";
     if (kind == Kind::Osc || kind == Kind::OscQuery) {
         if (host.empty()) return "No host";
         if (port == 0) return "No port";
     }
+    if (kind == Kind::Audio && audioDevice.empty()) return "No audio device";
     return {};
 }
 
 bool Endpoint::operator==(const Endpoint &o) const
 {
-    return id == o.id && direction == o.direction && kind == o.kind && name == o.name && manual == o.manual && host == o.host
-        && port == o.port && midiPort == o.midiPort;
+    return id == o.id && kind == o.kind && name == o.name && manual == o.manual && host == o.host && port == o.port
+        && midiPort == o.midiPort && audioDevice == o.audioDevice;
 }
 
 // ---- the wire
@@ -570,7 +597,7 @@ std::vector<const Endpoint *> Registry::endpoints() const
     std::vector<const Endpoint *> out;
     for (const auto &[id, e] : m_endpoints) out.push_back(&e);
     std::stable_sort(out.begin(), out.end(), [](const Endpoint *a, const Endpoint *b) {
-        return std::tie(a->direction, a->kind, a->name) < std::tie(b->direction, b->kind, b->name);
+        return std::tie(a->kind, a->name) < std::tie(b->kind, b->name);
     });
     return out;
 }
@@ -582,7 +609,8 @@ std::vector<DmxOverlap> Registry::dmxOverlaps() const
     std::vector<DmxOverlap> out;
     for (const auto &[id, d] : m_devices) {
         if (d.kind != Kind::Dmx) continue;
-        for (const Patch &p : d.patches)
+        for (const Patch &p : d.patches) {
+            if (p.direction != Direction::Out) continue; // an input reads its circuits, it does not write them
             for (const Address &a : d.addresses) {
                 const auto [first, width] = dmxChannels(d, p, a);
                 for (int c = first; c && c < first + width; ++c) {
@@ -595,8 +623,23 @@ std::vector<DmxOverlap> Registry::dmxOverlaps() const
                     }
                 }
             }
+        }
     }
     return out;
+}
+
+std::string Registry::patchProblem(const Device &d) const
+{
+    for (const Patch &p : d.patches) {
+        const Endpoint *e = findEndpoint(p.endpoint);
+        if (!e) continue; // not there yet: the device is offline until it is
+        if (!allowed(d.kind, e->kind, p.direction))
+            return std::string(name(d.kind)) + " cannot be patched on " + name(e->kind) + (p.direction == Direction::In ? " in" : " out");
+        if (d.kind == Kind::Dmx && (p.universe < 1 || p.universe > kMaxUniverse)) return "The universe is not within 1 to " + std::to_string(kMaxUniverse);
+        if (d.kind == Kind::Dmx && (p.start < 1 || p.start > kChannelCount)) return "The start address is not within 1 to 512";
+        if (e->kind == Kind::Audio && p.channel < 1) return "The audio channel is not 1 or more";
+    }
+    return {};
 }
 
 bool Registry::changed(std::uint64_t id, const std::string &path, double value)
