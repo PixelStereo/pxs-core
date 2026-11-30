@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep the tracked Dart manifest in sync with the native release version.
+# Sets the version of the Dart manifest, then checks it. The native version is the tag (RELEASING.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +18,5 @@ updated_manifest=$(awk -v version="$version" '
   exit 1
 }
 
-printf '%s\n' "$version" > VERSION
 printf '%s\n' "$updated_manifest" > "$manifest"
-scripts/check_version.sh "v$version"
+scripts/check_version.sh

@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
-# The version is in VERSION (one line, written in the release PR); a tag v<VERSION> on main is the release, and CI checks both agree.
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PXS_CORE_VERSION_TEXT LIMIT_COUNT 1)
+# The version is the tag: the nearest v<x.y.z> reachable from this commit (a release is a tag on main, see RELEASING.md).
+execute_process(COMMAND git -C "${CMAKE_CURRENT_SOURCE_DIR}" describe --tags --match "v[0-9]*.[0-9]*.[0-9]*" --abbrev=0
+                OUTPUT_VARIABLE PXS_CORE_TAG OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE PXS_CORE_TAG_RESULT)
+if(NOT PXS_CORE_TAG_RESULT EQUAL 0)
+  message(WARNING "pxs-core: no v<x.y.z> tag is reachable from this source; the version is 0.0.0")
+  set(PXS_CORE_TAG "v0.0.0")
+endif()
+string(REGEX REPLACE "^v" "" PXS_CORE_VERSION_TEXT "${PXS_CORE_TAG}")
 project(pxs-core VERSION ${PXS_CORE_VERSION_TEXT} LANGUAGES CXX
         DESCRIPTION "Portable wire-format codecs shared by Pixel Stereo applications (no Qt, no platform API)")
 

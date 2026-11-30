@@ -16,7 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: VERSION and the Dart package agree
+        with:
+          fetch-depth: 0 # the version is the tag
+      - name: The Dart package has a version
         run: scripts/check_version.sh
 
   # pxs-core has no Qt: these runners have none installed, which is what proves it.
@@ -33,6 +35,8 @@ jobs:
           - { name: Windows MSVC, os: windows-latest, cxx: "" }
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
       - name: Configure
         shell: bash
         run: |
@@ -65,6 +69,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0 # the version is the tag
+        with:
           submodules: true
       - name: Install ALSA headers
         if: runner.os == 'Linux'
@@ -82,6 +88,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
       - run: pipx run --spec "reuse==6.3.0" reuse lint
 
   # The C interface as a shared library, the way dart:ffi loads it: built, loaded by a C program, and exporting only the pxs_* functions.
@@ -94,6 +102,8 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPXS_CORE_BUILD_SHARED_C=ON -DPXS_CORE_WARNINGS_AS_ERRORS=ON
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build --build-config Release --output-on-failure -R "c_api"
@@ -117,6 +127,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
       - uses: dart-lang/setup-dart@v1
         with: { sdk: stable }
       - run: cmake -S . -B build-shared -DCMAKE_BUILD_TYPE=Release -DPXS_CORE_BUILD_SHARED_C=ON -DPXS_CORE_BUILD_TESTS=OFF
@@ -141,6 +153,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=clang++ -DPXS_CORE_SANITIZE=ON -DPXS_CORE_WARNINGS_AS_ERRORS=ON
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure
@@ -152,6 +166,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
       - run: >
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=clang++
           -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
@@ -163,6 +179,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DPXS_CORE_BUILD_FUZZERS=ON -DPXS_CORE_BUILD_TESTS=OFF
       - run: cmake --build build --parallel
       - name: Run
