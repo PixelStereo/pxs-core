@@ -13,6 +13,8 @@
 #include <limits>
 #include <vector>
 
+#include <pxs/core/value.h>
+
 namespace pxs::core::timeline {
 
 // Random: a new value each period, held (sample and hold); SmoothRandom: from one random value to the next over a period. Both
@@ -38,6 +40,9 @@ struct Key {
     bool hasIn() const { return inDt != 0 || inDv != 0; }
     bool hasOut() const { return outDt != 0 || outDv != 0; }
     std::array<double, 3> rgb{0, 0, 0}; // colour curves: one RGB value at this time, sharing the outgoing easing
+    // Event keys: the discrete value sent when the flag fires, typed (a string, a blob, three floats, an integer, a float…). Empty:
+    // the number v, as a switch, a choice or a number takes it
+    std::vector<Value> args;
 };
 
 inline constexpr double kNoValue = std::numeric_limits<double>::quiet_NaN();
