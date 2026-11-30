@@ -3,6 +3,12 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
+## 0.22.0
+
+### Changed
+- Breaking: timeline event keys carry typed arguments. `Key` gains `args` (a list of `Value`); an event key sends them as typed OSC and
+  OSCQuery arguments, and a key with no `args` sends its number, as before.
+
 ## 0.21.0
 
 ### Changed
