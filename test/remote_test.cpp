@@ -70,12 +70,36 @@ void momentaryActions()
         const bool expected = vector[1] == "1";
         CHECK_EQ(isMomentaryAction(node.type, node.access), expected);
         ParamInfo info;
-        CHECK_EQ(node.toParamInfo(&info), expected);
+        CHECK_EQ(node.toParamInfo(&info) && info.action, expected);
         if (expected) {
             CHECK(info.action && info.type == ParamInfo::Type::Trigger);
             CHECK(info.access & ParamInfo::Write);
         }
     }
+}
+
+// What has no value but is only read (a signal "N") is a Trigger nobody sets; one that is not even read (ACCESS 0) is nothing
+void signalsWithNoValue()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"FULL_PATH": "/", "CONTENTS": {
+      "hit": {"FULL_PATH": "/hit", "TYPE": "N", "ACCESS": 1},
+      "off": {"FULL_PATH": "/off", "TYPE": "N", "ACCESS": 0}}})"));
+    ParamInfo info;
+    CHECK(t.find("/hit")->toParamInfo(&info) && info.type == ParamInfo::Type::Trigger && !info.action && info.signal && info.access == ParamInfo::Read);
+    CHECK(!t.find("/off")->toParamInfo(&info));
+}
+
+// OSC 1.0's alternate string (S) is words as s is: a choice with VALS, text without
+void alternateStrings()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"FULL_PATH": "/", "CONTENTS": {
+      "name": {"FULL_PATH": "/name", "TYPE": "S", "ACCESS": 3, "VALUE": ["intro"]},
+      "mode": {"FULL_PATH": "/mode", "TYPE": "S", "ACCESS": 3, "RANGE": [{"VALS": ["a", "b"]}]}}})"));
+    ParamInfo info;
+    CHECK(t.find("/name")->toParamInfo(&info) && info.type == ParamInfo::Type::Text && (info.access & ParamInfo::Write));
+    CHECK(t.find("/mode")->toParamInfo(&info) && info.type == ParamInfo::Type::Choice && info.choices.size() == 2);
 }
 
 void valuesAreFollowed()
@@ -117,6 +141,8 @@ int main()
     aValueThatHoldsNodesIsAParameter();
     whatIsNotAParameter();
     momentaryActions();
+    signalsWithNoValue();
+    alternateStrings();
     valuesAreFollowed();
     whatAServerSaysIsWhatAClientReads();
     return pxs_test::finish("remote");

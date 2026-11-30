@@ -195,7 +195,7 @@ bool RemoteNode::toParamInfo(ParamInfo *out) const
         info.animatable = true;
     } else if (t == 'T' || t == 'F') {
         info.type = ParamInfo::Type::Bool;
-    } else if (t == 's') {
+    } else if (t == 's' || t == 'S') { // S: OSC 1.0's alternate string (a symbol)
         if (r.vals.empty()) {
             info.type = ParamInfo::Type::Text;
         } else {
@@ -205,6 +205,9 @@ bool RemoteNode::toParamInfo(ParamInfo *out) const
     } else if (isMomentaryAction(type, access)) {
         info.type = ParamInfo::Type::Trigger;
         info.action = true;
+    } else if ((t == 'N' || t == 'I') && (access & ParamInfo::Read)) { // a message with no value that is only read: a signal, seen as each one comes
+        info.type = ParamInfo::Type::Trigger;
+        info.access = ParamInfo::Read;
     } else {
         return false;
     }
