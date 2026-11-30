@@ -11,6 +11,14 @@ namespace {
 
 bool near(double a, double b, double eps = 1e-9) { return std::abs(a - b) <= eps; }
 
+Key key(double t, double v)
+{
+    Key k;
+    k.t = t;
+    k.v = v;
+    return k;
+}
+
 void easings()
 {
     for (int c = 0; c < kEaseCount; ++c) {
@@ -85,8 +93,8 @@ void curves()
 {
     std::vector<Key> keys;
     CHECK(std::isnan(curveAt(keys, 1)));
-    keys.push_back(Key{0, 0});
-    keys.push_back(Key{2, 10});
+    keys.push_back(key(0, 0));
+    keys.push_back(key(2, 10));
     CHECK_EQ(curveAt(keys, -1), 0.0); // before the first key: its value
     CHECK_EQ(curveAt(keys, 3), 10.0); // after the last
     CHECK(near(curveAt(keys, 1), 5));
@@ -117,7 +125,7 @@ void curves()
     bezierHandles(keys, 0, kNoValue, &t1, &v1, &t2, &v2);
     CHECK(near(t1, 2) && near(v1, 1));
     // Three keys: each segment its own
-    keys = {Key{0, 0}, Key{1, 1}, Key{2, 0}};
+    keys = {key(0, 0), key(1, 1), key(2, 0)};
     CHECK(near(curveAt(keys, 0.5), 0.5));
     CHECK(near(curveAt(keys, 1.5), 0.5));
     // Colours: one RGB per key, eased together
