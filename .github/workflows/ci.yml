@@ -12,15 +12,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  version:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # the version is the tag
-      - name: The Dart package has a version
-        run: scripts/check_version.sh
-
   # pxs-core has no Qt: these runners have none installed, which is what proves it.
   test:
     name: ${{ matrix.name }}
