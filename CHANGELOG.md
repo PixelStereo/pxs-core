@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
+## 0.23.0
+
+### Added
+- Interactions (`pxs-core::interaction`): a value driven by a key, MIDI, OSC, the sound or another value of the application, through shared
+  filters, then to one target or, through the graph, to several. The model, its JSON (the format of NyxMap's projects, bounded by named
+  limits), the hit detector of an Audio source, the graph, and the runner stepped each frame against a host the application gives.
+- The C interface's `pxs_interactions_*` (a host of callbacks that starts with its size), and `PxsInteractions` / `InteractionHost` in Dart.
+  The C interface's version does not change: it grows by adding.
+
 ## 0.22.0
 
 ### Changed
