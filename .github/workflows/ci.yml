@@ -70,7 +70,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # the version is the tag
-        with:
           submodules: true
       - name: Install ALSA headers
         if: runner.os == 'Linux'
