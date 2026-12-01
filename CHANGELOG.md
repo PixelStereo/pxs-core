@@ -3,6 +3,16 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
+## Unreleased
+
+### Added
+- Virtual MIDI endpoints: an endpoint whose `midiPort` is `kVirtualMidiPort` (`@virtual`) is the application's own pair of ports, which
+  the platform makes for others to see. `Endpoint::isVirtual()`, and `virtualPortName(endpoint, direction)` gives each port's name: the
+  endpoint's name followed by ` In` or ` Out`. A virtual endpoint needs a name.
+
+### Changed
+- The key of a virtual MIDI endpoint is `midi:@virtual:<name>`: two virtual endpoints are two endpoints. A saved endpoint keeps its id.
+
 ## 0.23.0
 
 ### Added

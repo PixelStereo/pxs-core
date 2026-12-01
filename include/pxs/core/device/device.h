@@ -84,9 +84,12 @@ struct Endpoint {
     bool manual = true;     // made by hand; an OSCQuery server found on the network is not, and is not saved
     std::string host;       // OSC, OSCQuery: a name or an address
     std::uint16_t port = 0; // OSC: the UDP port; OSCQuery: its HTTP port
-    std::string midiPort;   // MIDI: the port's name (empty: the first one)
+    std::string midiPort;   // MIDI: the port's name (empty: the first one; kVirtualMidiPort: the application's own, see below)
     std::string audioDevice; // Audio: the device's name ("@default": the system's)
 
+    // MIDI: the application's own ports, which the platform makes for others to see: an input and an output named after the endpoint
+    // (virtualPortName). Its key is its name, never a port of the machine's
+    bool isVirtual() const;
     std::string key() const;
     // Why it cannot carry values, or empty: a host and a port (OSC, OSCQuery), an audio device (Audio), a DMX output. Timecode is not an
     // endpoint kind
@@ -94,6 +97,12 @@ struct Endpoint {
     bool operator==(const Endpoint &o) const;
     bool operator!=(const Endpoint &o) const { return !(*this == o); }
 };
+
+// The `midiPort` of a virtual MIDI endpoint
+inline constexpr const char *kVirtualMidiPort = "@virtual";
+// The name of a virtual MIDI endpoint's port of that direction, as others see it: "NyxMap Midi In", "NyxMap Midi Out" for the endpoint
+// "NyxMap Midi"; empty for an endpoint that is not virtual
+std::string virtualPortName(const Endpoint &e, Direction d);
 
 // Where a device is connected: on the endpoint `endpoint`, in or out (`direction`); a DMX circuit on the universe (application numbering:
 // the platform converts it to the protocol's) from the channel `start`; an audio device's channel `channel` (1: its first)

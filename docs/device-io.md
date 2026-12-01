@@ -13,7 +13,9 @@ patch.
 - **Endpoint** (a point of the transport): `id`, `kind`, `name`, `manual`, and per kind its identity:
   - `osc`: `host`, `port`
   - `oscquery`: `host`, `port` (its HTTP port), or its name when found on the network
-  - `midi`: `midiPort` (the port's name, empty for the first one). One port, both directions.
+  - `midi`: `midiPort` (the port's name, empty for the first one). One port, both directions. `midiPort` = `@virtual`
+    (`kVirtualMidiPort`): the application's own ports, made by the platform for others to see, an input and an output named after the
+    endpoint (`virtualPortName`: `NyxMap Midi In`, `NyxMap Midi Out` for the endpoint `NyxMap Midi`). Its key is `midi:@virtual:<name>`.
   - `audio`: `audioDevice` (an audio device's name, `@default` for the system's)
   - `dmx`: a DMX output; its settings are the application's, under the same id.
   No direction.

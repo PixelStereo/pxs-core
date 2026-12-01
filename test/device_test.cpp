@@ -348,6 +348,76 @@ void renamed()
     CHECK(again != 1 && stale.findDevice(1) && stale.findDevice(1)->name == "B");
 }
 
+void virtualMidi()
+{
+    Endpoint own;
+    own.kind = Kind::Midi;
+    own.name = "NyxMap Midi";
+    own.midiPort = kVirtualMidiPort;
+    CHECK(own.isVirtual() && own.validate().empty());
+    CHECK(virtualPortName(own, Direction::In) == "NyxMap Midi In");
+    CHECK(virtualPortName(own, Direction::Out) == "NyxMap Midi Out");
+    CHECK(own.key() == "midi:@virtual:NyxMap Midi");
+
+    // A port of the machine is not virtual, and has no virtual name
+    Endpoint port = own;
+    port.midiPort = "IAC Bus 1";
+    CHECK(!port.isVirtual() && virtualPortName(port, Direction::Out).empty() && port.key() == "midi:IAC Bus 1");
+    // Only MIDI is virtual
+    Endpoint osc = own;
+    osc.kind = Kind::Osc;
+    CHECK(!osc.isVirtual());
+    // Others see it by its name: it needs one
+    Endpoint unnamed = own;
+    unnamed.name.clear();
+    CHECK(!unnamed.validate().empty());
+
+    // Two virtual endpoints are two endpoints, each with its id
+    Registry r;
+    Endpoint other = own;
+    other.name = "NyxMap Midi 2";
+    const auto first = r.put(own);
+    const auto second = r.put(other);
+    CHECK(first != second && r.endpoints().size() == 2);
+    // Saved and read back: still virtual, the same id
+    Registry back;
+    CHECK(back.fromJson(r.toJson()));
+    CHECK(back.findEndpoint(first) && back.findEndpoint(first)->isVirtual() && back.findEndpoint(first)->name == "NyxMap Midi");
+    // Allowed IN and OUT, MIDI and timecode alike
+    for (Direction d : {Direction::In, Direction::Out}) CHECK(allowed(Kind::Midi, Kind::Midi, d) && allowed(Kind::Timecode, Kind::Midi, d));
+}
+
+// Removed, then put back as it was (an undo): the same id, its patches as they were
+void restored()
+{
+    Registry r;
+    Endpoint port;
+    port.kind = Kind::Midi;
+    port.name = "NyxMap Midi";
+    port.midiPort = kVirtualMidiPort;
+    const auto eid = r.put(port);
+    Device d = *defaultDevice(Kind::Midi);
+    d.name = "NyxMap";
+    d.patches = {Patch{eid, Direction::In}, Patch{eid, Direction::Out}};
+    const auto id = r.put(d);
+    const Device kept = *r.findDevice(id);
+    const Endpoint keptPort = *r.findEndpoint(eid);
+    Device other;
+    other.kind = Kind::Osc;
+    other.name = "Other";
+    r.put(other);
+
+    CHECK(r.remove(id) && r.remove(eid));
+    CHECK(r.put(keptPort) == eid && r.put(kept) == id);
+    CHECK(*r.findDevice(id) == kept && *r.findEndpoint(eid) == keptPort);
+    // A new device after that does not take a restored id
+    Device later;
+    later.kind = Kind::Osc;
+    later.name = "Later";
+    const auto lid = r.put(later);
+    CHECK(lid != id && lid != eid);
+}
+
 } // namespace
 
 int main()
@@ -363,5 +433,7 @@ int main()
     registry();
     renamed();
     patchRules();
+    virtualMidi();
+    restored();
     return pxs_test::finish("device");
 }
