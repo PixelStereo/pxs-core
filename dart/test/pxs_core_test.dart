@@ -312,7 +312,124 @@ void main() {
     });
   });
 
+  group('interactions', () {
+    test('a track drives two devices through shared filters, an Action, all or nothing', () {
+      final host = _Stage();
+      final interactions = PxsInteractions(host);
+      addTearDown(interactions.dispose);
+      final id = interactions.set(jsonEncode({
+        'source': 'internal',
+        'source_param': 'timelines/main/tracks/dimmer/output',
+        'shared_filters': [
+          {'type': 'math', 'op': 'multiply', 'a': 2},
+        ],
+      }));
+      interactions.setGraph(jsonEncode({
+        'version': 1,
+        'nodes': [
+          {'id': '10', 'kind': 0, 'mapping': '$id', 'settings': {'source': 'internal', 'source_param': 'shared'}},
+          {'id': '11', 'kind': 2, 'settings': {'layer': '1', 'param': 'a'}},
+          {'id': '12', 'kind': 2, 'settings': {'layer': '2', 'param': 'b', 'filters': [{'type': 'math', 'op': 'multiply', 'a': 3}]}},
+        ],
+        'edges': [
+          {'from': '10', 'to': '11'},
+          {'from': '10', 'to': '12'},
+        ],
+      }));
+      interactions.step(1 / 60);
+      expect(host.values[(1, 'a')], closeTo(0.5, 1e-9));
+      expect(host.values[(2, 'b')], closeTo(1.5, 1e-9));
+      expect(interactions.output(id, shared: true), closeTo(0.5, 1e-9));
+
+      // A key fires an action twice for two presses in a frame; an Action sets a choice by its key and sends OSC
+      interactions.set(jsonEncode({'source': 'keyboard', 'key': 'Space', 'layer': '3', 'param': 'go'}));
+      for (final v in [1.0, 0.0, 1.0, 0.0]) {
+        interactions.feed(InteractionEvent(InteractionSource.keyboard, address: 'Space', value: v));
+      }
+      interactions.set(jsonEncode({
+        'source': 'internal',
+        'source_param': 'timelines/main/tracks/dimmer/output',
+        'mode': 'action',
+        'conditions': [
+          {'op': 'ge', 'a': 0.6},
+        ],
+        'if_true': [
+          {'layer': '3', 'param': 'mode', 'value': 2},
+          {'osc_destination': '10.0.0.2:9000', 'osc_address': '/cue', 'osc_arguments': [r'$value', 1]},
+        ],
+      }));
+      host.track = 0.7;
+      interactions.step(1 / 60);
+      expect(host.fires, 2);
+      expect(host.mode, 'fast');
+      expect(host.osc, ['10.0.0.2:9000 /cue [r"\$value",1]'.replaceFirst('r"', '"')]);
+      expect(host.answers, [true]);
+      expect(interactions.levels().map((l) => l['id']), contains(id));
+
+      final saved = interactions.save();
+      expect(() => interactions.load('{"interaction_graph": {"version": 2}}'), throwsA(isA<PxsException>()));
+      expect(interactions.save(), saved);
+
+      interactions.setLearning(true);
+      expect(interactions.wantsMidi, isTrue);
+      interactions.feed(InteractionEvent(InteractionSource.midi, channel: 1, number: 7, value: 0.5));
+      expect(interactions.takeLearned(0.5), isEmpty);
+      interactions.step(0.6);
+      expect(interactions.takeLearned(0.5).single['number'], 7);
+      expect(interactions.remove(999), isFalse);
+    });
+  });
+
   test('the WebSocket handshake of RFC 6455', () {
     expect(WebSocket.acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
   });
+}
+
+class _Stage extends InteractionHost {
+  double track = 0.25;
+  final Map<(int, String), double> values = {(1, 'a'): 0, (2, 'b'): 0};
+  int fires = 0;
+  String mode = '';
+  final List<String> osc = [];
+  final List<bool> answers = [];
+
+  @override
+  InteractionInfo? info(int holder, String path) {
+    if (holder == 0 && path == 'timelines/main/tracks/dimmer/output') return const InteractionInfo(ParameterType.float);
+    if (values.containsKey((holder, path))) return const InteractionInfo(ParameterType.float, max: 10, step: 0.001);
+    if (holder == 3 && path == 'go') return const InteractionInfo(ParameterType.trigger);
+    if (holder == 3 && path == 'mode') return const InteractionInfo(ParameterType.choice, choices: ['off', 'slow', 'fast']);
+    return null;
+  }
+
+  @override
+  double? read(int holder, String path) {
+    if (holder == 0 && path == 'timelines/main/tracks/dimmer/output') return track;
+    if (holder == 3) return 0;
+    return values[(holder, path)];
+  }
+
+  @override
+  bool write(int holder, String path, Object? value) {
+    if (values.containsKey((holder, path)) && value is double) {
+      values[(holder, path)] = value;
+      return true;
+    }
+    if (holder == 3 && path == 'go' && value == null) {
+      fires++;
+      return true;
+    }
+    if (holder == 3 && path == 'mode' && value is String) {
+      mode = value;
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  void sendOsc(String destination, String address, String argumentsJson, double sourceValue) =>
+      osc.add('$destination $address $argumentsJson');
+
+  @override
+  void fired(int interaction, bool met) => answers.add(met);
 }

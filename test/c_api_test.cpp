@@ -474,6 +474,161 @@ void physics()
     CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, nullptr, 0, 0.1), PXS_ERR_ARGUMENT);
 }
 
+
+// The interactions through the C interface: a host of callbacks, a track's value through shared filters to two devices (the graph), an
+// Action, the learning, all or nothing on a bad document
+struct Stage {
+    double track = 0.25, a = 0, b = 0;
+    int writesA = 0, fires = 0, fired = 0, wrongChoice = 0;
+    std::string mode;
+    std::vector<std::string> osc;
+};
+int stageInfo(void *, uint64_t holder, const char *path, pxs_interaction_info *out)
+{
+    static const char *const modes[] = {"off", "slow", "fast"};
+    const std::string p(path);
+    if (holder == 0 && p == "timelines/main/tracks/dimmer/output") out->type = PXS_PARAM_FLOAT;
+    else if ((holder == 1 && p == "a") || (holder == 2 && p == "b")) {
+        out->type = PXS_PARAM_FLOAT;
+        out->max = 10;
+    } else if (holder == 3 && p == "go") out->type = PXS_PARAM_TRIGGER;
+    else if (holder == 3 && p == "mode") {
+        out->type = PXS_PARAM_CHOICE;
+        out->choices = modes;
+        out->choice_count = 3;
+    } else return 0;
+    out->access = 3;
+    if (out->step == 0) out->step = 0.001;
+    return 1;
+}
+int stageRead(void *u, uint64_t holder, const char *path, double *out)
+{
+    const Stage &s = *static_cast<Stage *>(u);
+    const std::string p(path);
+    if (holder == 0 && p == "timelines/main/tracks/dimmer/output") *out = s.track;
+    else if (holder == 1 && p == "a") *out = s.a;
+    else if (holder == 2 && p == "b") *out = s.b;
+    else if (holder == 3) *out = 0;
+    else return 0;
+    return 1;
+}
+int stageWrite(void *u, uint64_t holder, const char *path, const pxs_value *v)
+{
+    Stage &s = *static_cast<Stage *>(u);
+    const std::string p(path);
+    if (holder == 1 && p == "a" && v->kind == PXS_DOUBLE) {
+        s.a = v->number;
+        ++s.writesA;
+    } else if (holder == 2 && p == "b" && v->kind == PXS_DOUBLE) s.b = v->number;
+    else if (holder == 3 && p == "go" && v->kind == PXS_NIL) ++s.fires;
+    else if (holder == 3 && p == "mode" && v->kind == PXS_STRING) s.mode.assign(reinterpret_cast<const char *>(v->data), v->size);
+    else {
+        ++s.wrongChoice;
+        return 0;
+    }
+    return 1;
+}
+void stageOsc(void *u, const char *destination, const char *address, const char *arguments, double)
+{
+    static_cast<Stage *>(u)->osc.push_back(std::string(destination) + " " + address + " " + arguments);
+}
+void stageFired(void *u, uint64_t, int32_t) { ++static_cast<Stage *>(u)->fired; }
+
+void interactions()
+{
+    Stage stage;
+    pxs_interaction_host host{};
+    host.size = sizeof host;
+    host.user = &stage;
+    host.info = stageInfo;
+    host.read = stageRead;
+    CHECK(pxs_interactions_new(&host) == nullptr); // write is needed
+    host.write = stageWrite;
+    host.send_osc = stageOsc;
+    host.fired = stageFired;
+    pxs_interactions *runner = pxs_interactions_new(&host);
+    CHECK(runner != nullptr);
+    if (!runner) return;
+
+    // The track's value through its shared filters (× 2), to two devices through the graph, the second with a filter of its own (× 3)
+    uint64_t id = 0;
+    CHECK_EQ(pxs_interactions_set(runner, R"({"source": "internal", "source_param": "timelines/main/tracks/dimmer/output",
+        "shared_filters": [{"type": "math", "op": "multiply", "a": 2}]})", &id), PXS_OK);
+    CHECK_EQ(id, uint64_t(1));
+    const std::string graph = R"({"version": 1, "nodes": [
+        {"id": "10", "kind": 0, "mapping": "1", "settings": {"source": "internal", "source_param": "shared"}},
+        {"id": "11", "kind": 2, "settings": {"layer": "1", "param": "a"}},
+        {"id": "12", "kind": 2, "settings": {"layer": "2", "param": "b", "filters": [{"type": "math", "op": "multiply", "a": 3}]}}],
+        "edges": [{"from": "10", "to": "11"}, {"from": "10", "to": "12"}]})";
+    char *error = nullptr;
+    CHECK_EQ(pxs_interactions_set_graph(runner, graph.c_str(), &error), PXS_OK);
+    CHECK(error == nullptr);
+    CHECK_EQ(pxs_interactions_step(runner, 1.0 / 60), PXS_OK);
+    CHECK(std::abs(stage.a - 0.5) < 1e-9 && std::abs(stage.b - 1.5) < 1e-9);
+    double out = 0;
+    CHECK(pxs_interactions_output(runner, id, 1, &out) == 1 && std::abs(out - 0.5) < 1e-9);
+    stage.track = 0.5;
+    pxs_interactions_step(runner, 1.0 / 60);
+    CHECK(std::abs(stage.a - 1) < 1e-9 && std::abs(stage.b - 3) < 1e-9);
+
+    // A key fires an action, twice for two presses in a frame; an Action sets a choice by its index and sends OSC
+    CHECK_EQ(pxs_interactions_set(runner, R"({"source": "keyboard", "key": "Space", "layer": "3", "param": "go"})", &id), PXS_OK);
+    pxs_interaction_event press{};
+    press.source = 0;
+    press.address = "Space";
+    for (double v : {1.0, 0.0, 1.0, 0.0}) {
+        press.value = v;
+        CHECK_EQ(pxs_interactions_feed(runner, &press), PXS_OK);
+    }
+    pxs_interactions_step(runner, 1.0 / 60);
+    CHECK_EQ(stage.fires, 2);
+    CHECK_EQ(pxs_interactions_set(runner, R"({"source": "internal", "source_param": "timelines/main/tracks/dimmer/output", "mode": "action",
+        "conditions": [{"op": "ge", "a": 0.6}], "if_true": [{"layer": "3", "param": "mode", "value": 2},
+        {"osc_destination": "10.0.0.2:9000", "osc_address": "/cue", "osc_arguments": ["$value", 1]}]})", &id), PXS_OK);
+    stage.track = 0.7;
+    pxs_interactions_step(runner, 1.0 / 60);
+    CHECK_EQ(stage.mode, std::string("fast"));
+    CHECK(stage.osc.size() == 1 && stage.osc[0] == R"(10.0.0.2:9000 /cue ["$value",1])");
+    CHECK_EQ(stage.fired, 1);
+    CHECK_EQ(stage.wrongChoice, 0);
+
+    char *levels = pxs_interactions_levels(runner);
+    CHECK(levels && std::string(levels).find("\"id\":1") != std::string::npos);
+    pxs_free(levels);
+
+    // The document: saved, and all or nothing on a bad one
+    char *saved = pxs_interactions_save(runner);
+    CHECK(saved && std::string(saved).find("\"interaction_graph\"") != std::string::npos);
+    CHECK_EQ(pxs_interactions_load(runner, R"({"interaction_graph": {"version": 2}})", &error), PXS_ERR_MALFORMED);
+    CHECK(error && std::string(error).find("Interaction graph") != std::string::npos);
+    pxs_free(error);
+    char *same = pxs_interactions_save(runner);
+    CHECK(saved && same && std::string(saved) == same);
+    CHECK_EQ(pxs_interactions_load(runner, saved, nullptr), PXS_OK);
+    pxs_free(same);
+    pxs_free(saved);
+
+    // Learning: on the steps' time
+    CHECK_EQ(pxs_interactions_set_learning(runner, 1, -1), PXS_OK);
+    CHECK_EQ(pxs_interactions_wants_midi(runner), 1);
+    press.value = 1;
+    pxs_interactions_feed(runner, &press);
+    char *none = pxs_interactions_take_learned(runner, 0.5);
+    CHECK(none && std::string(none) == "[]");
+    pxs_free(none);
+    pxs_interactions_step(runner, 0.6);
+    char *learned = pxs_interactions_take_learned(runner, 0.5);
+    CHECK(learned && std::string(learned).find("\"address\":\"Space\"") != std::string::npos);
+    pxs_free(learned);
+
+    CHECK_EQ(pxs_interactions_remove(runner, 999), PXS_ERR_NOT_FOUND);
+    CHECK_EQ(pxs_interactions_set(runner, "{", nullptr), PXS_ERR_MALFORMED);
+    press.source = 9;
+    CHECK_EQ(pxs_interactions_feed(runner, &press), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_interactions_step(runner, -1), PXS_ERR_ARGUMENT);
+    pxs_interactions_free(runner);
+}
+
 } // namespace
 
 int main()
@@ -488,5 +643,6 @@ int main()
     websocket();
     filters();
     physics();
+    interactions();
     return pxs_test::finish("c_api");
 }
