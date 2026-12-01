@@ -1,0 +1,428 @@
+{
+    "interaction_graph": {
+        "edges": [
+            {
+                "from": "10",
+                "port": 0,
+                "to": "11"
+            },
+            {
+                "from": "10",
+                "port": 0,
+                "to": "12"
+            },
+            {
+                "from": "10",
+                "port": 0,
+                "to": "13"
+            },
+            {
+                "from": "14",
+                "port": 1,
+                "to": "13"
+            },
+            {
+                "from": "13",
+                "port": 0,
+                "to": "15"
+            }
+        ],
+        "nodes": [
+            {
+                "id": "10",
+                "kind": 0,
+                "mapping": "4",
+                "mix": 0.5,
+                "positioned": true,
+                "selected_input": 0,
+                "settings": {
+                    "color_map_alpha": false,
+                    "enabled": true,
+                    "filters": [
+                    ],
+                    "id": "0",
+                    "layer": "0",
+                    "master": 1,
+                    "param": "",
+                    "source": "internal",
+                    "source_layer": "0",
+                    "source_param": "shared",
+                    "takeover": "jump"
+                },
+                "x": 12,
+                "y": 40
+            },
+            {
+                "id": "11",
+                "kind": 2,
+                "mapping": "0",
+                "mix": 0.5,
+                "positioned": false,
+                "selected_input": 0,
+                "settings": {
+                    "color_map_alpha": false,
+                    "enabled": true,
+                    "filters": [
+                    ],
+                    "id": "0",
+                    "key": "",
+                    "layer": "1",
+                    "master": 1,
+                    "param": "a",
+                    "source": "keyboard",
+                    "takeover": "jump"
+                },
+                "x": 0,
+                "y": 0
+            },
+            {
+                "id": "12",
+                "kind": 2,
+                "mapping": "0",
+                "mix": 0.5,
+                "positioned": false,
+                "selected_input": 0,
+                "settings": {
+                    "color_map_alpha": false,
+                    "enabled": true,
+                    "filters": [
+                        {
+                            "a": 3,
+                            "op": "multiply",
+                            "type": "math"
+                        }
+                    ],
+                    "id": "0",
+                    "key": "",
+                    "layer": "2",
+                    "master": 1,
+                    "param": "b",
+                    "source": "keyboard",
+                    "takeover": "jump"
+                },
+                "x": 0,
+                "y": 0
+            },
+            {
+                "id": "13",
+                "kind": 7,
+                "mapping": "0",
+                "mix": 0.3,
+                "positioned": false,
+                "selected_input": 0,
+                "settings": {
+                    "color_map_alpha": false,
+                    "enabled": true,
+                    "filters": [
+                    ],
+                    "id": "0",
+                    "key": "",
+                    "layer": "0",
+                    "master": 1,
+                    "param": "",
+                    "source": "keyboard",
+                    "takeover": "jump"
+                },
+                "x": 0,
+                "y": 0
+            },
+            {
+                "id": "14",
+                "kind": 0,
+                "mapping": "0",
+                "mix": 0.5,
+                "positioned": false,
+                "selected_input": 0,
+                "settings": {
+                    "address": "/pad",
+                    "argument": 0,
+                    "color_map_alpha": false,
+                    "enabled": true,
+                    "filters": [
+                    ],
+                    "id": "3",
+                    "layer": "6",
+                    "master": 1,
+                    "param": "position",
+                    "source": "osc",
+                    "takeover": "pickup",
+                    "xy_y": {
+                        "address": "/pad",
+                        "argument": 1,
+                        "color_map_alpha": false,
+                        "enabled": true,
+                        "filters": [
+                            {
+                                "a": -1,
+                                "op": "multiply",
+                                "type": "math"
+                            }
+                        ],
+                        "id": "0",
+                        "layer": "0",
+                        "master": 1,
+                        "param": "",
+                        "source": "osc",
+                        "takeover": "pickup"
+                    }
+                },
+                "x": 0,
+                "y": 0
+            },
+            {
+                "id": "15",
+                "kind": 2,
+                "mapping": "0",
+                "mix": 0.5,
+                "positioned": false,
+                "selected_input": 0,
+                "settings": {
+                    "color_map_alpha": false,
+                    "enabled": true,
+                    "filters": [
+                    ],
+                    "id": "0",
+                    "key": "",
+                    "layer": "1",
+                    "master": 1,
+                    "param": "a",
+                    "source": "keyboard",
+                    "takeover": "jump"
+                },
+                "x": 0,
+                "y": 0
+            }
+        ],
+        "version": 1
+    },
+    "interaction_groups": [
+        {
+            "id": "2",
+            "name": "Stage"
+        },
+        {
+            "id": "7",
+            "name": "Wings",
+            "parent": "2"
+        }
+    ],
+    "interactions": [
+        {
+            "color_map_alpha": false,
+            "enabled": true,
+            "filters": [
+            ],
+            "group": "2",
+            "id": "1",
+            "key": "Space",
+            "layer": "3",
+            "master": 1,
+            "name": "Go key",
+            "param": "go",
+            "source": "keyboard",
+            "takeover": "jump"
+        },
+        {
+            "channel": 4,
+            "color_map_alpha": false,
+            "enabled": false,
+            "filters": [
+                {
+                    "curve": [
+                        {
+                            "curve": 6,
+                            "out": [
+                                0.25,
+                                0.1
+                            ],
+                            "t": 0,
+                            "v": 0
+                        },
+                        {
+                            "curve": 0,
+                            "in": [
+                                -0.2,
+                                0.05
+                            ],
+                            "t": 1,
+                            "v": 1
+                        }
+                    ],
+                    "name": "Shape",
+                    "type": "curve"
+                },
+                {
+                    "a": 0.005,
+                    "adsr_control": "adsr1",
+                    "b": 0.3,
+                    "c": 0,
+                    "d": 0.3,
+                    "enabled": false,
+                    "type": "envelope"
+                },
+                {
+                    "a": 2.5,
+                    "op": "power",
+                    "type": "math"
+                },
+                {
+                    "a": 0.5,
+                    "type": "toggle"
+                },
+                {
+                    "a": 5,
+                    "b": 120,
+                    "c": 0,
+                    "d": 0.6,
+                    "type": "physics"
+                }
+            ],
+            "id": "2",
+            "layer": "5",
+            "master": 0.8,
+            "message": "note",
+            "number": 60,
+            "param": "opacity",
+            "port": "nanoKONTROL",
+            "shared_filters": [
+                {
+                    "a": 2,
+                    "op": "multiply",
+                    "type": "math"
+                },
+                {
+                    "a": 0,
+                    "b": 1,
+                    "c": 0.2,
+                    "d": 0.9,
+                    "type": "remap"
+                }
+            ],
+            "source": "midi",
+            "takeover": "pickup"
+        },
+        {
+            "address": "/pad",
+            "argument": 0,
+            "color_map_alpha": false,
+            "enabled": true,
+            "filters": [
+            ],
+            "id": "3",
+            "layer": "6",
+            "master": 1,
+            "param": "position",
+            "source": "osc",
+            "takeover": "pickup",
+            "xy_y": {
+                "address": "/pad",
+                "argument": 1,
+                "color_map_alpha": false,
+                "enabled": true,
+                "filters": [
+                    {
+                        "a": -1,
+                        "op": "multiply",
+                        "type": "math"
+                    }
+                ],
+                "id": "0",
+                "layer": "0",
+                "master": 1,
+                "param": "",
+                "source": "osc",
+                "takeover": "pickup"
+            }
+        },
+        {
+            "color_map_alpha": true,
+            "enabled": true,
+            "filters": [
+            ],
+            "id": "4",
+            "layer": "0",
+            "master": 1,
+            "param": "output/dmx/1/0/12",
+            "source": "internal",
+            "source_layer": "0",
+            "source_param": "timelines/main/tracks/dimmer/output",
+            "takeover": "pickup"
+        },
+        {
+            "audio_feature": 3,
+            "audio_gap": 0.12,
+            "audio_high": 180,
+            "audio_input": true,
+            "audio_low": 40,
+            "audio_sensitivity": 0.7,
+            "color_map_alpha": false,
+            "enabled": true,
+            "filters": [
+            ],
+            "id": "5",
+            "layer": "8",
+            "master": 1,
+            "param": "flash",
+            "source": "audio",
+            "takeover": "jump"
+        },
+        {
+            "color_map_alpha": false,
+            "conditions": [
+                {
+                    "a": 0.2,
+                    "b": 0.8,
+                    "op": "in"
+                },
+                {
+                    "a": 0.5,
+                    "b": 1,
+                    "op": "ne"
+                }
+            ],
+            "conditions_all": false,
+            "enabled": true,
+            "filters": [
+            ],
+            "id": "6",
+            "if_false": [
+                {
+                    "curve": 1,
+                    "layer": "9",
+                    "param": "speed",
+                    "time": 1.5,
+                    "value": 2.5
+                }
+            ],
+            "if_true": [
+                {
+                    "curve": 1,
+                    "layer": "9",
+                    "param": "speed",
+                    "time": 1.5,
+                    "value": 2.5
+                },
+                {
+                    "osc_address": "/cue/go",
+                    "osc_arguments": [
+                        "$value",
+                        3,
+                        2.5,
+                        "go",
+                        true,
+                        null
+                    ],
+                    "osc_destination": "10.0.0.2:9000"
+                }
+            ],
+            "layer": "0",
+            "master": 1,
+            "mode": "action",
+            "param": "",
+            "source": "internal",
+            "source_layer": "0",
+            "source_param": "control/fader",
+            "takeover": "jump"
+        }
+    ]
+}

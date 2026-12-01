@@ -1,0 +1,1 @@
+{"color_map_alpha": false, "enabled": true, "filters": [], "group": "2", "id": "1", "key": "Space", "layer": "3", "master": 1, "name": "Go key", "param": "go", "source": "keyboard", "takeover": "jump"}

@@ -2,7 +2,8 @@
 
 `include/pxs/c/pxs.h` gives a program that is not C++ — a Flutter application through `dart:ffi`, a script, another language's runtime —
 what pxs-core does: the OSC codec, the address space (parameters, actions, signals, OSC applied to it, what an OSCQuery client is told),
-presets, DMX frames, MIDI messages and the WebSocket handshake. It is one header and 30 functions, the same on every platform.
+presets, DMX frames, MIDI messages, filters and physics, the interactions and the WebSocket handshake. It is one header, the same on every
+platform.
 
 ```sh
 cmake -S . -B build -DPXS_CORE_BUILD_SHARED_C=ON && cmake --build build   # libpxs_c.so / .dylib / pxs_c.dll
@@ -55,3 +56,13 @@ What an OSCQuery device answers to `GET /`, kept as a tree to browse and read: `
 device tells (LISTEN, `?VALUE`), `pxs_remote_node` answers one node as JSON (its path, type tags, access, whether it has a value and what it holds, its value and default,
 and as one parameter its `ParamInfo`). The sockets are yours; the rule is pxs-core's: a node with a TYPE or an ACCESS has a value, whether it holds other nodes or not, and a
 reset is writing its `DEFAULT_VALUE`. In Dart: `PxsRemoteTree`.
+
+## Interactions (`pxs_interactions_*`)
+
+What drives a value of the application from a key, MIDI, OSC, the sound or another of its values (a timeline's track): shared filters, then
+one target or, through the graph, several. The interactions, their groups and the graph are JSON, the format of NyxMap's projects, so a
+document goes from one application to another unchanged. The application gives a host (`pxs_interaction_host`): `info`, `read` and `write` of
+an address of a holder, and hooks that may be NULL (a locked holder, its own outputs, OSC sent, a ramped consequence, audio, ADSR controls).
+The host starts with its `size`, so that hooks can be added at its end without breaking a caller. Its callbacks run only inside a call
+(`pxs_interactions_step`, `_set`, `_load`…), on the calling thread; `pxs_interactions_feed` never calls them. In Dart: `PxsInteractions` and
+`InteractionHost`.

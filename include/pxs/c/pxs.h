@@ -276,6 +276,118 @@ PXS_API const double *pxs_filter_chain_stage_outputs(const pxs_filter_chain *cha
 PXS_API int pxs_filter_chain_level(const pxs_filter_chain *chain, double *out);
 PXS_API int pxs_filter_chain_curve_input(const pxs_filter_chain *chain, double *out);
 
+/* ---- interactions ------------------------------------------------------------------------------------------------------------- */
+
+/* A value driven from outside (a key, MIDI, OSC, the sound) or by another value of the application, through shared filters, then to one
+ * target or (the graph) to several: pxs/core/interaction/runner.h. The interactions, their groups and the graph are JSON, the format of
+ * NyxMap's projects ({"interactions": […], "interaction_groups": […], "interaction_graph": {…}}). The application answers a host: what is
+ * at an address of a holder (an id: a layer, a device…; 0 is its own), its value now, how a value is written there.
+ *
+ * The host's callbacks run only inside a call of this interface (pxs_interactions_step, _set, _load…), synchronously, on the thread that
+ * made it; pxs_interactions_feed never calls them. */
+
+/* What is at an address: `type` a pxs_param_type, `access` 1 read, 2 write, 3 both, its range and step, a CHOICE's keys (they need only
+ * stay valid until the callback returns: they are copied), the colour (r, g, b, a: 0..3) or point (x, y: 0..1) it is a component of, -1. */
+typedef struct pxs_interaction_info {
+    int32_t type;
+    int32_t access;
+    double min, max, step;
+    const char *const *choices;
+    size_t choice_count;
+    int32_t color_component;
+    int32_t point_component;
+} pxs_interaction_info;
+
+/* 1 and `*out` filled (its fields set to 0 / NULL / -1 before the call), 0: nothing there */
+typedef int (*pxs_interaction_info_fn)(void *user, uint64_t holder, const char *path, pxs_interaction_info *out);
+/* 1 and its value now as a number (a number, a switch 0 / 1, a choice's index), 0: nothing there */
+typedef int (*pxs_interaction_read_fn)(void *user, uint64_t holder, const char *path, double *out);
+/* Writes a value: a DOUBLE (a number), a BOOL (a switch), a STRING (a choice's key); NIL fires an action. 1 when written. */
+typedef int (*pxs_interaction_write_fn)(void *user, uint64_t holder, const char *path, const pxs_value *value);
+typedef int (*pxs_interaction_holder_fn)(void *user, uint64_t holder);
+typedef void (*pxs_interaction_written_fn)(void *user, uint64_t holder, const char *path);
+typedef int (*pxs_interaction_output_fn)(void *user, const char *path, double value, int32_t action);
+typedef int (*pxs_interaction_path_fn)(void *user, const char *path);
+/* An Action's consequence that sets a value: 1 when the application did it (a ramp over `time` seconds, eased by `curve`), 0 for the default
+ * (written at once) */
+typedef int (*pxs_interaction_consequence_fn)(void *user, uint64_t holder, const char *path, double value, double time, int32_t curve,
+                                              double source_value);
+/* An Action's OSC message: "host:port", its address, its arguments as a JSON array ("$value" standing for the source's value) */
+typedef void (*pxs_interaction_osc_fn)(void *user, const char *destination, const char *address, const char *arguments_json,
+                                       double source_value);
+typedef double (*pxs_interaction_band_fn)(void *user, int32_t input, double low_hz, double high_hz);
+typedef double (*pxs_interaction_audio_fn)(void *user, int32_t input);
+/* 1 and the four numbers of the ADSR control of that key (attack, decay, sustain, release), 0: none */
+typedef int (*pxs_interaction_adsr_fn)(void *user, const char *key, double *attack_decay_sustain_release);
+typedef void (*pxs_interaction_fired_fn)(void *user, uint64_t interaction, int32_t met);
+
+/* The host. `size` is sizeof(pxs_interaction_host) as the caller knows it: the members it does not reach are taken as NULL, so that hooks
+ * can be added at its end. `info`, `read` and `write` are needed; every other one may be NULL (the default: nothing, or written at once). An
+ * Audio source's Hit (onsets) needs the flux of the sound, which this interface does not take yet: it gives 0. */
+typedef struct pxs_interaction_host {
+    size_t size;
+    void *user;
+    pxs_interaction_info_fn info;
+    pxs_interaction_read_fn read;
+    pxs_interaction_write_fn write;
+    pxs_interaction_holder_fn writable;           /* 0: a holder not written now (a locked layer) */
+    pxs_interaction_written_fn written;           /* an interaction wrote there (a fade on it lets go) */
+    pxs_interaction_output_fn write_output;       /* 1: an output of the application's own at that path of holder 0 */
+    pxs_interaction_path_fn rewrites_each_frame;  /* 1: that output is written each frame, even unchanged */
+    pxs_interaction_consequence_fn run_consequence;
+    pxs_interaction_osc_fn send_osc;
+    pxs_interaction_band_fn audio_band;           /* input: 0 the program mix, 1 the live input */
+    pxs_interaction_audio_fn audio_level;
+    pxs_interaction_audio_fn audio_onset;
+    pxs_interaction_adsr_fn adsr;
+    pxs_interaction_fired_fn fired;               /* an Action's answer changed */
+} pxs_interaction_host;
+
+/* What came in from a source. `source`: 0 keyboard, 1 MIDI, 2 OSC, 3 internal, 4 audio; `message` (MIDI): 0 CC, 1 note, 2 pitch bend,
+ * 3 program. `address`, `port` may be NULL. `color_components`: 0 a scalar, 3 RGB, 4 RGBA in `color`. */
+typedef struct pxs_interaction_event {
+    int32_t source;
+    const char *address;
+    const char *port;
+    int32_t channel, message, number, argument;
+    double value;
+    double color[4];
+    int32_t color_components;
+} pxs_interaction_event;
+
+typedef struct pxs_interactions pxs_interactions;
+
+/* A runner answered by `host` (copied); NULL when `info`, `read` or `write` is missing. */
+PXS_API pxs_interactions *pxs_interactions_new(const pxs_interaction_host *host);
+PXS_API void pxs_interactions_free(pxs_interactions *runner);
+/* The whole document, all or nothing: PXS_OK, or PXS_ERR_MALFORMED (not one, past a limit, a graph that does not compile; `*error`, when
+ * given, says why: free it). */
+PXS_API int pxs_interactions_load(pxs_interactions *runner, const char *json, char **error);
+PXS_API char *pxs_interactions_save(const pxs_interactions *runner); /* the document (free it) */
+/* One interaction as JSON: replaces the one of its id, or is added (its id given, in `*id` when not NULL). PXS_OK or a status. */
+PXS_API int pxs_interactions_set(pxs_interactions *runner, const char *interaction_json, uint64_t *id);
+PXS_API int pxs_interactions_remove(pxs_interactions *runner, uint64_t id); /* PXS_OK or PXS_ERR_NOT_FOUND */
+/* The graph as JSON ({"version": 1, "nodes": […], "edges": […]}): PXS_OK, or PXS_ERR_MALFORMED and `*error` (free it). */
+PXS_API int pxs_interactions_set_graph(pxs_interactions *runner, const char *graph_json, char **error);
+/* A source's value (never calls the host); an Internal Action's control ("control/…"), each value as an event. */
+PXS_API int pxs_interactions_feed(pxs_interactions *runner, const pxs_interaction_event *event);
+PXS_API int pxs_interactions_feed_control(pxs_interactions *runner, const char *path, double value);
+/* One frame of `dt` seconds: the chains step and their targets are written through the host. */
+PXS_API int pxs_interactions_step(pxs_interactions *runner, double dt);
+PXS_API int pxs_interactions_reset(pxs_interactions *runner); /* every chain starts again */
+/* Learning: the distinct sources heard (`source` -1: any kind), taken once `settle_seconds` of steps have passed since the first, as a
+ * JSON array of events ({"source", "address", "port", "channel", "message", "number", "argument", "value"}; free it). */
+PXS_API int pxs_interactions_set_learning(pxs_interactions *runner, int32_t on, int32_t source);
+PXS_API char *pxs_interactions_take_learned(pxs_interactions *runner, double settle_seconds);
+/* The live numbers, as a JSON array sorted by id ({"id", "input", "output", "curve_input", "met", "stages": […], and with a Y input
+ * "y_input", "y_output", "y_curve_input", "y_stages"}; free it). */
+PXS_API char *pxs_interactions_levels(const pxs_interactions *runner);
+/* 1 and a Mapping's last result (after its shared filters only, with `shared`), 0: none yet, or a status. */
+PXS_API int pxs_interactions_output(const pxs_interactions *runner, uint64_t id, int32_t shared, double *out);
+PXS_API int pxs_interactions_osc_claimed(const pxs_interactions *runner, const char *address); /* 1: an OSC source listens to it */
+PXS_API int pxs_interactions_wants_midi(const pxs_interactions *runner);                       /* 1: a MIDI source, or learning */
+PXS_API uint64_t pxs_interactions_dropped(const pxs_interactions *runner);                     /* events cut from a flood */
+
 /* ---- physics ------------------------------------------------------------------------------------------------------------------ */
 
 /* How a control's numbers move, as pxs/core/physics/physics.h has it: mode 0 none (where the hand is), 1 Interpolate, 2 Mass-Spring. */

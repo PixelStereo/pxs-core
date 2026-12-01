@@ -6,6 +6,10 @@
 #include <pxs/core/osc/codec.h>
 #include <pxs/core/osc/names.h>
 #include <pxs/core/filter/filter.h>
+#include <pxs/core/interaction/graph.h>
+#include <pxs/core/interaction/interaction.h>
+#include <pxs/core/interaction/onset.h>
+#include <pxs/core/interaction/runner.h>
 #include <pxs/core/physics/physics.h>
 #include <pxs/core/device/device.h>
 #include <pxs/core/timeline/timeline.h>

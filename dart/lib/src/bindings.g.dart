@@ -371,6 +371,361 @@ class PxsBindings {
   late final _pxs_free = _pxs_freePtr
       .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
+  int pxs_interactions_dropped(ffi.Pointer<pxs_interactions> runner) {
+    return _pxs_interactions_dropped(runner);
+  }
+
+  late final _pxs_interactions_droppedPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Uint64 Function(ffi.Pointer<pxs_interactions>)>
+      >('pxs_interactions_dropped');
+  late final _pxs_interactions_dropped = _pxs_interactions_droppedPtr
+      .asFunction<int Function(ffi.Pointer<pxs_interactions>)>();
+
+  /// A source's value (never calls the host); an Internal Action's control ("control/…"), each value as an event.
+  int pxs_interactions_feed(
+    ffi.Pointer<pxs_interactions> runner,
+    ffi.Pointer<pxs_interaction_event> event,
+  ) {
+    return _pxs_interactions_feed(runner, event);
+  }
+
+  late final _pxs_interactions_feedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_interactions>,
+            ffi.Pointer<pxs_interaction_event>,
+          )
+        >
+      >('pxs_interactions_feed');
+  late final _pxs_interactions_feed = _pxs_interactions_feedPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_interactions>,
+          ffi.Pointer<pxs_interaction_event>,
+        )
+      >();
+
+  int pxs_interactions_feed_control(
+    ffi.Pointer<pxs_interactions> runner,
+    ffi.Pointer<ffi.Char> path,
+    double value,
+  ) {
+    return _pxs_interactions_feed_control(runner, path, value);
+  }
+
+  late final _pxs_interactions_feed_controlPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_interactions>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Double,
+          )
+        >
+      >('pxs_interactions_feed_control');
+  late final _pxs_interactions_feed_control = _pxs_interactions_feed_controlPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_interactions>,
+          ffi.Pointer<ffi.Char>,
+          double,
+        )
+      >();
+
+  void pxs_interactions_free(ffi.Pointer<pxs_interactions> runner) {
+    return _pxs_interactions_free(runner);
+  }
+
+  late final _pxs_interactions_freePtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_interactions>)>
+      >('pxs_interactions_free');
+  late final _pxs_interactions_free = _pxs_interactions_freePtr
+      .asFunction<void Function(ffi.Pointer<pxs_interactions>)>();
+
+  /// The live numbers, as a JSON array sorted by id ({"id", "input", "output", "curve_input", "met", "stages": […], and with a Y input
+  /// "y_input", "y_output", "y_curve_input", "y_stages"}; free it).
+  ffi.Pointer<ffi.Char> pxs_interactions_levels(
+    ffi.Pointer<pxs_interactions> runner,
+  ) {
+    return _pxs_interactions_levels(runner);
+  }
+
+  late final _pxs_interactions_levelsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_interactions>)
+        >
+      >('pxs_interactions_levels');
+  late final _pxs_interactions_levels = _pxs_interactions_levelsPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_interactions>)
+      >();
+
+  /// The whole document, all or nothing: PXS_OK, or PXS_ERR_MALFORMED (not one, past a limit, a graph that does not compile; `*error`, when
+  /// given, says why: free it).
+  int pxs_interactions_load(
+    ffi.Pointer<pxs_interactions> runner,
+    ffi.Pointer<ffi.Char> json,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> error,
+  ) {
+    return _pxs_interactions_load(runner, json, error);
+  }
+
+  late final _pxs_interactions_loadPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_interactions>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          )
+        >
+      >('pxs_interactions_load');
+  late final _pxs_interactions_load = _pxs_interactions_loadPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_interactions>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+        )
+      >();
+
+  /// A runner answered by `host` (copied); NULL when `info`, `read` or `write` is missing.
+  ffi.Pointer<pxs_interactions> pxs_interactions_new(
+    ffi.Pointer<pxs_interaction_host> host,
+  ) {
+    return _pxs_interactions_new(host);
+  }
+
+  late final _pxs_interactions_newPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<pxs_interactions> Function(
+            ffi.Pointer<pxs_interaction_host>,
+          )
+        >
+      >('pxs_interactions_new');
+  late final _pxs_interactions_new = _pxs_interactions_newPtr
+      .asFunction<
+        ffi.Pointer<pxs_interactions> Function(
+          ffi.Pointer<pxs_interaction_host>,
+        )
+      >();
+
+  int pxs_interactions_osc_claimed(
+    ffi.Pointer<pxs_interactions> runner,
+    ffi.Pointer<ffi.Char> address,
+  ) {
+    return _pxs_interactions_osc_claimed(runner, address);
+  }
+
+  late final _pxs_interactions_osc_claimedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_interactions>, ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_interactions_osc_claimed');
+  late final _pxs_interactions_osc_claimed = _pxs_interactions_osc_claimedPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_interactions>, ffi.Pointer<ffi.Char>)
+      >();
+
+  /// 1 and a Mapping's last result (after its shared filters only, with `shared`), 0: none yet, or a status.
+  int pxs_interactions_output(
+    ffi.Pointer<pxs_interactions> runner,
+    int id,
+    int shared,
+    ffi.Pointer<ffi.Double> out,
+  ) {
+    return _pxs_interactions_output(runner, id, shared, out);
+  }
+
+  late final _pxs_interactions_outputPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_interactions>,
+            ffi.Uint64,
+            ffi.Int32,
+            ffi.Pointer<ffi.Double>,
+          )
+        >
+      >('pxs_interactions_output');
+  late final _pxs_interactions_output = _pxs_interactions_outputPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_interactions>,
+          int,
+          int,
+          ffi.Pointer<ffi.Double>,
+        )
+      >();
+
+  int pxs_interactions_remove(ffi.Pointer<pxs_interactions> runner, int id) {
+    return _pxs_interactions_remove(runner, id);
+  }
+
+  late final _pxs_interactions_removePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_interactions>, ffi.Uint64)
+        >
+      >('pxs_interactions_remove');
+  late final _pxs_interactions_remove = _pxs_interactions_removePtr
+      .asFunction<int Function(ffi.Pointer<pxs_interactions>, int)>();
+
+  int pxs_interactions_reset(ffi.Pointer<pxs_interactions> runner) {
+    return _pxs_interactions_reset(runner);
+  }
+
+  late final _pxs_interactions_resetPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_interactions>)>
+      >('pxs_interactions_reset');
+  late final _pxs_interactions_reset = _pxs_interactions_resetPtr
+      .asFunction<int Function(ffi.Pointer<pxs_interactions>)>();
+
+  ffi.Pointer<ffi.Char> pxs_interactions_save(
+    ffi.Pointer<pxs_interactions> runner,
+  ) {
+    return _pxs_interactions_save(runner);
+  }
+
+  late final _pxs_interactions_savePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_interactions>)
+        >
+      >('pxs_interactions_save');
+  late final _pxs_interactions_save = _pxs_interactions_savePtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_interactions>)
+      >();
+
+  /// One interaction as JSON: replaces the one of its id, or is added (its id given, in `*id` when not NULL). PXS_OK or a status.
+  int pxs_interactions_set(
+    ffi.Pointer<pxs_interactions> runner,
+    ffi.Pointer<ffi.Char> interaction_json,
+    ffi.Pointer<ffi.Uint64> id,
+  ) {
+    return _pxs_interactions_set(runner, interaction_json, id);
+  }
+
+  late final _pxs_interactions_setPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_interactions>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Uint64>,
+          )
+        >
+      >('pxs_interactions_set');
+  late final _pxs_interactions_set = _pxs_interactions_setPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_interactions>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Uint64>,
+        )
+      >();
+
+  /// The graph as JSON ({"version": 1, "nodes": […], "edges": […]}): PXS_OK, or PXS_ERR_MALFORMED and `*error` (free it).
+  int pxs_interactions_set_graph(
+    ffi.Pointer<pxs_interactions> runner,
+    ffi.Pointer<ffi.Char> graph_json,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> error,
+  ) {
+    return _pxs_interactions_set_graph(runner, graph_json, error);
+  }
+
+  late final _pxs_interactions_set_graphPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_interactions>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          )
+        >
+      >('pxs_interactions_set_graph');
+  late final _pxs_interactions_set_graph = _pxs_interactions_set_graphPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_interactions>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+        )
+      >();
+
+  /// Learning: the distinct sources heard (`source` -1: any kind), taken once `settle_seconds` of steps have passed since the first, as a
+  /// JSON array of events ({"source", "address", "port", "channel", "message", "number", "argument", "value"}; free it).
+  int pxs_interactions_set_learning(
+    ffi.Pointer<pxs_interactions> runner,
+    int on,
+    int source,
+  ) {
+    return _pxs_interactions_set_learning(runner, on, source);
+  }
+
+  late final _pxs_interactions_set_learningPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_interactions>, ffi.Int32, ffi.Int32)
+        >
+      >('pxs_interactions_set_learning');
+  late final _pxs_interactions_set_learning = _pxs_interactions_set_learningPtr
+      .asFunction<int Function(ffi.Pointer<pxs_interactions>, int, int)>();
+
+  /// One frame of `dt` seconds: the chains step and their targets are written through the host.
+  int pxs_interactions_step(ffi.Pointer<pxs_interactions> runner, double dt) {
+    return _pxs_interactions_step(runner, dt);
+  }
+
+  late final _pxs_interactions_stepPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_interactions>, ffi.Double)
+        >
+      >('pxs_interactions_step');
+  late final _pxs_interactions_step = _pxs_interactions_stepPtr
+      .asFunction<int Function(ffi.Pointer<pxs_interactions>, double)>();
+
+  ffi.Pointer<ffi.Char> pxs_interactions_take_learned(
+    ffi.Pointer<pxs_interactions> runner,
+    double settle_seconds,
+  ) {
+    return _pxs_interactions_take_learned(runner, settle_seconds);
+  }
+
+  late final _pxs_interactions_take_learnedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<pxs_interactions>,
+            ffi.Double,
+          )
+        >
+      >('pxs_interactions_take_learned');
+  late final _pxs_interactions_take_learned = _pxs_interactions_take_learnedPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_interactions>, double)
+      >();
+
+  int pxs_interactions_wants_midi(ffi.Pointer<pxs_interactions> runner) {
+    return _pxs_interactions_wants_midi(runner);
+  }
+
+  late final _pxs_interactions_wants_midiPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_interactions>)>
+      >('pxs_interactions_wants_midi');
+  late final _pxs_interactions_wants_midi = _pxs_interactions_wants_midiPtr
+      .asFunction<int Function(ffi.Pointer<pxs_interactions>)>();
+
   double pxs_math_op_apply(int op, double x, double a) {
     return _pxs_math_op_apply(op, x, a);
   }
@@ -1485,6 +1840,362 @@ typedef pxs_get_fnFunction =
     ffi.Int Function(ffi.Pointer<ffi.Void> user, ffi.Pointer<pxs_value> out);
 typedef Dartpxs_get_fnFunction =
     int Function(ffi.Pointer<ffi.Void> user, ffi.Pointer<pxs_value> out);
+
+/// 1 and the four numbers of the ADSR control of that key (attack, decay, sustain, release), 0: none
+typedef pxs_interaction_adsr_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_adsr_fnFunction>>;
+typedef pxs_interaction_adsr_fnFunction =
+    ffi.Int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Pointer<ffi.Char> key,
+      ffi.Pointer<ffi.Double> attack_decay_sustain_release,
+    );
+typedef Dartpxs_interaction_adsr_fnFunction =
+    int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Pointer<ffi.Char> key,
+      ffi.Pointer<ffi.Double> attack_decay_sustain_release,
+    );
+typedef pxs_interaction_audio_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_audio_fnFunction>>;
+typedef pxs_interaction_audio_fnFunction =
+    ffi.Double Function(ffi.Pointer<ffi.Void> user, ffi.Int32 input);
+typedef Dartpxs_interaction_audio_fnFunction =
+    double Function(ffi.Pointer<ffi.Void> user, int input);
+typedef pxs_interaction_band_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_band_fnFunction>>;
+typedef pxs_interaction_band_fnFunction =
+    ffi.Double Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Int32 input,
+      ffi.Double low_hz,
+      ffi.Double high_hz,
+    );
+typedef Dartpxs_interaction_band_fnFunction =
+    double Function(
+      ffi.Pointer<ffi.Void> user,
+      int input,
+      double low_hz,
+      double high_hz,
+    );
+
+/// An Action's consequence that sets a value: 1 when the application did it (a ramp over `time` seconds, eased by `curve`), 0 for the default
+/// (written at once)
+typedef pxs_interaction_consequence_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_consequence_fnFunction>>;
+typedef pxs_interaction_consequence_fnFunction =
+    ffi.Int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Uint64 holder,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Double value,
+      ffi.Double time,
+      ffi.Int32 curve,
+      ffi.Double source_value,
+    );
+typedef Dartpxs_interaction_consequence_fnFunction =
+    int Function(
+      ffi.Pointer<ffi.Void> user,
+      int holder,
+      ffi.Pointer<ffi.Char> path,
+      double value,
+      double time,
+      int curve,
+      double source_value,
+    );
+
+/// What came in from a source. `source`: 0 keyboard, 1 MIDI, 2 OSC, 3 internal, 4 audio; `message` (MIDI): 0 CC, 1 note, 2 pitch bend,
+/// 3 program. `address`, `port` may be NULL. `color_components`: 0 a scalar, 3 RGB, 4 RGBA in `color`.
+final class pxs_interaction_event extends ffi.Struct {
+  @ffi.Int32()
+  external int source;
+
+  external ffi.Pointer<ffi.Char> address;
+
+  external ffi.Pointer<ffi.Char> port;
+
+  @ffi.Int32()
+  external int channel;
+
+  @ffi.Int32()
+  external int message;
+
+  @ffi.Int32()
+  external int number;
+
+  @ffi.Int32()
+  external int argument;
+
+  @ffi.Double()
+  external double value;
+
+  @ffi.Array.multi([4])
+  external ffi.Array<ffi.Double> color;
+
+  @ffi.Int32()
+  external int color_components;
+}
+
+typedef pxs_interaction_fired_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_fired_fnFunction>>;
+typedef pxs_interaction_fired_fnFunction =
+    ffi.Void Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Uint64 interaction,
+      ffi.Int32 met,
+    );
+typedef Dartpxs_interaction_fired_fnFunction =
+    void Function(ffi.Pointer<ffi.Void> user, int interaction, int met);
+typedef pxs_interaction_holder_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_holder_fnFunction>>;
+typedef pxs_interaction_holder_fnFunction =
+    ffi.Int Function(ffi.Pointer<ffi.Void> user, ffi.Uint64 holder);
+typedef Dartpxs_interaction_holder_fnFunction =
+    int Function(ffi.Pointer<ffi.Void> user, int holder);
+
+/// The host. `size` is sizeof(pxs_interaction_host) as the caller knows it: the members it does not reach are taken as NULL, so that hooks
+/// can be added at its end. `info`, `read` and `write` are needed; every other one may be NULL (the default: nothing, or written at once). An
+/// Audio source's Hit (onsets) needs the flux of the sound, which this interface does not take yet: it gives 0.
+final class pxs_interaction_host extends ffi.Struct {
+  @ffi.Size()
+  external int size;
+
+  external ffi.Pointer<ffi.Void> user;
+
+  external pxs_interaction_info_fn info;
+
+  external pxs_interaction_read_fn read;
+
+  external pxs_interaction_write_fn write;
+
+  /// 0: a holder not written now (a locked layer)
+  external pxs_interaction_holder_fn writable;
+
+  /// an interaction wrote there (a fade on it lets go)
+  external pxs_interaction_written_fn written;
+
+  /// 1: an output of the application's own at that path of holder 0
+  external pxs_interaction_output_fn write_output;
+
+  /// 1: that output is written each frame, even unchanged
+  external pxs_interaction_path_fn rewrites_each_frame;
+
+  external pxs_interaction_consequence_fn run_consequence;
+
+  external pxs_interaction_osc_fn send_osc;
+
+  /// input: 0 the program mix, 1 the live input
+  external pxs_interaction_band_fn audio_band;
+
+  external pxs_interaction_audio_fn audio_level;
+
+  external pxs_interaction_audio_fn audio_onset;
+
+  external pxs_interaction_adsr_fn adsr;
+
+  /// an Action's answer changed
+  external pxs_interaction_fired_fn fired;
+
+  static ffi.Pointer<pxs_interaction_host> $allocate(
+    ffi.Allocator $allocator, {
+    required int size,
+    required ffi.Pointer<ffi.Void> user,
+    required pxs_interaction_info_fn info,
+    required pxs_interaction_read_fn read,
+    required pxs_interaction_write_fn write,
+    required pxs_interaction_holder_fn writable,
+    required pxs_interaction_written_fn written,
+    required pxs_interaction_output_fn write_output,
+    required pxs_interaction_path_fn rewrites_each_frame,
+    required pxs_interaction_consequence_fn run_consequence,
+    required pxs_interaction_osc_fn send_osc,
+    required pxs_interaction_band_fn audio_band,
+    required pxs_interaction_audio_fn audio_level,
+    required pxs_interaction_audio_fn audio_onset,
+    required pxs_interaction_adsr_fn adsr,
+    required pxs_interaction_fired_fn fired,
+  }) => $allocator<pxs_interaction_host>()
+    ..ref.size = size
+    ..ref.user = user
+    ..ref.info = info
+    ..ref.read = read
+    ..ref.write = write
+    ..ref.writable = writable
+    ..ref.written = written
+    ..ref.write_output = write_output
+    ..ref.rewrites_each_frame = rewrites_each_frame
+    ..ref.run_consequence = run_consequence
+    ..ref.send_osc = send_osc
+    ..ref.audio_band = audio_band
+    ..ref.audio_level = audio_level
+    ..ref.audio_onset = audio_onset
+    ..ref.adsr = adsr
+    ..ref.fired = fired;
+}
+
+/// What is at an address: `type` a pxs_param_type, `access` 1 read, 2 write, 3 both, its range and step, a CHOICE's keys (they need only
+/// stay valid until the callback returns: they are copied), the colour (r, g, b, a: 0..3) or point (x, y: 0..1) it is a component of, -1.
+final class pxs_interaction_info extends ffi.Struct {
+  @ffi.Int32()
+  external int type;
+
+  @ffi.Int32()
+  external int access;
+
+  @ffi.Double()
+  external double min;
+
+  @ffi.Double()
+  external double max;
+
+  @ffi.Double()
+  external double step;
+
+  external ffi.Pointer<ffi.Pointer<ffi.Char>> choices;
+
+  @ffi.Size()
+  external int choice_count;
+
+  @ffi.Int32()
+  external int color_component;
+
+  @ffi.Int32()
+  external int point_component;
+
+  static ffi.Pointer<pxs_interaction_info> $allocate(
+    ffi.Allocator $allocator, {
+    required int type,
+    required int access,
+    required double min,
+    required double max,
+    required double step,
+    required ffi.Pointer<ffi.Pointer<ffi.Char>> choices,
+    required int choice_count,
+    required int color_component,
+    required int point_component,
+  }) => $allocator<pxs_interaction_info>()
+    ..ref.type = type
+    ..ref.access = access
+    ..ref.min = min
+    ..ref.max = max
+    ..ref.step = step
+    ..ref.choices = choices
+    ..ref.choice_count = choice_count
+    ..ref.color_component = color_component
+    ..ref.point_component = point_component;
+}
+
+/// 1 and `*out` filled (its fields set to 0 / NULL / -1 before the call), 0: nothing there
+typedef pxs_interaction_info_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_info_fnFunction>>;
+typedef pxs_interaction_info_fnFunction =
+    ffi.Int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Uint64 holder,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Pointer<pxs_interaction_info> out,
+    );
+typedef Dartpxs_interaction_info_fnFunction =
+    int Function(
+      ffi.Pointer<ffi.Void> user,
+      int holder,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Pointer<pxs_interaction_info> out,
+    );
+
+/// An Action's OSC message: "host:port", its address, its arguments as a JSON array ("$value" standing for the source's value)
+typedef pxs_interaction_osc_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_osc_fnFunction>>;
+typedef pxs_interaction_osc_fnFunction =
+    ffi.Void Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Pointer<ffi.Char> destination,
+      ffi.Pointer<ffi.Char> address,
+      ffi.Pointer<ffi.Char> arguments_json,
+      ffi.Double source_value,
+    );
+typedef Dartpxs_interaction_osc_fnFunction =
+    void Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Pointer<ffi.Char> destination,
+      ffi.Pointer<ffi.Char> address,
+      ffi.Pointer<ffi.Char> arguments_json,
+      double source_value,
+    );
+typedef pxs_interaction_output_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_output_fnFunction>>;
+typedef pxs_interaction_output_fnFunction =
+    ffi.Int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Double value,
+      ffi.Int32 action,
+    );
+typedef Dartpxs_interaction_output_fnFunction =
+    int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Pointer<ffi.Char> path,
+      double value,
+      int action,
+    );
+typedef pxs_interaction_path_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_path_fnFunction>>;
+typedef pxs_interaction_path_fnFunction =
+    ffi.Int Function(ffi.Pointer<ffi.Void> user, ffi.Pointer<ffi.Char> path);
+typedef Dartpxs_interaction_path_fnFunction =
+    int Function(ffi.Pointer<ffi.Void> user, ffi.Pointer<ffi.Char> path);
+
+/// 1 and its value now as a number (a number, a switch 0 / 1, a choice's index), 0: nothing there
+typedef pxs_interaction_read_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_read_fnFunction>>;
+typedef pxs_interaction_read_fnFunction =
+    ffi.Int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Uint64 holder,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Pointer<ffi.Double> out,
+    );
+typedef Dartpxs_interaction_read_fnFunction =
+    int Function(
+      ffi.Pointer<ffi.Void> user,
+      int holder,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Pointer<ffi.Double> out,
+    );
+
+/// Writes a value: a DOUBLE (a number), a BOOL (a switch), a STRING (a choice's key); NIL fires an action. 1 when written.
+typedef pxs_interaction_write_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_write_fnFunction>>;
+typedef pxs_interaction_write_fnFunction =
+    ffi.Int Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Uint64 holder,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Pointer<pxs_value> value,
+    );
+typedef Dartpxs_interaction_write_fnFunction =
+    int Function(
+      ffi.Pointer<ffi.Void> user,
+      int holder,
+      ffi.Pointer<ffi.Char> path,
+      ffi.Pointer<pxs_value> value,
+    );
+typedef pxs_interaction_written_fn =
+    ffi.Pointer<ffi.NativeFunction<pxs_interaction_written_fnFunction>>;
+typedef pxs_interaction_written_fnFunction =
+    ffi.Void Function(
+      ffi.Pointer<ffi.Void> user,
+      ffi.Uint64 holder,
+      ffi.Pointer<ffi.Char> path,
+    );
+typedef Dartpxs_interaction_written_fnFunction =
+    void Function(
+      ffi.Pointer<ffi.Void> user,
+      int holder,
+      ffi.Pointer<ffi.Char> path,
+    );
+
+final class pxs_interactions extends ffi.Opaque {}
 
 /// ---- values -------------------------------------------------------------------------------------------------------------------
 enum pxs_kind {
