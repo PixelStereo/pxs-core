@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
-## Unreleased
+## 0.24.0
 
 ### Added
 - Virtual MIDI endpoints: an endpoint whose `midiPort` is `kVirtualMidiPort` (`@virtual`) is the application's own pair of ports, which
