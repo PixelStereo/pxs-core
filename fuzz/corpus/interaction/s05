@@ -1,0 +1,1 @@
+{"audio_feature": 3, "audio_gap": 0.12, "audio_high": 180, "audio_input": true, "audio_low": 40, "audio_sensitivity": 0.7, "color_map_alpha": false, "enabled": true, "filters": [], "id": "5", "layer": "8", "master": 1, "param": "flash", "source": "audio", "takeover": "jump"}

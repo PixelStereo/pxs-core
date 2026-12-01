@@ -1,0 +1,1 @@
+{"color_map_alpha": true, "enabled": true, "filters": [], "id": "4", "layer": "0", "master": 1, "param": "output/dmx/1/0/12", "source": "internal", "source_layer": "0", "source_param": "timelines/main/tracks/dimmer/output", "takeover": "pickup"}
