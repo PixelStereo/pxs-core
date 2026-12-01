@@ -90,16 +90,16 @@ void Host::fired(std::uint64_t, bool) {}
 bool Host::setEventValue(std::uint64_t holder, const std::string &path, double v)
 {
     if (holder && !writable(holder)) return false;
-    Info info;
-    if (!this->info(holder, path, &info)) return false;
-    if (!(info.access & Info::Write) || info.type == Info::Type::Text) return false;
+    Info declared;
+    if (!info(holder, path, &declared)) return false;
+    if (!(declared.access & Info::Write) || declared.type == Info::Type::Text) return false;
     Value value; // an action: none
-    if (info.type == Info::Type::Bool) value = Value(v >= 0.5);
-    else if (info.type == Info::Type::Choice) {
-        if (!info.choices.empty())
-            value = Value(info.choices[std::size_t(std::clamp(int(std::lround(v)), 0, int(info.choices.size()) - 1))]);
+    if (declared.type == Info::Type::Bool) value = Value(v >= 0.5);
+    else if (declared.type == Info::Type::Choice) {
+        if (!declared.choices.empty())
+            value = Value(declared.choices[std::size_t(std::clamp(int(std::lround(v)), 0, int(declared.choices.size()) - 1))]);
         else value = Value(std::string());
-    } else if (info.isNumber()) value = Value(v);
+    } else if (declared.isNumber()) value = Value(v);
     const bool wrote = write(holder, path, value);
     if (wrote && holder) written(holder, path); // a fade running on it lets go
     return wrote;
@@ -397,7 +397,7 @@ std::string Runner::toJson() const
         root["interaction_groups"] = std::move(groups);
     }
     root["interaction_graph"] = json::write(m_graph);
-    return root.dump();
+    return json::dump(root);
 }
 
 bool Runner::load(std::string_view text, std::string *error)
@@ -407,8 +407,9 @@ bool Runner::load(std::string_view text, std::string *error)
         return false;
     };
     if (text.size() > kMaxDocumentBytes) return fail("Document too large");
-    const json::Json root = json::Json::parse(text.begin(), text.end(), nullptr, false);
-    if (root.is_discarded() || !root.is_object()) return fail("Not a JSON object");
+    const std::optional<json::Json> parsed = json::parse(text);
+    if (!parsed || !parsed->is_object()) return fail("Not a JSON object within the limits");
+    const json::Json &root = *parsed;
     const auto arrayAt = [&](const char *k) -> const json::Json * {
         const auto it = root.find(k);
         return it != root.end() && it->is_array() ? &*it : nullptr;

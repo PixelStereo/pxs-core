@@ -362,7 +362,7 @@ void main() {
       interactions.step(1 / 60);
       expect(host.fires, 2);
       expect(host.mode, 'fast');
-      expect(host.osc, ['10.0.0.2:9000 /cue [r"\$value",1]'.replaceFirst('r"', '"')]);
+      expect(host.osc, [r'10.0.0.2:9000 /cue ["$value",1]']);
       expect(host.answers, [true]);
       expect(interactions.levels().map((l) => l['id']), contains(id));
 

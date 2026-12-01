@@ -115,11 +115,11 @@ bool GraphProcessor::configure(const Graph &graph, std::string *error)
     return true;
 }
 
-void GraphProcessor::input(std::uint64_t id, double value)
+void GraphProcessor::input(std::uint64_t id, double v)
 {
     const auto at = m_index.find(id);
-    if (at != m_index.end() && m_graph.nodes[at->second].kind == Graph::Kind::Source && std::isfinite(value)) {
-        m_values[at->second] = value;
+    if (at != m_index.end() && m_graph.nodes[at->second].kind == Graph::Kind::Source && std::isfinite(v)) {
+        m_values[at->second] = v;
         m_eventDirty[at->second] = true;
     }
 }

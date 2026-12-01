@@ -56,7 +56,7 @@ class GraphProcessor
 public:
     // A new graph: the states of the nodes it did not change are kept (rewiring a node or changing a source resets what is after it)
     bool configure(const Graph &graph, std::string *error = nullptr);
-    void input(std::uint64_t id, double value); // a Source's value
+    void input(std::uint64_t id, double v); // a Source's value
     void clearInput(std::uint64_t id);
     double hit(std::uint64_t id, const OnsetFlux &flux, double dt); // a Hit Source's detector
     // One frame of dt seconds; `eventOnly`: only what an event just reached, the filters that move by themselves left for the frame

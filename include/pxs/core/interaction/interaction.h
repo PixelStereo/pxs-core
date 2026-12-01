@@ -49,6 +49,7 @@ inline constexpr std::size_t kMaxOscArguments = 64;
 inline constexpr std::size_t kMaxText = 4096;        // bytes of a name, an address, a path
 inline constexpr std::size_t kMaxGraphNodes = 4096;
 inline constexpr std::size_t kMaxGraphEdges = 16384;
+inline constexpr std::size_t kMaxDepth = 64;         // nesting of a document's JSON (an OSC message's arguments are JSON too)
 
 // ---- the model
 

@@ -818,17 +818,17 @@ public:
         c.point_component = -1;
         if (h.info(h.user, holder, path.c_str(), &c) != 1) return false;
         if (c.type < PXS_PARAM_FLOAT || c.type > PXS_PARAM_TRIGGER) return false;
-        interaction::Info info;
-        info.type = interaction::Info::Type(c.type);
-        info.access = c.access & interaction::Info::ReadWrite;
-        info.min = c.min;
-        info.max = c.max;
-        info.step = c.step;
+        interaction::Info declared;
+        declared.type = interaction::Info::Type(c.type);
+        declared.access = c.access & interaction::Info::ReadWrite;
+        declared.min = c.min;
+        declared.max = c.max;
+        declared.step = c.step;
         if (c.choices)
-            for (std::size_t i = 0; i < std::min<std::size_t>(c.choice_count, 4096); ++i) info.choices.emplace_back(c.choices[i] ? c.choices[i] : "");
-        info.colorComponent = c.color_component;
-        info.pointComponent = c.point_component;
-        *out = std::move(info);
+            for (std::size_t i = 0; i < std::min<std::size_t>(c.choice_count, 4096); ++i) declared.choices.emplace_back(c.choices[i] ? c.choices[i] : "");
+        declared.colorComponent = c.color_component;
+        declared.pointComponent = c.point_component;
+        *out = std::move(declared);
         return true;
     }
     bool read(std::uint64_t holder, const std::string &path, double *value) const override
@@ -1045,7 +1045,7 @@ char *pxs_interactions_levels(const pxs_interactions *runner)
             }
             list.push_back(std::move(o));
         }
-        return duplicate(list.dump());
+        return duplicate(list.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     })
 }
 

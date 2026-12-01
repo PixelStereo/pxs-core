@@ -321,6 +321,9 @@ void document()
     CHECK(!reopened.load(bad, &error) && !error.empty());
     CHECK(reopened.interactions().size() == 1 && reopened.interactions()[0].name == "Dimmer" && reopened.graph().nodes.size() == 2);
     CHECK(!reopened.load("{", &error));
+    CHECK(!reopened.load(R"({"interactions": [{"if_true": [{"osc_destination": "h:1", "osc_arguments": )" + std::string(100000, '[') +
+                         std::string(100000, ']') + "}]}]}", &error));
+    CHECK(reopened.interactions().size() == 1 && reopened.interactions()[0].name == "Dimmer");
     // Two interactions with one id: the second is given another
     CHECK(reopened.load(R"({"interactions": [{"id": "3"}, {"id": "3"}]})"));
     CHECK(reopened.interactions().size() == 2 && reopened.interactions()[0].id != reopened.interactions()[1].id);

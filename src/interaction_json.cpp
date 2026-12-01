@@ -169,8 +169,8 @@ Json consequencesJson(const std::vector<Consequence> &list)
     Json a = Json::array();
     for (const Consequence &c : list) {
         if (c.sendsOsc()) {
-            Json arguments = c.oscArguments.empty() ? Json::array() : Json::parse(c.oscArguments, nullptr, false);
-            if (!arguments.is_array()) arguments = Json::array();
+            std::optional<Json> parsed = c.oscArguments.empty() ? std::nullopt : parse(c.oscArguments);
+            Json arguments = parsed && parsed->is_array() ? std::move(*parsed) : Json::array();
             a.push_back(Json{{"osc_destination", c.oscDestination}, {"osc_address", c.oscAddress}, {"osc_arguments", std::move(arguments)}});
         } else {
             a.push_back(Json{{"layer", std::to_string(c.holder)}, {"param", c.path}, {"value", c.value}, {"time", c.time}, {"curve", c.curve}});
@@ -197,7 +197,7 @@ bool readConsequences(const Json &a, std::vector<Consequence> *out)
         q.oscAddress = text(c, "osc_address");
         const Json &arguments = arrayOf(c, "osc_arguments");
         if (arguments.size() > kMaxOscArguments) return false;
-        q.oscArguments = arguments.empty() ? std::string() : arguments.dump();
+        q.oscArguments = arguments.empty() ? std::string() : dump(arguments);
         if (!fits(q.path) || !fits(q.oscDestination) || !fits(q.oscAddress)) return false;
         if (q.sendsOsc() || !q.path.empty()) list.push_back(std::move(q));
     }
@@ -206,6 +206,29 @@ bool readConsequences(const Json &a, std::vector<Consequence> *out)
 }
 
 } // namespace
+
+// ---------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------
+std::optional<Json> parse(std::string_view text)
+{
+    if (text.size() > kMaxDocumentBytes) return std::nullopt;
+    Json v = Json::parse(text.begin(), text.end(), nullptr, false);
+    if (v.is_discarded()) return std::nullopt;
+    // Its nesting, walked with a stack of its own: a value deeper than kMaxDepth is refused before anything copies or writes it
+    std::vector<std::pair<const Json *, std::size_t>> stack{{&v, 1}};
+    while (!stack.empty()) {
+        const auto [node, depth] = stack.back();
+        stack.pop_back();
+        if (!node->is_structured()) continue;
+        if (depth > kMaxDepth) return std::nullopt;
+        for (const Json &child : *node)
+            if (child.is_structured()) stack.emplace_back(&child, depth + 1);
+    }
+    return std::optional<Json>(std::move(v));
+}
+
+std::string dump(const Json &v) { return v.dump(-1, ' ', false, Json::error_handler_t::replace); }
 
 // ---------------------------------------------------------------------------
 // A stage
@@ -442,23 +465,13 @@ bool read(const Json &object, Graph *out, std::string *error)
 // ---------------------------------------------------------------------------
 // The public face: text in, text out
 // ---------------------------------------------------------------------------
-namespace {
-std::optional<json::Json> parse(std::string_view text)
-{
-    if (text.size() > kMaxDocumentBytes) return std::nullopt;
-    json::Json v = json::Json::parse(text.begin(), text.end(), nullptr, false);
-    if (v.is_discarded()) return std::nullopt;
-    return v;
-}
-} // namespace
-
-std::string toJson(const Interaction &it) { return json::write(it).dump(); }
-std::string toJson(const Stage &s) { return json::write(s).dump(); }
-std::string toJson(const Graph &graph) { return json::write(graph).dump(); }
+std::string toJson(const Interaction &it) { return json::dump(json::write(it)); }
+std::string toJson(const Stage &s) { return json::dump(json::write(s)); }
+std::string toJson(const Graph &graph) { return json::dump(json::write(graph)); }
 
 std::optional<Interaction> interactionFromJson(std::string_view text)
 {
-    const auto v = parse(text);
+    const auto v = json::parse(text);
     Interaction it;
     if (!v || !v->is_object() || !json::read(*v, &it)) return std::nullopt;
     return it;
@@ -466,7 +479,7 @@ std::optional<Interaction> interactionFromJson(std::string_view text)
 
 std::optional<Stage> stageFromJson(std::string_view text)
 {
-    const auto v = parse(text);
+    const auto v = json::parse(text);
     Stage s;
     if (!v || !v->is_object() || !json::read(*v, &s)) return std::nullopt;
     return s;
@@ -474,7 +487,7 @@ std::optional<Stage> stageFromJson(std::string_view text)
 
 std::optional<Graph> graphFromJson(std::string_view text, std::string *error)
 {
-    const auto v = parse(text);
+    const auto v = json::parse(text);
     if (!v) {
         if (error) *error = "Not JSON";
         return std::nullopt;

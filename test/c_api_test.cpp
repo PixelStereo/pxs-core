@@ -623,6 +623,8 @@ void interactions()
 
     CHECK_EQ(pxs_interactions_remove(runner, 999), PXS_ERR_NOT_FOUND);
     CHECK_EQ(pxs_interactions_set(runner, "{", nullptr), PXS_ERR_MALFORMED);
+    const std::string deep = R"({"if_true": [{"osc_destination": "h:1", "osc_arguments": )" + std::string(100000, '[') + std::string(100000, ']') + "}]}";
+    CHECK_EQ(pxs_interactions_set(runner, deep.c_str(), nullptr), PXS_ERR_MALFORMED);
     press.source = 9;
     CHECK_EQ(pxs_interactions_feed(runner, &press), PXS_ERR_ARGUMENT);
     CHECK_EQ(pxs_interactions_step(runner, -1), PXS_ERR_ARGUMENT);

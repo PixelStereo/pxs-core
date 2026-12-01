@@ -5,11 +5,19 @@
 
 #include <nlohmann/json.hpp>
 
+#include <optional>
 #include <string>
+#include <string_view>
 
 namespace pxs::core::interaction::json {
 
 using Json = nlohmann::json;
+
+// A parsed text within the limits (its nesting at most kMaxDepth, measured without recursion); nothing otherwise. Every text goes through
+// it before it is read: copying and writing nlohmann's values recurse
+std::optional<Json> parse(std::string_view text);
+// As text, an invalid UTF-8 byte replaced rather than thrown
+std::string dump(const Json &v);
 
 Json write(const Interaction &it);
 Json write(const Stage &s);

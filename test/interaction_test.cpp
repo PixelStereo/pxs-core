@@ -197,6 +197,15 @@ void json()
     for (std::size_t i = 0; i <= kMaxStages; ++i) many += std::string(i ? "," : "") + R"({"type": "math"})";
     CHECK(!interactionFromJson(many + "]}"));
     CHECK(!interactionFromJson(R"({"name": ")" + std::string(kMaxText + 1, 'x') + R"("})"));
+    // Nested past kMaxDepth (an OSC message's arguments, a key nothing reads): refused, never copied nor written (they recurse)
+    const std::string deep = std::string(200000, '[') + std::string(200000, ']');
+    CHECK(!interactionFromJson(R"({"if_true": [{"osc_destination": "h:1", "osc_arguments": [)" + deep + "]}]}"));
+    CHECK(!interactionFromJson(R"({"xy_y": {"junk": )" + deep + "}}"));
+    CHECK(!graphFromJson(R"({"version": 1, "nodes": [], "edges": [], "junk": )" + deep + "}"));
+    std::string nested = "1";
+    for (std::size_t i = 0; i + 1 < kMaxDepth; ++i) nested = "[" + nested + "]";
+    CHECK(interactionFromJson(R"({"junk": )" + nested + "}")); // at the limit: read
+    CHECK(!interactionFromJson(R"({"junk": [)" + nested + "]}"));
 }
 
 // The graph: pxs-qt's interaction_graph_test, the same numbers
