@@ -974,6 +974,7 @@ int pxs_interactions_feed(pxs_interactions *runner, const pxs_interaction_event 
         e.value = event->value;
         for (std::size_t c = 0; c < 4; ++c) e.color[c] = event->color[c];
         e.colorComponents = std::clamp(event->color_components, 0, 4);
+        if (e.source == interaction::Source::Device) e.holder = event->holder;
         runner->runner.feed(e);
         return PXS_OK;
     })
@@ -1022,7 +1023,7 @@ char *pxs_interactions_take_learned(pxs_interactions *runner, double settle_seco
         nlohmann::json list = nlohmann::json::array();
         for (const interaction::Event &e : runner->runner.takeLearned(settle_seconds))
             list.push_back({{"source", int(e.source)}, {"address", e.address}, {"port", e.port}, {"channel", e.channel},
-                            {"message", int(e.message)}, {"number", e.number}, {"argument", e.argument}, {"value", e.value}});
+                            {"message", int(e.message)}, {"number", e.number}, {"argument", e.argument}, {"value", e.value}, {"holder", e.holder}});
         return duplicate(list.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     })
 }

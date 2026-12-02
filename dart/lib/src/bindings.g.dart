@@ -1904,7 +1904,7 @@ typedef Dartpxs_interaction_consequence_fnFunction =
       double source_value,
     );
 
-/// What came in from a source. `source`: 0 keyboard, 1 MIDI, 2 OSC, 3 internal, 4 audio; `message` (MIDI): 0 CC, 1 note, 2 pitch bend,
+/// What came in from a source. `source`: 0 keyboard, 1 MIDI, 2 OSC, 3 internal, 4 audio, 5 device; `message` (MIDI): 0 CC, 1 note, 2 pitch bend,
 /// 3 program. `address`, `port` may be NULL. `color_components`: 0 a scalar, 3 RGB, 4 RGBA in `color`.
 final class pxs_interaction_event extends ffi.Struct {
   @ffi.Int32()
@@ -1934,6 +1934,10 @@ final class pxs_interaction_event extends ffi.Struct {
 
   @ffi.Int32()
   external int color_components;
+
+  /// Device id, 0 for other sources
+  @ffi.Uint64()
+  external int holder;
 }
 
 typedef pxs_interaction_fired_fn =

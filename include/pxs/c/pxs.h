@@ -343,7 +343,7 @@ typedef struct pxs_interaction_host {
     pxs_interaction_fired_fn fired;               /* an Action's answer changed */
 } pxs_interaction_host;
 
-/* What came in from a source. `source`: 0 keyboard, 1 MIDI, 2 OSC, 3 internal, 4 audio; `message` (MIDI): 0 CC, 1 note, 2 pitch bend,
+/* What came in from a source. `source`: 0 keyboard, 1 MIDI, 2 OSC, 3 internal, 4 audio, 5 device; `message` (MIDI): 0 CC, 1 note, 2 pitch bend,
  * 3 program. `address`, `port` may be NULL. `color_components`: 0 a scalar, 3 RGB, 4 RGBA in `color`. */
 typedef struct pxs_interaction_event {
     int32_t source;
@@ -353,6 +353,7 @@ typedef struct pxs_interaction_event {
     double value;
     double color[4];
     int32_t color_components;
+    uint64_t holder; /* Device id, 0 for other sources */
 } pxs_interaction_event;
 
 typedef struct pxs_interactions pxs_interactions;

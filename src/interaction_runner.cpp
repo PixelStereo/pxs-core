@@ -202,9 +202,15 @@ void Runner::setInteractions(const std::vector<Interaction> &list)
 {
     for (const Interaction &it : list) {
         const auto old = std::find_if(m_interactions.begin(), m_interactions.end(), [&](const Interaction &x) { return x.id == it.id; });
-        if (old != m_interactions.end() &&
-            (!sameXyInput(*old, it) || ((!old->xyInputs.empty() || !it.xyInputs.empty()) && !sameInputBinding(*old, it))))
+        if (old == m_interactions.end()) continue;
+        if (!sameInputBinding(*old, it) || !sameXyInput(*old, it) || old->mode != it.mode)
             m_run.erase(it.id);
+        else if (old->conditions != it.conditions || old->conditionsAll != it.conditionsAll) {
+            if (const auto run = m_run.find(it.id); run != m_run.end()) {
+                run->second.lastInternal = std::numeric_limits<double>::quiet_NaN();
+                run->second.lastColorValid = false;
+            }
+        }
     }
     m_interactions = list;
     nameInteractions(m_interactions);
@@ -239,9 +245,7 @@ bool Runner::setInteraction(const Interaction &it)
     const auto f = std::find_if(m_interactions.begin(), m_interactions.end(), [&](const Interaction &x) { return x.id == it.id; });
     if (f == m_interactions.end()) return false;
     // (its filters: each one's state is kept, made again when it becomes another kind of filter)
-    const bool sourceChanged = f->source != it.source || f->holder != it.holder || f->path != it.path ||
-                               f->sourceHolder != it.sourceHolder || f->sourcePath != it.sourcePath || !sameXyInput(*f, it) ||
-                               ((!f->xyInputs.empty() || !it.xyInputs.empty()) && !sameInputBinding(*f, it)) || f->mode != it.mode;
+    const bool sourceChanged = !sameInputBinding(*f, it) || !sameXyInput(*f, it) || f->mode != it.mode;
     // An Action's test changed: tried again on the source's current value, from the answer it had (so that the change itself can make it
     // true, or false)
     const bool testChanged = f->conditions != it.conditions || f->conditionsAll != it.conditionsAll;
@@ -271,6 +275,28 @@ void Runner::reset()
     m_run.clear();
     m_graphTargets.clear();
     m_graphLastOutputs.clear();
+    m_graphProcessor.configure({});
+    m_graphProcessor.configure(m_graph);
+    std::lock_guard<std::mutex> lock(m_eventsMutex);
+    m_events.clear();
+}
+
+void Runner::invalidateOutputs(std::string_view prefix)
+{
+    for (const auto &it : m_interactions)
+        if (!it.holder && std::string_view(it.path).substr(0, prefix.size()) == prefix)
+            if (const auto run = m_run.find(it.id); run != m_run.end()) run->second.lastOut.reset();
+    for (const auto &node : m_graph.nodes)
+        if (node.kind == Graph::Kind::Destination && !node.settings.holder &&
+            std::string_view(node.settings.path).substr(0, prefix.size()) == prefix)
+            m_graphLastOutputs.erase(node.id);
+}
+
+void Runner::remapControlEvents(const std::function<void(std::string &)> &remap)
+{
+    std::lock_guard<std::mutex> lock(m_eventsMutex);
+    for (auto &event : m_events)
+        if (event.source == Source::Internal) remap(event.address);
 }
 
 // ---------------------------------------------------------------------------
@@ -464,7 +490,7 @@ void Runner::feed(const Event &e)
     if (!m_learn || (m_learnKind && e.source != *m_learnKind)) return;
     if (e.source == Source::Keyboard && e.value < 0.5) return; // a key: when pressed
     for (Event &x : m_learned)
-        if (x.source == e.source && x.address == e.address && x.port == e.port && x.channel == e.channel && x.message == e.message &&
+        if (x.source == e.source && x.holder == e.holder && x.address == e.address && x.port == e.port && x.channel == e.channel && x.message == e.message &&
             x.number == e.number && x.argument == e.argument) {
             x.value = e.value;
             x.color = e.color;

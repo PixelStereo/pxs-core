@@ -73,6 +73,7 @@ Json addressJson(const Address &a, Kind kind)
         j["midi_channel"] = a.midiChannel;
         j["message"] = messageKey(a.message);
         j["number"] = a.number;
+        if (a.fine) j["fine"] = true;
     }
     return j;
 }
@@ -240,9 +241,9 @@ bool allowed(Kind device, Kind endpoint, Direction direction)
 {
     switch (device) {
     case Kind::OscQuery: return endpoint == Kind::OscQuery && direction == Direction::Out;
-    case Kind::Osc: return endpoint == Kind::Osc; // out: values sent; in: received (not wired yet)
-    case Kind::Dmx: return endpoint == Kind::Dmx; // out: the universes it sends; in: received (not wired yet)
-    case Kind::Midi: return endpoint == Kind::Midi; // out: sent; in: received (not wired yet)
+    case Kind::Osc: return endpoint == Kind::Osc;
+    case Kind::Dmx: return endpoint == Kind::Dmx;
+    case Kind::Midi: return endpoint == Kind::Midi;
     case Kind::Timecode: return endpoint == Kind::Midi || endpoint == Kind::Audio; // MTC, LTC; in: read, out: written
     case Kind::Audio: return false;
     }
@@ -334,6 +335,8 @@ std::string Device::validate() const
         if (kind == Kind::Dmx && (a.channel < 1 || a.channel > kChannelCount)) return "The circuit " + a.path + " is not within channels 1 to 512";
         if (kind == Kind::Midi && (a.midiChannel < 1 || a.midiChannel > 16)) return "The MIDI channel of " + a.path + " is not within 1 to 16";
         if (kind == Kind::Midi && (a.number < 0 || a.number > 127)) return "The MIDI number of " + a.path + " is not within 0 to 127";
+        if (kind == Kind::Midi && a.fine && (a.message != midi::Kind::ControlChange || a.number > 31))
+            return "A 14-bit MIDI control must use a CC number from 0 to 31: " + a.path;
     }
     for (const Patch &p : patches) {
         if (kind != Kind::Dmx) continue;
@@ -403,7 +406,7 @@ int nativeMaximum(Kind kind, const Address &address)
 {
     if (kind == Kind::Dmx) return address.fine ? 65535 : 255;
     if (kind == Kind::Midi) {
-        if (address.message == midi::Kind::PitchBend) return 16383;
+        if (address.message == midi::Kind::PitchBend || (address.fine && address.message == midi::Kind::ControlChange && address.number <= 31)) return 16383;
         if (address.message != midi::Kind::ProgramChange) return 127;
     }
     return 1;
@@ -477,7 +480,14 @@ midi::Bytes midiBytes(const Address &a, double value)
 {
     const double u = std::clamp(finite(value, 0), 0.0, double(nativeMaximum(Kind::Midi, a))) / nativeMaximum(Kind::Midi, a);
     switch (a.message) {
-    case midi::Kind::ControlChange: return midi::controlChange(a.midiChannel, a.number, u);
+    case midi::Kind::ControlChange: {
+        if (!a.fine || a.number < 0 || a.number > 31) return midi::controlChange(a.midiChannel, a.number, u);
+        const int level = int(std::round(u * 16383));
+        auto coarse = midi::controlChange(a.midiChannel, a.number, (level >> 7) / 127.0);
+        const auto fine = midi::controlChange(a.midiChannel, a.number + 32, (level & 127) / 127.0);
+        coarse.insert(coarse.end(), fine.begin(), fine.end());
+        return coarse;
+    }
     case midi::Kind::Note: return u > 0 ? midi::noteOn(a.midiChannel, a.number, u) : midi::noteOff(a.midiChannel, a.number);
     case midi::Kind::PitchBend: return midi::pitchBend(a.midiChannel, u);
     case midi::Kind::ProgramChange: return u >= 0.5 ? midi::programChange(a.midiChannel, a.number) : midi::Bytes{};

@@ -23,6 +23,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -133,6 +134,8 @@ public:
     // ---- each frame: the chains step by dt seconds and their targets are written
     void step(double dt);
     void reset(); // every chain starts again
+    void invalidateOutputs(std::string_view prefix);
+    void remapControlEvents(const std::function<void(std::string &)> &remap);
 
     // ---- what is shown and asked
     bool levels(std::uint64_t id, double *level, double *output, double *curveIn) const;

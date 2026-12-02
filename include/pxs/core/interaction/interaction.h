@@ -53,8 +53,8 @@ inline constexpr std::size_t kMaxDepth = 64;         // nesting of a document's 
 
 // ---- the model
 
-enum class Source { Keyboard = 0, Midi, Osc, Internal, Audio };
-inline constexpr int kSourceCount = 5;
+enum class Source { Keyboard = 0, Midi, Osc, Internal, Audio, Device };
+inline constexpr int kSourceCount = 6;
 enum class MidiKind { ControlChange = 0, Note, PitchBend, ProgramChange };
 enum class Takeover { PickUp = 0, Jump };
 enum class Mode { Mapping = 0, Action };
@@ -114,6 +114,7 @@ struct Event {
     // A whole OSC colour (its type 'r', or an RGB / RGBA tuple). 0: a scalar event, 3: RGB (the target's alpha kept), 4: RGBA
     std::array<double, 4> color{{0, 0, 0, 1}};
     int colorComponents = 0;
+    std::uint64_t holder = 0; // Device: its id; address is the device parameter's path
 };
 
 // A folder of the list: it holds interactions and other groups (`parent`, 0: the top level). Changes nothing of how they run

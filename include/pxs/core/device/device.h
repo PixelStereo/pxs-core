@@ -67,7 +67,7 @@ struct Address {
     double min = 0, max = 1; // OSC: the declared range
     char type = 'f';         // OSC: f, d, i, h or T
     int channel = 1;         // DMX: the circuit's channel within its fixture, 1..512 (1: the fixture's first channel)
-    bool fine = false;       // DMX: 16 bits, on this channel (coarse) and the next (fine)
+    bool fine = false;       // DMX: 16 bits on two channels; MIDI CC: 14 bits on controller 0..31 and controller + 32
     int midiChannel = 1;     // MIDI: 1..16
     midi::Kind message = midi::Kind::ControlChange; // MIDI
     int number = 0;          // MIDI: the controller, the note or the program, 0..127
@@ -168,8 +168,8 @@ std::vector<std::uint8_t> dmxBytes(const Address &a, double value);
 // Writes the value in a universe buffer (`size` bytes, channel 1 at index 0); false when it does not fit
 bool writeDmx(const Device &d, const Patch &p, const Address &a, double value, std::uint8_t *universe, std::size_t size);
 
-// MIDI: the message of a value in native MIDI units on the address's channel (empty: nothing to send, a program change below the middle
-// of its range)
+// MIDI: the message of a value in native MIDI units on the address's channel. A fine CC contains two three-byte messages,
+// coarse then fine. Empty: nothing to send, a program change below the middle of its range.
 midi::Bytes midiBytes(const Address &a, double value);
 
 // ---- saved

@@ -18,6 +18,7 @@ const char *key(Source s)
     case Source::Osc: return "osc";
     case Source::Internal: return "internal";
     case Source::Audio: return "audio";
+    case Source::Device: return "device";
     }
     return "keyboard";
 }
@@ -143,6 +144,7 @@ bool Interaction::matches(const Event &e) const
         if (e.message != midiMessage) return false;
         return midiMessage == MidiKind::PitchBend || e.number == midiNumber;
     case Source::Osc: return !oscAddress.empty() && e.address == oscAddress && e.argument == oscArgument;
+    case Source::Device: return sourceHolder && e.holder == sourceHolder && !sourcePath.empty() && e.address == sourcePath;
     case Source::Audio:
     case Source::Internal: return false; // read each frame, not sent
     }
