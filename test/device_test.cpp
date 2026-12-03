@@ -130,6 +130,9 @@ void midiOut()
     cc.number = 7;
     cc.midiChannel = 2;
     CHECK(midiBytes(cc, 1) == (midi::Bytes{0xB1, 7, 1}));
+    cc.fine = true;
+    CHECK(nativeMaximum(Kind::Midi, cc) == 16383);
+    CHECK(midiBytes(cc, 8209) == (midi::Bytes{0xB1, 7, 64, 0xB1, 39, 17}));
     Address note = at("/hit");
     note.message = midi::Kind::Note;
     note.number = 60;

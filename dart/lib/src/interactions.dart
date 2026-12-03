@@ -10,7 +10,7 @@ import 'native.dart';
 import 'tree.dart' show ParameterType;
 
 /// Where an interaction's value comes from (the same order as the C interface's).
-enum InteractionSource { keyboard, midi, osc, internal, audio }
+enum InteractionSource { keyboard, midi, osc, internal, audio, device }
 
 /// What is at an address of a holder, as the interactions need it.
 class InteractionInfo {
@@ -92,6 +92,7 @@ class InteractionEvent {
     this.argument = 0,
     this.value = 0,
     this.color,
+    this.holder = 0,
   }) : assert(color == null || color.length == 3 || color.length == 4);
   final InteractionSource source;
 
@@ -103,6 +104,7 @@ class InteractionEvent {
   final int channel, number, argument;
   final MidiKind message; // the same order as the C interface's: CC, note, pitch bend, program
   final double value;
+  final int holder;
 
   /// A whole colour (an OSC 'r', an RGB / RGBA tuple), 0..1 a channel.
   final List<double>? color;
@@ -349,6 +351,7 @@ class PxsInteractions {
         r.color[i] = color != null && i < color.length ? color[i] : (i == 3 ? 1.0 : 0.0);
       }
       r.color_components = color?.length ?? 0;
+      r.holder = event.holder;
       final status = _b.pxs_interactions_feed(_runner, e);
       if (status != 0) throw PxsException(status, 'not an event');
     });

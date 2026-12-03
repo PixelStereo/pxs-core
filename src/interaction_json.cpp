@@ -102,7 +102,7 @@ template <typename E, std::size_t N> E keyed(const char *const (&keys)[N], const
         if (k == keys[i]) return E(int(i));
     return def;
 }
-const char *const kSources[] = {"keyboard", "midi", "osc", "internal", "audio"};
+const char *const kSources[] = {"keyboard", "midi", "osc", "internal", "audio", "device"};
 const char *const kMidi[] = {"cc", "note", "pitch_bend", "program"};
 const char *const kOps[] = {"eq", "ne", "gt", "ge", "lt", "le", "in", "out"};
 
@@ -290,6 +290,10 @@ Json write(const Interaction &it)
         o["source_layer"] = std::to_string(it.sourceHolder);
         o["source_param"] = it.sourcePath;
         break;
+    case Source::Device:
+        o["source_device"] = std::to_string(it.sourceHolder);
+        o["source_param"] = it.sourcePath;
+        break;
     case Source::Audio:
         o["audio_low"] = it.audioLow;
         o["audio_high"] = it.audioHigh;
@@ -343,7 +347,7 @@ bool read(const Json &object, Interaction *out, int depth)
     it.midiNumber = std::clamp(integer(o, "number", 0), 0, 127);
     it.oscAddress = text(o, "address");
     it.oscArgument = std::max(0, integer(o, "argument", 0));
-    it.sourceHolder = id(o, "source_layer");
+    it.sourceHolder = id(o, it.source == Source::Device ? "source_device" : "source_layer");
     it.sourcePath = text(o, "source_param");
     const auto bounded = [](double v, double fallback) { return std::isfinite(v) ? std::clamp(v, 20., 20000.) : fallback; };
     it.audioLow = bounded(number(o, "audio_low", 20), 20);
