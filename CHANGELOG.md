@@ -3,6 +3,17 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
+## 0.25.0
+
+### Added
+- Interactions: a `Device` source (`Source::Device`): the value of a device parameter, named by the device's id (`holder`) and the
+  parameter's path (`address`). `Runner::invalidateOutputs(prefix)` and `Runner::remapControlEvents(remap)`.
+- MIDI devices: a fine address is a 14-bit control change, on controller 0..31 (coarse) and controller + 32 (fine). Its message holds the two
+  three-byte messages, coarse then fine.
+
+### Changed
+- Breaking: `kSourceCount` is 6, and the C interface and the Dart bindings follow.
+
 ## 0.24.0
 
 ### Added
