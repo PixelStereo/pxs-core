@@ -48,6 +48,25 @@ void floatWritesAreHeldWithinTheLimits()
     CHECK_EQ(c.writes, 4);
 }
 
+void frequencyDisplayScaleKeepsPhysicalValues()
+{
+    Cell c;
+    auto parameter = make(c, "cutoff", Type::Float);
+    parameter->range(20., 20000.).unit("Hz").step(1.).displayScale(DisplayScale::Logarithmic);
+    const auto info = parameter->info();
+    const auto range = info.displayRange();
+    CHECK(info.unit == "Hz" && info.ramp == ParamInfo::Ramp::Linear);
+    CHECK_EQ(range.fromFraction(0.), 20.);
+    CHECK_EQ(range.fromFraction(1.), 20000.);
+    CHECK(std::abs(range.fromFraction(0.5) - std::sqrt(20. * 20000.)) < 1e-9);
+    CHECK(std::abs(range.toFraction(200.) - range.toFraction(100.)
+                   - (range.toFraction(2000.) - range.toFraction(1000.))) < 1e-12);
+    CHECK(std::abs(range.fromFraction(range.toFraction(1000.)) - 1000.) < 1e-9);
+    CHECK(parameter->setNumber(1000.) && parameter->stored() == Value(1000.));
+    const DisplayRange zero{0., 10., DisplayScale::Logarithmic};
+    CHECK(!zero.logarithmic() && zero.fromFraction(0.5) == 5.);
+}
+
 void intWritesGoToTheNearestValue()
 {
     Cell c;
@@ -503,6 +522,7 @@ void fireIfChangedSparesTheListeners()
 int main()
 {
     floatWritesAreHeldWithinTheLimits();
+    frequencyDisplayScaleKeepsPhysicalValues();
     intWritesGoToTheNearestValue();
     boolsChoicesAndTexts();
     accessAndDeclaration();
