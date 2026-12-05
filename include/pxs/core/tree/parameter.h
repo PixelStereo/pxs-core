@@ -7,6 +7,7 @@
 // it), as everywhere in pxs.
 #include <optional>
 #include <pxs/core/feed/change_feed.h>
+#include <pxs/core/tree/display_range.h>
 #include <pxs/core/value.h>
 
 #include <cstdint>
@@ -57,7 +58,9 @@ struct ParamInfo {
     bool unbounded = false;       // no range to tell (OSCQuery omits RANGE): the value is not limited to what is shown
     std::string unit;             // what it measures, as OSCQuery names it ("distance.m", "angle.degree"); empty: none said
     std::string extendedType;     // what it is, as OSCQuery names it ("color.rgb.r", "filepath"); empty: said by its components
+    DisplayScale displayScale = DisplayScale::Linear; // positions in local controls
 
+    DisplayRange displayRange() const { return {min, max, displayScale}; }
     bool isNumber() const { return type == Type::Float || type == Type::Int; }
     std::string name() const; // its own name, without the category ("Rotation (°)")
 };
@@ -81,6 +84,7 @@ public:
     Parameter &writeOnly();
     Parameter &unbounded() { m_info.unbounded = true; return *this; }
     Parameter &unit(std::string name) { m_info.unit = std::move(name); return *this; }
+    Parameter &displayScale(DisplayScale scale) { m_info.displayScale = scale; return *this; }
     Parameter &extendedType(std::string name) { m_info.extendedType = std::move(name); return *this; }
     Parameter &transient(); // read and written, never saved (a state of the show, not of a cue: on / off, solo)
     Parameter &animatable(bool on = true);
