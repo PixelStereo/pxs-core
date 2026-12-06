@@ -11,6 +11,12 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `interaction::Stage`, the transport of `timeline.h`), its JSON (`toJson`, `animationFromJson`, and the snapshot that keeps the
   transport), and the `Player` with its `Sink`. A track is interpolated or not (`Track::interpolate`): one that is not applies each key
   once, as the playhead reaches it, with its typed arguments. Bounded (`kMaxTracks`, `kMaxKeys`, `kMaxArguments`), with a fuzz target.
+- `animation::Registry` (`animation/registry.h`): the animation of each parameter of a tree, stepped with the application's clock, saved as
+  JSON, and `animation::TreeSink`, which writes into a tree. The order of who writes (a fade waits, the animation, then an interaction) is
+  documented there.
+- Presets carry animations: `Preset::animations` (address -> JSON) and `Preset::rewind` (the addresses whose animation starts again from its
+  start when recalled; the others go on). `capture` and `recall` take an optional `tree::AnimationStore` (the registry); without one they
+  behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ## 0.26.0
 

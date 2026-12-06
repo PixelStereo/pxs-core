@@ -49,6 +49,8 @@ void collect(const Node &n, std::vector<std::string> &out)
 
 } // namespace
 
+AnimationStore::~AnimationStore() = default;
+
 std::string Preset::toJson() const
 {
     Json list = Json::array();
@@ -76,6 +78,15 @@ std::string Preset::toJson() const
     if (!curves.empty()) o["curves"] = curves;
     if (!name.empty()) o["name"] = name;
     if (!list.empty()) o["actions"] = list;
+    if (!animations.empty()) {
+        Json animated = Json::object();
+        for (const auto &entry : animations) {
+            const Json value = Json::parse(entry.second, nullptr, false);
+            if (value.is_object()) animated[entry.first] = value;
+        }
+        if (!animated.empty()) o["animations"] = animated;
+    }
+    if (!rewind.empty()) o["rewind"] = Json(rewind);
     return o.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
@@ -101,6 +112,12 @@ Preset Preset::fromJson(const std::string &text)
     if (const auto it = o.find("scope"); it != o.end() && it->is_string()) p.scope = it->get<std::string>();
     if (const auto it = o.find("values"); it != o.end() && it->is_object())
         for (auto e = it->begin(); e != it->end(); ++e) p.values[e.key()] = e.value().dump(-1, ' ', false, Json::error_handler_t::replace);
+    if (const auto it = o.find("animations"); it != o.end() && it->is_object())
+        for (auto e = it->begin(); e != it->end(); ++e)
+            if (e.value().is_object()) p.animations[e.key()] = e.value().dump(-1, ' ', false, Json::error_handler_t::replace);
+    if (const auto it = o.find("rewind"); it != o.end() && it->is_array())
+        for (const Json &address : *it)
+            if (address.is_string() && !address.get<std::string>().empty()) p.rewind.insert(address.get<std::string>());
     if (const auto it = o.find("actions"); it != o.end() && it->is_array()) {
         for (const Json &a : *it) {
             if (!a.is_object()) continue;
@@ -136,12 +153,15 @@ std::vector<std::string> presetParameters(const Tree &tree, const std::string &s
 void Preset::removeParameter(const std::string &path)
 {
     values.erase(path);
+    animations.erase(path);
+    rewind.erase(path);
     times.erase(path);
     delays.erase(path);
     curves.erase(path);
 }
 
-Preset capture(const Tree &tree, const std::vector<std::string> &only, const std::vector<Preset::Action> &actions)
+Preset capture(const Tree &tree, const std::vector<std::string> &only, const std::vector<Preset::Action> &actions,
+               const AnimationStore *animations)
 {
     Preset p;
     std::vector<std::string> paths = only;
@@ -151,12 +171,14 @@ Preset capture(const Tree &tree, const std::vector<std::string> &only, const std
         if (!n || !isPresetParameter(*n)) continue;
         const std::string value = nodeValueJson(*n);
         if (!value.empty() && value != "[]") p.values[n->path()] = value;
+        if (animations)
+            if (const auto animation = animations->animationJson(n->path())) p.animations[n->path()] = *animation;
     }
     p.actions = actions;
     return p;
 }
 
-RecallResult recall(Tree &tree, const Preset &preset)
+RecallResult recall(Tree &tree, const Preset &preset, AnimationStore *animations)
 {
     RecallResult r;
     for (const auto &entry : preset.values) {
@@ -171,6 +193,25 @@ RecallResult recall(Tree &tree, const Preset &preset)
         }
         if (tree.apply(n->path(), arguments(entry.second)) > 0) ++r.applied;
         else ++r.missing; // refused: a value that does not fit
+    }
+    if (animations) {
+        for (const auto &entry : preset.animations) {
+            const Node *n = tree.find(entry.first);
+            if (!n || !isPresetParameter(*n)) {
+                ++r.missing;
+                continue;
+            }
+            if (n->locked) {
+                ++r.locked;
+                continue;
+            }
+            if (animations->setAnimationJson(entry.first, entry.second, preset.rewind.count(entry.first) > 0)) ++r.animations;
+            else ++r.missing;
+        }
+        for (const std::string &address : preset.rewind) {
+            const Node *n = tree.find(address);
+            if (n && !n->locked && !preset.animations.count(address)) animations->rewindAnimation(address);
+        }
     }
     for (const Preset::Action &a : preset.actions) {
         const Node *n = tree.find(a.address);
@@ -228,7 +269,7 @@ double Preset::duration() const
     return result;
 }
 
-void PresetPlayback::start(Tree &tree, const Preset &preset)
+void PresetPlayback::start(Tree &tree, const Preset &preset, AnimationStore *animations)
 {
     Preset immediate = preset;
     immediate.values.clear();
@@ -240,7 +281,7 @@ void PresetPlayback::start(Tree &tree, const Preset &preset)
         if (delay + time <= 0) immediate.values[path] = value;
         else m_jobs[path] = {delay == 0 ? nodeValueJson(*node) : std::string{}, value, delay, time, preset.curveAt(path)};
     }
-    recall(tree, immediate);
+    recall(tree, immediate, animations);
 }
 
 void PresetPlayback::advance(Tree &tree, double seconds)

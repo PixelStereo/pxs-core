@@ -12,6 +12,8 @@
 #include <pxs/core/tree/tree.h>
 
 #include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,11 @@ struct Preset {
     std::string scope; // selected capture scope in the preset library
     std::map<std::string, std::string> values; // address -> its VALUE, a JSON array (one entry per argument)
     std::vector<Action> actions;               // done after the values, in this order
+    // The animations of parameters: address -> the animation as JSON text (the tree does not read it: whoever keeps the animations does).
+    // A parameter that is not here keeps the animation it has. `rewind`: the addresses whose animation starts again from its start when the
+    // preset is recalled; the others go on from where they are
+    std::map<std::string, std::string> animations;
+    std::set<std::string> rewind;
 
     double fade = 0;
     std::map<std::string, double> times, delays;
@@ -45,25 +52,45 @@ struct Preset {
     static Preset fromJson(const std::string &json);
 };
 
+// Who keeps the animations of the parameters of a tree (animation::Registry): what a preset captures of them and recalls. The tree only
+// carries their JSON.
+class AnimationStore {
+public:
+    virtual ~AnimationStore();
+    // The animation of that address as JSON text; none: it is not animated
+    virtual std::optional<std::string> animationJson(const std::string &address) const = 0;
+    // Gives that address this animation (replacing the one it has), starting it again from its start when `rewind`; false: refused (not
+    // an animation, past a limit)
+    virtual bool setAnimationJson(const std::string &address, const std::string &json, bool rewind) = 0;
+    // Restarts the animation of that address, if it has one (a preset that holds no animation for it, but asks for the rewind)
+    virtual void rewindAnimation(const std::string &address) = 0;
+};
+
 // What a recall did
 struct RecallResult {
     int applied = 0; // values written
     int actions = 0; // actions done
     int locked = 0;  // values and actions refused: the node is locked
     int missing = 0; // addresses the tree does not have (or that cannot be written)
+    int animations = 0; // animations given to their parameters
 };
 
 bool isPresetParameter(const Node &node);
 bool isInPresetScope(const std::string &address, const std::string &scope);
 std::vector<std::string> presetParameters(const Tree &tree, const std::string &scope);
-// Holds the presettable parameters at these addresses (all when omitted), and these actions.
-Preset capture(const Tree &tree, const std::vector<std::string> &only = {}, const std::vector<Preset::Action> &actions = {});
-RecallResult recall(Tree &tree, const Preset &preset);
+// Holds the presettable parameters at these addresses (all when omitted), and these actions; and, given the store of their animations, the
+// animations of the parameters it holds.
+Preset capture(const Tree &tree, const std::vector<std::string> &only = {}, const std::vector<Preset::Action> &actions = {},
+               const AnimationStore *animations = nullptr);
+// The values, then the animations (with their rewind), then the actions. A locked parameter keeps its value and its animation.
+RecallResult recall(Tree &tree, const Preset &preset, AnimationStore *animations = nullptr);
 
 // The owner advances this with its show clock. A newer recall replaces only overlapping addresses.
 class PresetPlayback {
 public:
-    void start(Tree &tree, const Preset &preset);
+    void start(Tree &tree, const Preset &preset, AnimationStore *animations = nullptr);
+    // A fade or a delay is running on that address (an animation of it waits: the preset's value is the one being set)
+    bool drives(const std::string &path) const { return m_jobs.count(path) > 0; }
     void advance(Tree &tree, double seconds);
     void finish(Tree &tree);
     bool active() const { return !m_jobs.empty(); }
