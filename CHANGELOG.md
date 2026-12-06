@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org). A change of what goes on the wire, of a limit, or of what a
 decoder accepts is breaking unless it only makes a decoder stricter for packets no conforming peer sends.
 
+## Unreleased
+
+### Added
+- Animations (`pxs/core/animation/animation.h`, module `pxs-core::animation`): numbers drawn over time and written into an
+  application's parameters. The model (`Track`, `Animation`: keys or an oscillator, colours and points, typed filters from
+  `interaction::Stage`, the transport of `timeline.h`), its JSON (`toJson`, `animationFromJson`, and the snapshot that keeps the
+  transport), and the `Player` with its `Sink`. A track is interpolated or not (`Track::interpolate`): one that is not applies each key
+  once, as the playhead reaches it, with its typed arguments. Bounded (`kMaxTracks`, `kMaxKeys`, `kMaxArguments`), with a fuzz target.
+
 ## 0.26.0
 
 ### Added

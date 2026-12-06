@@ -110,6 +110,15 @@ pxs_core_module(interaction
 target_include_directories(pxs_core_interaction SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_interaction PUBLIC pxs-core::filter pxs-core::value pxs-core::feed)
 
+# Animations: numbers drawn over time (keys or an oscillator, through filters) and written into an application's parameters: the model,
+# its JSON and the player. The logic; where the numbers are and how they are edited is the application's
+pxs_core_module(animation
+    SOURCES src/animation.cpp src/animation_json.cpp src/animation_player.cpp
+    HEADERS include/pxs/core/animation/animation.h)
+target_include_directories(pxs_core_animation SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_include_directories(pxs_core_animation PRIVATE src)
+target_link_libraries(pxs_core_animation PUBLIC pxs-core::timeline pxs-core::interaction pxs-core::value)
+
 # Physics: a control's numbers moved by the hand (Interpolate, Mass-Spring), frame by frame
 pxs_core_module(physics
     SOURCES src/physics.cpp
@@ -178,7 +187,7 @@ if(PXS_CORE_BUILD_FUZZERS)
 endif()
 
 if(PXS_CORE_INSTALL)
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_physics pxs_core_device pxs_core_feed pxs_core_value pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_physics pxs_core_device pxs_core_feed pxs_core_value pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/pxs DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h
