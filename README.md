@@ -65,7 +65,7 @@ a consumer.
 
 ## Versions
 
-[Semantic versioning](https://semver.org). Applications and pxs-qt pin pxs-core by **tag**; see
+[Semantic versioning](https://semver.org). Consumers pin commits from `main`; package releases use tags. See
 [RELEASING.md](RELEASING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## License
