@@ -1,20 +1,15 @@
 # Releasing pxs-core
 
-pxs-core is consumed as a Git submodule (pxs-qt, then the applications through pxs-qt) and as an installed CMake
-package. A consumer pins a **tag**, never a branch and never a commit that is not on `main`.
+pxs-qt and pxs-flutter lock a pxs-core commit from `main` through their Git submodule.
+Renovate proposes the new SHA in a consumer PR. Check that the exact upstream SHA
+passed the push CI on `main` and that the consumer CI passes before merging. Protect
+`main` against force-pushes to keep previously pinned commits reachable.
 
-## Cut a release
+## Cut a package release
 
-1. Everything for the release is merged on `main` and CI is green. Squash-merge is fine: the tag is made on `main`. The PR that brings a
-   change writes its `CHANGELOG.md` entry under the version it will be released in.
-2. Tag that commit on `main`, as pxs-qt does. There is no release PR and no version file: the version of pxs-core is its tag (the Dart
-   package has no version either; pxs-flutter pins it by the same tag):
-   ```sh
-   git tag -a v0.9.1 -m "pxs-core 0.9.1" && git push origin v0.9.1
-   ```
-3. In pxs-qt: `git -C third_party/pxs-core fetch --tags && git -C third_party/pxs-core checkout v0.9.1`, commit the new
-   pointer. pxs-qt's CI refuses a pointer that is not a tag of pxs-core (a tag is made on `main`, so it can never become
-   unreachable after a squash-merge or a force-push).
+Tag a commit on `main` after its CI passes when you want to publish a named package
+version. Keep the corresponding changes in `CHANGELOG.md`. A consumer bump can
+use any validated commit on `main`.
 
 ## What a version number promises
 
