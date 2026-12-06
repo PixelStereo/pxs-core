@@ -1,0 +1,118 @@
+name: Propose a validated PixelStereo submodule update
+
+on:
+  workflow_call:
+    inputs:
+      dependency:
+        description: PixelStereo repository configured as a submodule
+        required: true
+        type: string
+    secrets:
+      PXS_DEPENDENCY_APP_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: submodule-update-${{ inputs.dependency }}
+    env:
+      DEPENDENCY: ${{ inputs.dependency }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read the current submodule commit
+        id: pin
+        shell: bash
+        run: |
+          case "$DEPENDENCY" in
+            pxs-core|pxs-qt|pxs-faust) ;;
+            *) echo "::error::Unsupported PixelStereo dependency"; exit 1 ;;
+          esac
+          path="third_party/$DEPENDENCY"
+          url=$(git config --file .gitmodules --get "submodule.$path.url")
+          branch=$(git config --file .gitmodules --get "submodule.$path.branch")
+          [[ "$url" == "https://github.com/PixelStereo/$DEPENDENCY.git" || \
+             "$url" == "https://github.com/PixelStereo/$DEPENDENCY" ]]
+          [[ "$branch" == main ]]
+          current=$(git ls-tree HEAD -- "$path" | awk '$1 == 160000 { print $3 }')
+          [[ "$current" =~ ^[0-9a-f]{40}$ ]]
+          printf 'sha=%s\npath=%s\n' "$current" "$path" >> "$GITHUB_OUTPUT"
+      - name: Create a token to read upstream CI
+        id: app-read
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: '6087098'
+          private-key: ${{ secrets.PXS_DEPENDENCY_APP_PRIVATE_KEY }}
+          owner: PixelStereo
+          repositories: ${{ inputs.dependency }}
+          permission-actions: read
+          permission-contents: read
+      - name: Find a newer commit with successful main CI
+        id: upstream
+        env:
+          GH_TOKEN: ${{ steps.app-read.outputs.token }}
+          CURRENT_SHA: ${{ steps.pin.outputs.sha }}
+        shell: bash
+        run: |
+          upstream="repos/PixelStereo/$DEPENDENCY"
+          next=$(gh api "$upstream/actions/workflows/ci.yml/runs" -X GET \
+            -f branch=main -f event=push -f status=success -F per_page=1 \
+            --jq '.workflow_runs[0].head_sha // empty')
+          if [[ -z "$next" || "$next" == "$CURRENT_SHA" ]]; then exit 0; fi
+          [[ "$next" =~ ^[0-9a-f]{40}$ ]]
+          status=$(gh api "$upstream/compare/$CURRENT_SHA...$next" --jq .status)
+          if [[ "$status" == behind ]]; then exit 0; fi
+          [[ "$status" == ahead ]]
+          status=$(gh api "$upstream/compare/$next...main" --jq .status)
+          [[ "$status" == ahead || "$status" == identical ]]
+          printf 'sha=%s\n' "$next" >> "$GITHUB_OUTPUT"
+      - name: Check for an existing update PR
+        id: pr
+        if: steps.upstream.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_SHA: ${{ steps.upstream.outputs.sha }}
+        shell: bash
+        run: |
+          branch="automation/$DEPENDENCY-$NEXT_SHA"
+          previous=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" \
+            --state all --limit 1 --json number --jq '.[0].number // empty')
+          if [[ -n "$previous" ]]; then exit 0; fi
+          printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
+      - name: Create a token to publish the update
+        id: app-write
+        if: steps.pr.outputs.branch != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: '6087098'
+          private-key: ${{ secrets.PXS_DEPENDENCY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Update the submodule and open a PR
+        if: steps.pr.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ steps.app-write.outputs.token }}
+          NEXT_SHA: ${{ steps.upstream.outputs.sha }}
+          SUBMODULE_PATH: ${{ steps.pin.outputs.path }}
+          UPDATE_BRANCH: ${{ steps.pr.outputs.branch }}
+        shell: bash
+        run: |
+          gh auth setup-git
+          remote=$(git ls-remote --heads origin "refs/heads/$UPDATE_BRANCH")
+          if [[ -z "$remote" ]]; then
+            git config user.name "PixelStereo Dependency Bot"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git update-index --cacheinfo "160000,$NEXT_SHA,$SUBMODULE_PATH"
+            git commit -m "Update $DEPENDENCY to ${NEXT_SHA:0:12}"
+            git push origin "HEAD:refs/heads/$UPDATE_BRANCH"
+          fi
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPDATE_BRANCH" \
+            --title "Update $DEPENDENCY to ${NEXT_SHA:0:12}" \
+            --body "Updates the $DEPENDENCY submodule to $NEXT_SHA after its main CI passed."
