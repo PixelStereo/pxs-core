@@ -30,19 +30,11 @@ class Pxs {
   static PxsBindings? _bindings;
   static ffi.DynamicLibrary? _library;
 
-  /// Loads libpxs_c. [path] is where it is; by default the platform's own name (`libpxs_c.so`, `libpxs_c.dylib`, `pxs_c.dll`), and on iOS
+  /// Loads libpxs_c. [path] is where it is; by default the platform's own name (`libpxs_c.so`, `pxs_c.dll`), and on iOS and macOS
   /// the process itself (the static library is linked into the application). Throws when it is not there, or is another version of the
   /// C interface than this package is written for.
   static void open({String? path}) {
-    final library = path != null
-        ? ffi.DynamicLibrary.open(path)
-        : Platform.isIOS
-            ? ffi.DynamicLibrary.process()
-            : ffi.DynamicLibrary.open(Platform.isWindows
-                ? 'pxs_c.dll'
-                : Platform.isMacOS
-                    ? 'libpxs_c.dylib'
-                    : 'libpxs_c.so');
+    final library = path != null ? ffi.DynamicLibrary.open(path) : _bundled();
     final bindings = PxsBindings(library);
     final version = bindings.pxs_api_version();
     if (version != supportedApiVersion) {
@@ -50,6 +42,18 @@ class Pxs {
     }
     _library = library;
     _bindings = bindings;
+  }
+
+  /// Where the library is when no path is given: in the process on iOS (static library) and in a macOS application (static library of
+  /// the plugin), else next to the executable. A macOS program that is not an application (`dart run`) opens `libpxs_c.dylib`.
+  static ffi.DynamicLibrary _bundled() {
+    if (Platform.isIOS) return ffi.DynamicLibrary.process();
+    if (Platform.isMacOS) {
+      final self = ffi.DynamicLibrary.process();
+      if (self.providesSymbol('pxs_api_version')) return self;
+      return ffi.DynamicLibrary.open('libpxs_c.dylib');
+    }
+    return ffi.DynamicLibrary.open(Platform.isWindows ? 'pxs_c.dll' : 'libpxs_c.so');
   }
 
   static bool get isOpen => _bindings != null;
