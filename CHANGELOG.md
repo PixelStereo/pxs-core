@@ -6,6 +6,12 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- Devices: patching and routing, decided once. `device/store.h`: `Directory` (what can be read of the devices and endpoints) and `Store` (what can be
+  changed), which the platform implements over its transport; `RegistryStore` implements it over a plain `Registry`.
+  `device/patching.h`: the connections of a device handled for the user (`connect`, `relink`, `disconnect`, `moveAll`, `removeDevice`,
+  `retargetAudio`): the endpoint a connection needs is taken or made, and one nothing uses any more goes (audio endpoints stay); `freeOscPort`,
+  `freeMidiPort`. `device/routing.h`: `route` says where a value for a device goes (every endpoint it is patched on in that direction, unless
+  it is muted: its kind, or the kind of the endpoint), `Mute`, and `SoundingNotes`, which ends the MIDI notes a muted or lost port left sounding.
 - Animations (`pxs/core/animation/animation.h`, module `pxs-core::animation`): numbers drawn over time and written into an
   application's parameters. The model (`Track`, `Animation`: keys or an oscillator, colours and points, typed filters from
   `interaction::Stage`, the transport of `timeline.h`), its JSON (`toJson`, `animationFromJson`, and the snapshot that keeps the
