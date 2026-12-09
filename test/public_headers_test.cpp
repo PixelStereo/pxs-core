@@ -14,6 +14,9 @@
 #include <pxs/core/interaction/runner.h>
 #include <pxs/core/physics/physics.h>
 #include <pxs/core/device/device.h>
+#include <pxs/core/device/patching.h>
+#include <pxs/core/device/routing.h>
+#include <pxs/core/device/store.h>
 #include <pxs/core/timeline/timeline.h>
 #include <pxs/core/tree/oscquery.h>
 #include <pxs/core/tree/oscquery_server.h>

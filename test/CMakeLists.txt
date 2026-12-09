@@ -34,6 +34,7 @@ target_compile_definitions(interaction_compat_test PRIVATE PXS_INTERACTION_DOCUM
 pxs_core_test(animation pxs-core::animation)
 pxs_core_test(animation_registry pxs-core::animation)
 pxs_core_test(device pxs-core::device)
+pxs_core_test(device_patching pxs-core::device)
 pxs_core_test(change_feed pxs-core::feed)
 pxs_core_test(detail pxs-core::websocket)
 target_include_directories(detail_test PRIVATE ${PROJECT_SOURCE_DIR}/src)

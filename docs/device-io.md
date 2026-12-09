@@ -65,3 +65,16 @@ be patched.
 3. NyxMap: fixtures move to application universe numbering (wire conversion at send time); FixturePatch.outputs goes; the DMX Outputs and
    Timecode tabs go; project format bumped.
 4. OSCQlock: builds against the new pin.
+
+## Patching and routing
+
+Two decisions about a device that were each application's are made here, over a `Store` (`device/store.h`) that the platform implements:
+
+- **Patching** (`device/patching.h`). Nobody makes or removes an endpoint by hand: `connect` and `relink` take the endpoint a connection needs (the one
+  with the same key, or a new one) and `disconnect`, `removeDevice` and `relink` let go of one nothing uses any more (audio endpoints stay: they are
+  rows of their own). A refused connection leaves no endpoint behind. Several devices may share an endpoint; `moveAll` moves them together.
+- **Routing** (`device/routing.h`). `route(directory, mute, device, direction)` gives the endpoints a value goes to: every patch of the device in that
+  direction on an endpoint that is there. Muting a kind stops that kind (a device of it, or an endpoint of it); `Refusal` says why a value goes
+  nowhere. `SoundingNotes` keeps the MIDI notes started and not ended, so that a muted or lost port can be told to end them.
+
+What is opened (sockets, MIDI ports, audio) and what is shown stay the platform's.

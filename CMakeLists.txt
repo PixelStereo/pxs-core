@@ -125,10 +125,12 @@ pxs_core_module(physics
     HEADERS include/pxs/core/physics/physics.h)
 
 # Devices: what an application drives (OSCQuery, OSC, DMX 8 / 16 bits, MIDI), their ids, their JSON and what a value is on their wire.
-# The sockets, the outputs and the ports are the platform's
+# The sockets, the outputs and the ports are the platform's. Patching (where a device is connected, endpoints made and let go for it) and
+# routing (where a value goes, what is muted) are decided here too, over a Store the platform implements
 pxs_core_module(device
-    SOURCES src/device.cpp
-    HEADERS include/pxs/core/device/device.h)
+    SOURCES src/device.cpp src/device_store.cpp src/device_patching.cpp src/device_routing.cpp
+    HEADERS include/pxs/core/device/device.h include/pxs/core/device/store.h include/pxs/core/device/patching.h
+            include/pxs/core/device/routing.h)
 target_include_directories(pxs_core_device SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-core::dmx)
 
