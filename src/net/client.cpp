@@ -4,8 +4,6 @@
 
 #include <pxs/core/websocket/frame.h>
 
-#include <netdb.h>
-
 #include <map>
 #include <random>
 #include <thread>
@@ -44,16 +42,16 @@ Fd connectTo(std::uint32_t address, std::uint16_t port)
     Fd fd = makeSocket(AF_INET, SOCK_STREAM);
     if (!fd) return {};
     const sockaddr_in a = ipv4(address, port);
-    if (::connect(fd.get(), generic(a), sizeof a) != 0 && errno != EINPROGRESS) return {};
+    if (::connect(fd.get(), generic(a), sizeof a) != 0 && !connectPending(lastError())) return {};
     return fd;
 }
 
-std::string connectError(int fd)
+std::string connectError(Handle fd)
 {
     int error = 0;
-    socklen_t n = sizeof error;
-    ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &n);
-    return error ? std::strerror(error) : "Connection closed";
+    Length n = sizeof error;
+    ::getsockopt(fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&error), &n);
+    return error ? systemError(error) : "Connection closed";
 }
 
 void put(std::vector<std::uint8_t> &out, const std::string &text) { out.insert(out.end(), text.begin(), text.end()); }
@@ -147,7 +145,7 @@ struct OscQueryClient::Impl {
         r->done = std::move(done);
         r->missing = std::move(missing);
         const int id = nextRequest++;
-        const int fd = r->fd.get();
+        const Handle fd = r->fd.get();
         r->timeout = loop.after(kRequestMs, [this, id] { finish(id, "No answer"); });
         requests[id] = std::move(r);
         loop.watch(fd, [this, id](bool readable, bool writable) {
@@ -161,8 +159,8 @@ struct OscQueryClient::Impl {
             if (!readable) return;
             std::uint8_t data[16384];
             for (;;) {
-                const ssize_t n = ::recv(q.fd.get(), data, sizeof data, 0);
-                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
+                const long n = receiveSome(q.fd.get(), data, sizeof data);
+                if (n < 0 && wouldBlock(lastError())) return;
                 if (n < 0) return finish(id, systemError());
                 const auto state_ = n == 0 ? q.response.end() : q.response.add(data, static_cast<std::size_t>(n));
                 if (state_ == oscquery::HttpResponse::State::Done) return finish(id, {});
@@ -276,7 +274,7 @@ struct OscQueryClient::Impl {
         put(s->out, "GET / HTTP/1.1\r\nHost: " + host + ':' + std::to_string(port) +
                         "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key +
                         "\r\n\r\n");
-        const int fd = s->fd.get();
+        const Handle fd = s->fd.get();
         socket = std::move(s);
         loop.watch(fd, [this](bool readable, bool writable) {
             if (writable) flushSocket();
@@ -290,8 +288,8 @@ struct OscQueryClient::Impl {
         const std::weak_ptr<int> run = open;
         std::uint8_t data[16384];
         for (int i = 0; i < 64 && socket; ++i) {
-            const ssize_t n = ::recv(socket->fd.get(), data, sizeof data, 0);
-            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
+            const long n = receiveSome(socket->fd.get(), data, sizeof data);
+            if (n < 0 && wouldBlock(lastError())) return;
             if (n <= 0) return closeSocket(); // the values are polled from now on
             if (!socket->open) {
                 const auto got = socket->handshake.add(data, static_cast<std::size_t>(n));
@@ -422,7 +420,7 @@ bool OscQueryClient::write(const std::string &path, const ValueList &values)
     if (!m->udp) m->udp = makeSocket(AF_INET, SOCK_DGRAM);
     const osc::Bytes packet = osc::encode(w->message);
     const sockaddr_in to = ipv4(m->address, m->oscPort);
-    const bool sent = ::sendto(m->udp.get(), packet.data(), packet.size(), kSendFlags, generic(to), sizeof to) >= 0;
+    const bool sent = sendDatagram(m->udp.get(), packet.data(), packet.size(), to);
     if (sent && !w->action && (n->access & 1)) m->tree.setValue(path, w->told);
     return sent;
 }

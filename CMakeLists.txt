@@ -192,23 +192,18 @@ target_include_directories(pxs_core_oscquery SYSTEM PRIVATE ${CMAKE_CURRENT_SOUR
 target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree pxs-core::websocket pxs-core::osc)
 
 # The sockets, for an application without a toolkit: an event loop, the OSCQuery server and client, the mDNS announcement and
-# discovery. Everything above is pure; this one uses the platform's API, written for POSIX (macOS, Linux): not built on Windows.
-if(WIN32)
-    set(pxs_core_net_default OFF)
-else()
-    set(pxs_core_net_default ON)
-endif()
-option(PXS_CORE_BUILD_NET "Build pxs-core::net (POSIX sockets) and the pxs-headless program" ${pxs_core_net_default})
+# discovery. Everything above is pure; this one uses the platform's API (POSIX sockets on macOS and Linux, Winsock on Windows).
+option(PXS_CORE_BUILD_NET "Build pxs-core::net (sockets) and the pxs-headless program" ON)
 if(PXS_CORE_BUILD_NET)
-    if(WIN32)
-        message(FATAL_ERROR "pxs-core::net is written for POSIX sockets (macOS, Linux): turn PXS_CORE_BUILD_NET off")
-    endif()
     pxs_core_module(net
         SOURCES src/net/loop.cpp src/net/server.cpp src/net/client.cpp src/net/discovery.cpp
         HEADERS include/pxs/core/net/loop.h include/pxs/core/net/server.h include/pxs/core/net/client.h
                 include/pxs/core/net/discovery.h src/net/socket.h)
     find_package(Threads REQUIRED)
     target_link_libraries(pxs_core_net PUBLIC pxs-core::oscquery pxs-core::mdns Threads::Threads)
+    if(WIN32)
+        target_link_libraries(pxs_core_net PRIVATE ws2_32 iphlpapi)
+    endif()
 
     # An application without a user interface, on pxs-core alone: serve, browse, discover, run a timecode
     add_executable(pxs-headless tools/pxs_headless.cpp)

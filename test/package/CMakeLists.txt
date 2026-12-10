@@ -6,3 +6,6 @@ add_executable(consumer consumer.cpp)
 target_link_libraries(consumer PRIVATE pxs-core::osc pxs-core::dmx pxs-core::websocket pxs-core::midi pxs-core::feed pxs-core::value pxs-core::tree pxs-core::device pxs-core::timecode pxs-core::mdns pxs-core::oscquery pxs-core::c)
 enable_testing()
 add_test(NAME consumer COMMAND consumer)
+if(TARGET pxs-core::net) # an install built with its own networking
+    target_link_libraries(consumer PRIVATE pxs-core::net)
+endif()

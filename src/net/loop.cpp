@@ -2,8 +2,6 @@
 
 #include "socket.h"
 
-#include <poll.h>
-
 #include <algorithm>
 #include <chrono>
 #include <mutex>
@@ -14,12 +12,12 @@ namespace pxs::core::net {
 struct Loop::Queue {
     std::mutex mutex;
     std::vector<Task> tasks;
-    Fd read, write; // the pipe that wakes poll()
+    Fd waker; // a loopback datagram socket that sends to itself: what wakes poll() on every system
     bool open = true;
     void wake()
     {
         const char byte = 0;
-        [[maybe_unused]] const ssize_t n = ::write(write.get(), &byte, 1); // full: it wakes already
+        sendSome(waker.get(), &byte, 1); // full: it wakes already
     }
     void add(Task task)
     {
@@ -32,15 +30,10 @@ struct Loop::Queue {
 
 Loop::Loop() : m_queue(std::make_shared<Queue>()), m_thread(std::this_thread::get_id())
 {
-    int fds[2] = {-1, -1};
-    if (::pipe(fds) == 0) {
-        m_queue->read = Fd(fds[0]);
-        m_queue->write = Fd(fds[1]);
-        for (int fd : fds) {
-            ::fcntl(fd, F_SETFL, O_NONBLOCK);
-            ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-        }
-    }
+    Fd fd = makeSocket(AF_INET, SOCK_DGRAM);
+    if (!fd || !bindTo(fd.get(), ipv4(INADDR_LOOPBACK, 0))) return;
+    const sockaddr_in self = ipv4(INADDR_LOOPBACK, boundPort(fd.get()));
+    if (::connect(fd.get(), generic(self), sizeof self) == 0) m_queue->waker = std::move(fd); // hears nobody else
 }
 
 Loop::~Loop()
@@ -57,15 +50,15 @@ std::int64_t Loop::nowMs()
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
-void Loop::watch(int fd, std::function<void(bool, bool)> ready) { m_watches[fd] = Watch{std::move(ready), false, ++m_serial}; }
+void Loop::watch(Handle fd, std::function<void(bool, bool)> ready) { m_watches[fd] = Watch{std::move(ready), false, ++m_serial}; }
 
-void Loop::wantWrite(int fd, bool on)
+void Loop::wantWrite(Handle fd, bool on)
 {
     const auto it = m_watches.find(fd);
     if (it != m_watches.end()) it->second.write = on;
 }
 
-void Loop::unwatch(int fd) { m_watches.erase(fd); }
+void Loop::unwatch(Handle fd) { m_watches.erase(fd); }
 
 int Loop::after(int ms, Task task)
 {
@@ -94,7 +87,7 @@ bool Loop::onThread() const { return m_thread.load() == std::this_thread::get_id
 void Loop::stop()
 {
     m_stop = true;
-    m_queue->wake(); // write() only: safe in a signal handler
+    m_queue->wake(); // send() only: safe in a signal handler
 }
 
 void Loop::runOnce(int maxWaitMs)
@@ -104,19 +97,19 @@ void Loop::runOnce(int maxWaitMs)
     const std::int64_t now = nowMs();
     for (const auto &[id, t] : m_timers) wait = std::min(wait, std::max<std::int64_t>(0, t.due - now));
 
-    std::vector<pollfd> fds;
+    std::vector<PollEntry> fds;
     std::vector<std::uint64_t> serials;
-    fds.push_back({m_queue->read.get(), POLLIN, 0});
+    fds.push_back({m_queue->waker.get(), POLLIN, 0});
     serials.push_back(0);
     for (const auto &[fd, w] : m_watches) {
         fds.push_back({fd, static_cast<short>(w.write ? POLLIN | POLLOUT : POLLIN), 0});
         serials.push_back(w.serial);
     }
-    const int ready = ::poll(fds.data(), static_cast<nfds_t>(fds.size()), static_cast<int>(wait));
+    const int ready = pollSockets(fds, static_cast<int>(wait));
     if (ready > 0) {
         if (fds[0].revents) {
             char drained[64];
-            while (::read(fds[0].fd, drained, sizeof drained) > 0) {}
+            while (receiveSome(fds[0].fd, drained, sizeof drained) > 0) {}
         }
         for (std::size_t i = 1; i < fds.size(); ++i) {
             const short got = fds[i].revents;

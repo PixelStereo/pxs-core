@@ -2,8 +2,12 @@
 
 #include "socket.h"
 
+#ifdef _WIN32
+#include <iphlpapi.h>
+#else
 #include <ifaddrs.h>
 #include <net/if.h>
+#endif
 
 #include <algorithm>
 
@@ -16,7 +20,29 @@ constexpr std::uint32_t kGroup = 0xE00000FB; // 224.0.0.251
 // The running multicast interfaces' IPv4 addresses, the loopback among them when asked
 std::vector<std::uint32_t> interfaces(bool multicastOnly)
 {
+    startNetwork();
     std::vector<std::uint32_t> out;
+    const auto add = [&out, multicastOnly](const sockaddr *address) {
+        const std::uint32_t a = ntohl(reinterpret_cast<const sockaddr_in *>(address)->sin_addr.s_addr);
+        if (multicastOnly || !mdns::isLoopback(a)) out.push_back(a);
+    };
+#ifdef _WIN32
+    ULONG size = 16 * 1024;
+    std::vector<unsigned char> buffer;
+    ULONG result = ERROR_BUFFER_OVERFLOW;
+    for (int attempt = 0; attempt < 3 && result == ERROR_BUFFER_OVERFLOW; ++attempt) {
+        buffer.resize(size);
+        result = ::GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER, nullptr,
+                                        reinterpret_cast<IP_ADAPTER_ADDRESSES *>(buffer.data()), &size);
+    }
+    if (result != NO_ERROR) return out;
+    for (auto *i = reinterpret_cast<const IP_ADAPTER_ADDRESSES *>(buffer.data()); i; i = i->Next) {
+        if (i->OperStatus != IfOperStatusUp) continue;
+        if (multicastOnly ? (i->Flags & IP_ADAPTER_NO_MULTICAST) != 0 : i->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+        for (auto *u = i->FirstUnicastAddress; u; u = u->Next)
+            if (u->Address.lpSockaddr->sa_family == AF_INET) add(u->Address.lpSockaddr);
+    }
+#else
     ifaddrs *list = nullptr;
     if (::getifaddrs(&list) != 0) return out;
     for (const ifaddrs *i = list; i; i = i->ifa_next) {
@@ -24,10 +50,10 @@ std::vector<std::uint32_t> interfaces(bool multicastOnly)
         const unsigned flags = i->ifa_flags;
         if (!(flags & IFF_UP) || !(flags & IFF_RUNNING)) continue;
         if (multicastOnly ? !(flags & IFF_MULTICAST) : (flags & IFF_LOOPBACK) != 0) continue;
-        const std::uint32_t a = ntohl(reinterpret_cast<const sockaddr_in *>(i->ifa_addr)->sin_addr.s_addr);
-        if (multicastOnly || !mdns::isLoopback(a)) out.push_back(a);
+        add(i->ifa_addr);
     }
     ::freeifaddrs(list);
+#endif
     return out;
 }
 
@@ -40,12 +66,11 @@ Fd openMulticast(std::vector<std::uint32_t> &joined, std::string &error)
         return {};
     }
     const int on = 1;
-    ::setsockopt(fd.get(), SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+    setOption(fd.get(), SOL_SOCKET, SO_REUSEADDR, on);
 #ifdef SO_REUSEPORT
-    ::setsockopt(fd.get(), SOL_SOCKET, SO_REUSEPORT, &on, sizeof on);
+    setOption(fd.get(), SOL_SOCKET, SO_REUSEPORT, on);
 #endif
-    const sockaddr_in any = ipv4(0, mdns::kPort);
-    if (::bind(fd.get(), generic(any), sizeof any) != 0) {
+    if (!bindTo(fd.get(), ipv4(0, mdns::kPort))) {
         error = systemError();
         return {};
     }
@@ -53,7 +78,7 @@ Fd openMulticast(std::vector<std::uint32_t> &joined, std::string &error)
         ip_mreq m{};
         m.imr_multiaddr.s_addr = htonl(kGroup);
         m.imr_interface.s_addr = htonl(iface);
-        return ::setsockopt(fd.get(), IPPROTO_IP, IP_ADD_MEMBERSHIP, &m, sizeof m) == 0;
+        return setOption(fd.get(), IPPROTO_IP, IP_ADD_MEMBERSHIP, m);
     };
     joined.clear();
     for (std::uint32_t iface : interfaces(true))
@@ -66,32 +91,31 @@ Fd openMulticast(std::vector<std::uint32_t> &joined, std::string &error)
 }
 
 // To the group, once on each interface
-void sendGroup(int fd, const std::vector<std::uint32_t> &ifaces, const mdns::Bytes &packet, Log &log)
+void sendGroup(Handle fd, const std::vector<std::uint32_t> &ifaces, const mdns::Bytes &packet, Log &log)
 {
     const sockaddr_in to = ipv4(kGroup, mdns::kPort);
-    const unsigned char ttl = 255, loop = 1;
-    ::setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof ttl);
-    ::setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof loop);
+    const MulticastByte ttl = 255, loop = 1;
+    setOption(fd, IPPROTO_IP, IP_MULTICAST_TTL, ttl);
+    setOption(fd, IPPROTO_IP, IP_MULTICAST_LOOP, loop);
     bool sent = false;
-    const auto send = [&] { sent = ::sendto(fd, packet.data(), packet.size(), kSendFlags, generic(to), sizeof to) >= 0 || sent; };
+    const auto send = [&] { sent = sendDatagram(fd, packet.data(), packet.size(), to) || sent; };
     for (std::uint32_t iface : ifaces) {
         in_addr a{};
         a.s_addr = htonl(iface);
-        if (::setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &a, sizeof a) == 0) send();
+        if (setOption(fd, IPPROTO_IP, IP_MULTICAST_IF, a)) send();
     }
     if (ifaces.empty()) send();
     if (!sent && log) log("mDNS: cannot send to the group: " + systemError());
 }
 
-template <class Handle> void readDatagrams(int fd, Handle handle)
+template <class Each> void readDatagrams(Handle fd, Each each)
 {
     std::uint8_t data[9000];
     for (int i = 0; i < 64; ++i) { // what else came waits for the next turn: a flood must not hold the loop
         sockaddr_in from{};
-        socklen_t n = sizeof from;
-        const ssize_t size = ::recvfrom(fd, data, sizeof data, 0, generic(from), &n);
+        const long size = receiveDatagram(fd, data, sizeof data, from);
         if (size < 0) return;
-        handle(data, static_cast<std::size_t>(size), from);
+        each(data, static_cast<std::size_t>(size), from);
     }
 }
 
@@ -101,6 +125,7 @@ std::vector<std::uint32_t> localAddresses() { return interfaces(false); }
 
 std::string localHostName()
 {
+    startNetwork();
     char name[256] = {};
     return ::gethostname(name, sizeof name - 1) == 0 ? std::string(name) : std::string();
 }
@@ -136,7 +161,7 @@ bool Announcer::start(const std::string &instance, const std::vector<mdns::Servi
         readDatagrams(state.fd.get(), [this, &state](const std::uint8_t *data, std::size_t size, const sockaddr_in &from) {
             const auto a = state.responder.answer(data, size, ntohs(from.sin_port), localAddresses(), Loop::nowMs());
             if (!a) return;
-            if (a->unicast) ::sendto(state.fd.get(), a->packet.data(), a->packet.size(), kSendFlags, generic(from), sizeof from);
+            if (a->unicast) sendDatagram(state.fd.get(), a->packet.data(), a->packet.size(), from);
             else sendGroup(state.fd.get(), state.ifaces, a->packet, log);
         });
     });
@@ -185,8 +210,7 @@ bool Discovery::start(const std::string &serviceType)
     if (!s.fd) {
         if (log) log("OSCQuery discovery: cannot use mDNS on UDP 5353: " + error);
         s.fd = makeSocket(AF_INET, SOCK_DGRAM);
-        const sockaddr_in any = ipv4(0, 0);
-        if (!s.fd || ::bind(s.fd.get(), generic(any), sizeof any) != 0) {
+        if (!s.fd || !bindTo(s.fd.get(), ipv4(0, 0))) {
             if (log) log("OSCQuery discovery: cannot open a fallback UDP port: " + systemError());
             s.fd.reset();
             return false;

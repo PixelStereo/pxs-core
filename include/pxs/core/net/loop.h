@@ -1,6 +1,6 @@
 #pragma once
 // A small event loop over poll(), for an application without a toolkit: sockets, timers, and functions posted from other
-// threads. One thread runs it; everything of pxs-core::net calls back on that thread. POSIX (macOS, Linux).
+// threads. One thread runs it; everything of pxs-core::net calls back on that thread. macOS, Linux and Windows.
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -9,6 +9,13 @@
 #include <thread>
 
 namespace pxs::core::net {
+
+// A socket as the system numbers it (Winsock's SOCKET is an unsigned word)
+#ifdef _WIN32
+using Handle = std::uintptr_t;
+#else
+using Handle = int;
+#endif
 
 class Loop {
 public:
@@ -21,9 +28,9 @@ public:
     Loop &operator=(const Loop &) = delete;
 
     // `ready` is told what happened; read until it would block
-    void watch(int fd, std::function<void(bool readable, bool writable)> ready);
-    void wantWrite(int fd, bool on);
-    void unwatch(int fd); // before the fd is closed
+    void watch(Handle fd, std::function<void(bool readable, bool writable)> ready);
+    void wantWrite(Handle fd, bool on);
+    void unwatch(Handle fd); // before the fd is closed
 
     int after(int ms, Task task);
     int every(int ms, Task task);
@@ -53,7 +60,7 @@ private:
         Task task;
     };
     std::shared_ptr<Queue> m_queue;
-    std::map<int, Watch> m_watches;
+    std::map<Handle, Watch> m_watches;
     std::map<int, Timer> m_timers;
     int m_nextTimer = 1;
     std::uint64_t m_serial = 0;

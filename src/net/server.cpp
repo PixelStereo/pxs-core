@@ -17,27 +17,26 @@ struct Endpoint {
 // TCP on every interface, IPv6 and IPv4 ("localhost" is either), or IPv4 alone (the loopback)
 Fd listenOn(std::uint16_t port, bool localOnly, int &error)
 {
-    const int on = 1, off = 0;
+    const int off = 0;
     for (const int family : {AF_INET6, AF_INET}) {
         if (localOnly && family == AF_INET6) continue;
         Fd fd = makeSocket(family, SOCK_STREAM);
         if (!fd) continue;
-        ::setsockopt(fd.get(), SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
-        int bound = -1;
+        claimPort(fd.get());
+        bool bound = false;
         if (family == AF_INET6) {
-            ::setsockopt(fd.get(), IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
+            setOption(fd.get(), IPPROTO_IPV6, IPV6_V6ONLY, off); // Windows keeps IPv4 out unless told
             sockaddr_in6 a{};
             a.sin6_family = AF_INET6;
             a.sin6_port = htons(port);
             a.sin6_addr = in6addr_any;
-            bound = ::bind(fd.get(), generic(a), sizeof a);
+            bound = bindTo(fd.get(), a);
         } else {
-            const sockaddr_in a = ipv4(localOnly ? INADDR_LOOPBACK : 0, port);
-            bound = ::bind(fd.get(), generic(a), sizeof a);
+            bound = bindTo(fd.get(), ipv4(localOnly ? INADDR_LOOPBACK : 0, port));
         }
-        if (bound == 0 && ::listen(fd.get(), 64) == 0) return fd;
-        error = errno;
-        if (error == EADDRINUSE) break;
+        if (bound && ::listen(fd.get(), 64) == 0) return fd;
+        error = lastError();
+        if (addressTaken(error)) break;
     }
     return {};
 }
@@ -108,7 +107,7 @@ struct OscService::State {
         if (it == clients.end()) return false;
         Client &c = it->second;
         if (!drain(c.fd.get(), c.out) || (c.closing && c.out.empty())) {
-            if (c.out.empty()) ::shutdown(c.fd.get(), SHUT_WR);
+            if (c.out.empty()) ::shutdown(c.fd.get(), kShutdownSend);
             drop(id);
             return false;
         }
@@ -127,12 +126,11 @@ struct OscService::State {
     void accept()
     {
         for (int i = 0; i < 64; ++i) {
-            Fd fd(::accept(listener.get(), nullptr, nullptr));
+            Fd fd = acceptFrom(listener.get());
             if (!fd) return;
-            prepare(fd.get());
             if (clients.size() >= oscquery::kMaxConnections) continue; // a flood must not take the application's memory
             const int id = nextClient++;
-            const int raw = fd.get();
+            const Handle raw = fd.get();
             Client &c = clients[id];
             c.fd = std::move(fd);
             c.deadline = loop.after(oscquery::kHeaderMs, [this, id] { // one that never finishes its request, or never sends it
@@ -153,8 +151,8 @@ struct OscService::State {
             const auto it = clients.find(id);
             if (it == clients.end()) return;
             Client &c = it->second;
-            const ssize_t n = ::recv(c.fd.get(), data, sizeof data, 0);
-            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
+            const long n = receiveSome(c.fd.get(), data, sizeof data);
+            if (n < 0 && wouldBlock(lastError())) return;
             if (n <= 0) return drop(id);
             if (c.closing) continue;
             auto in = c.protocol.receive(data, static_cast<std::size_t>(n), tree, settings,
@@ -187,8 +185,7 @@ struct OscService::State {
         std::vector<std::uint8_t> data(65536);
         for (int i = 0; i < 256 && udp; ++i) {
             sockaddr_in from{};
-            socklen_t n = sizeof from;
-            const ssize_t size = ::recvfrom(udp.get(), data.data(), data.size(), 0, generic(from), &n);
+            const long size = receiveDatagram(udp.get(), data.data(), data.size(), from);
             if (size < 0) return;
             const Endpoint e{ntohl(from.sin_addr.s_addr), ntohs(from.sin_port)};
             apply(data.data(), static_cast<std::size_t>(size), &e);
@@ -201,8 +198,7 @@ struct OscService::State {
         const osc::Bytes packet = osc::encode(message);
         const tree::Node *node = tree.find(message.address);
         destinations.each(node && node->kind() == tree::Kind::Signal, [this, &packet](const Endpoint &e) {
-            const sockaddr_in to = ipv4(e.address, e.port);
-            ::sendto(udp.get(), packet.data(), packet.size(), kSendFlags, generic(to), sizeof to);
+            sendDatagram(udp.get(), packet.data(), packet.size(), ipv4(e.address, e.port));
         });
     }
 
@@ -273,22 +269,21 @@ bool OscService::start(const ServiceOptions &options)
     const std::uint32_t where = options.localOnly ? INADDR_LOOPBACK : 0;
     const auto bindUdp = [where](std::uint16_t port, int &error) {
         Fd fd = makeSocket(AF_INET, SOCK_DGRAM);
-        const sockaddr_in a = ipv4(where, port);
-        if (fd && ::bind(fd.get(), generic(a), sizeof a) == 0) return fd;
-        error = errno;
+        if (fd && bindTo(fd.get(), ipv4(where, port))) return fd;
+        error = lastError();
         return Fd();
     };
     int error = 0;
     s.udp = bindUdp(options.oscPort, error);
     if (!s.udp) {
-        say("OSC: cannot listen on UDP port " + std::to_string(options.oscPort) + ": " + std::strerror(error));
-        if (error != EADDRINUSE || !(s.udp = bindUdp(0, error))) return false;
+        say("OSC: cannot listen on UDP port " + std::to_string(options.oscPort) + ": " + systemError(error));
+        if (!addressTaken(error) || !(s.udp = bindUdp(0, error))) return false;
         say("OSC: using UDP " + std::to_string(boundPort(s.udp.get())) + " instead");
     }
     s.listener = listenOn(options.httpPort, options.localOnly, error);
     if (!s.listener) {
-        say("OSCQuery: cannot listen on TCP port " + std::to_string(options.httpPort) + ": " + std::strerror(error));
-        if (!options.httpPort || error != EADDRINUSE || !(s.listener = listenOn(0, options.localOnly, error))) {
+        say("OSCQuery: cannot listen on TCP port " + std::to_string(options.httpPort) + ": " + systemError(error));
+        if (!options.httpPort || !addressTaken(error) || !(s.listener = listenOn(0, options.localOnly, error))) {
             s.udp.reset();
             return false;
         }
