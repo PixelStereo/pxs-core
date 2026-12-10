@@ -6,8 +6,8 @@
 
 #include "check.h"
 
+#include <random>
 #include <thread>
-#include <unistd.h>
 
 using namespace pxs::core;
 
@@ -96,7 +96,7 @@ static void serveAndConsume()
 static void announceAndDiscover()
 {
     net::Loop loop;
-    const std::string name = "pxs-test-" + std::to_string(::getpid());
+    const std::string name = "pxs-test-" + std::to_string(std::random_device{}()); // unique on the network
     net::Discovery discovery(loop);
     bool found = false, lost = false;
     std::uint16_t port = 0;
