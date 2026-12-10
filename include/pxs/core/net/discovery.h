@@ -1,0 +1,48 @@
+#pragma once
+// mDNS on the network: announcing an application's services and finding OSCQuery devices (pxs-core::mdns over UDP 5353).
+#include <pxs/core/mdns/mdns.h>
+#include <pxs/core/net/loop.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace pxs::core::net {
+
+// The IPv4 addresses of this machine's running interfaces (host order), the loopback left out
+std::vector<std::uint32_t> localAddresses();
+std::string localHostName();
+
+using Log = std::function<void(const std::string &)>;
+
+class Announcer {
+public:
+    explicit Announcer(Loop &loop);
+    ~Announcer();
+    bool start(const std::string &instance, const std::vector<mdns::Service> &services); // false: the port cannot be used
+    void stop(); // says goodbye
+    bool running() const;
+    Log log;
+
+private:
+    struct State;
+    std::unique_ptr<State> m_state;
+};
+
+class Discovery {
+public:
+    explicit Discovery(Loop &loop);
+    ~Discovery();
+    bool start(const std::string &serviceType = "_oscjson._tcp"); // asks now and every few seconds
+    void stop();
+    std::vector<mdns::Device> devices() const;
+    std::function<void(const mdns::Device &)> found, lost; // on the loop's thread
+    Log log;
+
+private:
+    struct State;
+    std::unique_ptr<State> m_state;
+};
+
+} // namespace pxs::core::net

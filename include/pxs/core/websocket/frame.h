@@ -1,5 +1,5 @@
 #pragma once
-// The frames of a WebSocket (RFC 6455) as a small server needs them: text, binary and control frames, no fragmentation,
+// The frames of a WebSocket (RFC 6455) as a small server or client needs them: text, binary and control frames, no fragmentation,
 // no extensions. A client's frames are masked, a server's are not. No dependency beyond the C++17 standard library.
 #include <cstddef>
 #include <cstdint>
@@ -40,5 +40,13 @@ DecodeStatus decode(const std::uint8_t *data, std::size_t size, std::uint64_t ma
 
 // The same on a receive buffer: the frame read is taken out of its front.
 DecodeStatus decode(Bytes &buffer, std::uint64_t maxPayload, Frame &frame);
+
+// The client's side. A client's frame is masked with four bytes it chooses (unpredictable ones); a server's is not masked.
+Bytes encodeMasked(int opcode, const std::uint8_t *payload, std::size_t size, std::uint32_t mask);
+Bytes encodeMasked(int opcode, const Bytes &payload, std::uint32_t mask);
+// decode() for what a server sends: the same rules, but the frame must not be masked.
+DecodeStatus decodeFromServer(Bytes &buffer, std::uint64_t maxPayload, Frame &frame);
+// The Sec-WebSocket-Key of a handshake, from 16 random bytes
+std::string makeKey(const std::uint8_t (&nonce)[16]);
 
 } // namespace pxs::core::websocket

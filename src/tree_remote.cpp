@@ -255,6 +255,17 @@ bool RemoteTree::setValue(const std::string &path, ValueList value)
     return true;
 }
 
+std::optional<ValueList> valueAnswer(const std::string &json)
+{
+    const Json o = Json::parse(json, nullptr, false);
+    if (!o.is_object()) return std::nullopt;
+    const auto value = o.find("VALUE");
+    if (value == o.end() || !value->is_array() || value->empty()) return std::nullopt;
+    ValueList list;
+    flatten(*value, list);
+    return list;
+}
+
 bool RemoteTree::setValueJson(const std::string &path, const std::string &valueJson)
 {
     const Json v = Json::parse(valueJson, nullptr, false);

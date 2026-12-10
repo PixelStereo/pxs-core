@@ -8,7 +8,7 @@ if(NOT PXS_CORE_TAG_RESULT EQUAL 0)
 endif()
 string(REGEX REPLACE "^v" "" PXS_CORE_VERSION_TEXT "${PXS_CORE_TAG}")
 project(pxs-core VERSION ${PXS_CORE_VERSION_TEXT} LANGUAGES CXX
-        DESCRIPTION "Portable wire-format codecs shared by Pixel Stereo applications (no Qt, no platform API)")
+        DESCRIPTION "Wire formats, OSCQuery and timecode shared by Pixel Stereo applications (no Qt)")
 
 # A parent that already pulled pxs-core in (pxs-qt, then an application that also adds it directly) must not define the
 # targets twice.
@@ -168,6 +168,53 @@ if(PXS_CORE_BUILD_SHARED_C)
     endif()
 endif()
 
+# SMPTE timecode: the values, LTC and MTC on the wire, a clock, and the router of the outputs (the MIDI ports and audio devices are the
+# application's)
+pxs_core_module(timecode
+    SOURCES src/timecode.cpp src/timecode_clock.cpp src/timecode_router.cpp
+    HEADERS include/pxs/core/timecode/timecode.h include/pxs/core/timecode/clock.h include/pxs/core/timecode/router.h)
+find_package(Threads REQUIRED)
+target_link_libraries(pxs_core_timecode PUBLIC Threads::Threads)
+if(WIN32)
+    target_link_libraries(pxs_core_timecode PRIVATE winmm)
+endif()
+
+# DNS-SD over multicast DNS: the packets, what announces and what finds. No socket.
+pxs_core_module(mdns
+    SOURCES src/mdns.cpp
+    HEADERS include/pxs/core/mdns/mdns.h)
+
+# OSCQuery without its sockets: what a server and a client say and understand over HTTP, WebSocket and OSC
+pxs_core_module(oscquery
+    SOURCES src/oscquery_server.cpp src/oscquery_client.cpp
+    HEADERS include/pxs/core/oscquery/server.h include/pxs/core/oscquery/client.h)
+target_include_directories(pxs_core_oscquery SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree pxs-core::websocket pxs-core::osc)
+
+# The sockets, for an application without a toolkit: an event loop, the OSCQuery server and client, the mDNS announcement and
+# discovery. Everything above is pure; this one uses the platform's API (POSIX sockets on macOS and Linux, Winsock on Windows).
+option(PXS_CORE_BUILD_NET "Build pxs-core::net (sockets) and the pxs-headless program" ON)
+if(PXS_CORE_BUILD_NET)
+    pxs_core_module(net
+        SOURCES src/net/loop.cpp src/net/server.cpp src/net/client.cpp src/net/discovery.cpp
+        HEADERS include/pxs/core/net/loop.h include/pxs/core/net/server.h include/pxs/core/net/client.h
+                include/pxs/core/net/discovery.h src/net/socket.h)
+    find_package(Threads REQUIRED)
+    target_link_libraries(pxs_core_net PUBLIC pxs-core::oscquery pxs-core::mdns Threads::Threads)
+    if(WIN32)
+        target_link_libraries(pxs_core_net PRIVATE ws2_32 iphlpapi)
+    endif()
+
+    # An application without a user interface, on pxs-core alone: serve, browse, discover, run a timecode
+    add_executable(pxs-headless tools/pxs_headless.cpp)
+    target_link_libraries(pxs-headless PRIVATE pxs-core::net pxs-core::timecode)
+    pxs_core_harden(pxs-headless)
+    if(TARGET pxs-core::rtmidi) # MTC in and out
+        target_link_libraries(pxs-headless PRIVATE pxs-core::rtmidi)
+        target_compile_definitions(pxs-headless PRIVATE PXS_HEADLESS_MIDI)
+    endif()
+endif()
+
 # Header-only: the observer of changes (the OSC feedback).
 find_package(Threads REQUIRED)
 add_library(pxs_core_feed INTERFACE)
@@ -189,7 +236,10 @@ if(PXS_CORE_BUILD_FUZZERS)
 endif()
 
 if(PXS_CORE_INSTALL)
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_physics pxs_core_device pxs_core_feed pxs_core_value pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    if(TARGET pxs_core_net)
+        install(TARGETS pxs_core_net EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    endif()
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_physics pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/pxs DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h

@@ -1,12 +1,7 @@
-# Devices, endpoints and patches: IN and OUT
+# Devices, endpoints and patches
 
-Status: plan for pxs-core 0.21.0. Direction moves from the endpoint to the patch. Timecode and audio join the model.
-
-## Why
-
-The Ports tab asked for an IN or an OUT endpoint before any device existed, and an endpoint could only be one direction. A MIDI port is one port
-with an input and an output. An OSC socket can send and receive. The direction is a property of how a device is connected, so it belongs on the
-patch.
+`pxs-core::device`: what an application drives or reads, where it is connected, and in which direction. A MIDI port or an OSC socket
+both sends and receives, so the direction belongs to the patch, not to the endpoint.
 
 ## Model
 
@@ -26,16 +21,16 @@ patch.
   - `audio`: `channel` (1 is the first channel of the audio device)
   - `osc`, `midi`, `oscquery`, `timecode` on `midi`: none
 
-## Compatibility (one table, in pxs-core)
+## What may be patched together
 
 `bool allowed(Kind device, Kind endpoint, Direction direction)`:
 
 | device    | endpoint   | direction   | meaning                                   |
 |-----------|------------|-------------|-------------------------------------------|
 | oscquery  | oscquery   | out         | values sent to the server                 |
-| osc       | osc        | out, in     | values sent, or received (in: not wired)  |
+| osc       | osc        | out, in     | values sent, or received  |
 | dmx       | dmx        | out         | the universes the output sends            |
-| dmx       | dmx        | in          | Art-Net / sACN receive (not wired)        |
+| dmx       | dmx        | in          | Art-Net / sACN receive        |
 | midi      | midi       | out, in     | notes and controls sent, or received      |
 | timecode  | midi       | out, in     | MTC sent, or read                         |
 | timecode  | audio      | out, in     | LTC sent, or decoded                      |
@@ -43,28 +38,10 @@ patch.
 `Registry::patchProblem(device)` reads this table. `validate()`, the Devices UI and the combo boxes read it too. Nothing else decides what can
 be patched.
 
-## Not in the core
+## What the application does
 
-- **ATC to viewports** is app-owned: NyxMap keeps its viewport routes, keyed by the timecode device's id. pxs-core knows nothing of viewports.
-- **Receiving** (OSC in, DMX in, MIDI in, LTC decode, MTC read): the model accepts the patches. An endpoint whose receiver is not wired is
-  offline, with its status saying so. Nothing shows as connected until a receiver exists.
-
-## Breaking changes (pre-1.0, no compatibility kept, per AGENTS.md)
-
-- `Endpoint` loses `direction`; `Patch` gains `direction` and `channel`.
-- `Kind` gains `Timecode` and `Audio`. `Audio` is an endpoint kind only, `Timecode` a device kind only.
-- Saved JSON: endpoints have no `direction`; patches have `direction` and `channel`; keys become `osc:127.0.0.1:9001`, `midi:<port>`, `audio:<device>`.
-- `defaultEndpoint(kind, direction)` becomes `defaultEndpoint(kind)`.
-- `Registry::endpoints()` sorts by kind then name.
-
-## Phases
-
-1. pxs-core 0.21.0: this model, JSON, registry, compatibility table, tests.
-2. pxs-qt: Ports lists IN and OUT per kind; DMX outputs become DMX endpoints edited in Ports (the existing `dmxoutview` is reused); the
-   TimecodeOutputs registry is folded into Devices (timecode devices, MIDI and audio endpoints, OUT patches).
-3. NyxMap: fixtures move to application universe numbering (wire conversion at send time); FixturePatch.outputs goes; the DMX Outputs and
-   Timecode tabs go; project format bumped.
-4. OSCQlock: builds against the new pin.
+- Opens what is patched (sockets, MIDI ports, audio devices) and shows it. A patch whose receiver it has not written stays offline, and says so.
+- Keeps what is its own about a device (its settings of a DMX output, its video outputs of ATC) under the same id.
 
 ## Patching and routing
 

@@ -1,0 +1,62 @@
+# The network
+
+`pxs-core::net` is the transport of an application without a toolkit: macOS, Linux and Windows. It is built by default
+(`PXS_CORE_BUILD_NET`). What the bytes mean is decided by `pxs-core::oscquery` and `pxs-core::mdns`, which open no socket.
+
+## One loop, one thread
+
+Everything runs on a `net::Loop`: sockets, timers, and functions posted from other threads (`post`, or a `poster()` that
+stays safe after the loop is gone). Callbacks run on the thread that runs the loop. `stop()` may be called from any thread or
+from a signal handler.
+
+## Serving a tree
+
+```cpp
+#include <pxs/core/net/server.h>
+using namespace pxs::core;
+
+tree::Tree tree;
+tree.addAction("/show/go", "N", [](const ValueList &) { return true; });
+
+net::Loop loop;
+net::OscService service(loop, tree, "MyShow");
+if (!service.start()) return 1; // OSC over UDP, OSCQuery over HTTP and WebSocket, announced over mDNS
+loop.run();
+```
+
+`ServiceOptions` sets the ports (0: any free one; a taken one falls back to a free one), `localOnly` (loopback, nothing
+announced), `announce` and `learnSenders` (a sender that wrote hears the feedback).
+
+- Clients that `LISTEN` get each change. For a value that moves on its own, with no write to the tree, call
+  `pollSubscriptions()` at the rate wanted.
+- Added and removed nodes are told as `PATH_ADDED`, `PATH_REMOVED` and `PATH_CHANGED`.
+- `addTarget` names where signals and feedback go besides the learned senders (numeric IPv4).
+
+## Reading another application's
+
+`net::OscQueryClient` opens a host and port, reads `HOST_INFO` and the tree (`ready`), follows what it is asked to
+(`listen`, over the WebSocket, or polled if the server does not push) and writes over OSC (`write`). `failed` says why it
+could not.
+
+## Discovery
+
+`net::Discovery` finds OSCQuery servers (`_oscjson._tcp`) and tells `found` and `lost`. `net::Announcer` announces services
+and says goodbye when stopped; `OscService` has its own. Both share UDP 5353 with the system's mDNS responder.
+
+## pxs-headless
+
+`tools/pxs_headless.cpp` is the example of how the modules go together.
+
+```sh
+pxs-headless serve --name demo --run --rate 25 --start 10:00:00:00   # /timecode, /timecode/run, /start, /locate
+pxs-headless discover
+pxs-headless browse 127.0.0.1 <port> --listen /timecode --set /timecode/run 0
+```
+
+Built with `-DPXS_CORE_BUILD_RTMIDI=ON`, `serve` also takes `--mtc-out PORT` and `--mtc-in PORT`.
+
+## Limits
+
+- UDP (OSC and mDNS) is IPv4. TCP accepts IPv4 and IPv6, IPv4 alone with `localOnly`.
+- There is no TLS and no authentication: an OSCQuery server is for a network you trust. Use `localOnly` otherwise.
+- The system's firewall may ask before a first connection or announcement.

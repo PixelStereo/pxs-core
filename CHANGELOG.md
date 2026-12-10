@@ -6,6 +6,14 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- Timecode (`pxs-core::timecode`, from pxs-qt): `Timecode` and its rates (drop frame), LTC and MTC both ways, `MtcSender`, `TcClock` (made here
+  or following what comes in) and `TimecodeRouter`, whose MIDI ports and audio devices are given by the application.
+- mDNS / DNS-SD (`pxs-core::mdns`): the packets, `Responder` and `Browser`.
+- OSCQuery without its sockets (`pxs-core::oscquery`): `ServerConnection` (HTTP, WebSocket LISTEN), `PathChanges`, subscription sampling,
+  feedback destinations; HOST_INFO, writes, values, polling and HTTP answers for a client. `websocket`: the client's side (`encodeMasked`,
+  `decodeFromServer`, `makeKey`). `tree`: `valueAnswer`.
+- `pxs-core::net` (`PXS_CORE_BUILD_NET`, on by default; macOS, Linux, Windows): an event loop, `OscService`, `OscQueryClient`, `Announcer` and `Discovery`, and the
+  `pxs-headless` program: pxs-core does its own networking.
 - Devices: patching and routing, decided once. `device/store.h`: `Directory` (what can be read of the devices and endpoints) and `Store` (what can be
   changed), which the platform implements over its transport; `RegistryStore` implements it over a plain `Registry`.
   `device/patching.h`: the connections of a device handled for the user (`connect`, `relink`, `disconnect`, `moveAll`, `removeDevice`,
