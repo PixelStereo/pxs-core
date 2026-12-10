@@ -1,0 +1,20 @@
+name: PixelStereo submodule release notes
+description: Describe what changed in the PixelStereo submodules since the previous release
+
+outputs:
+  notes:
+    description: Markdown, empty when no PixelStereo submodule moved
+    value: ${{ steps.notes.outputs.notes }}
+
+runs:
+  using: composite
+  steps:
+    - id: notes
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        text=$(python3 -I "$GITHUB_ACTION_PATH/notes.py" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME")
+        delimiter="notes-$(openssl rand -hex 16)"
+        printf 'notes<<%s\n%s\n%s\n' "$delimiter" "$text" "$delimiter" >> "$GITHUB_OUTPUT"
