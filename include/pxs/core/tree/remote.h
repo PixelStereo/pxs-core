@@ -12,6 +12,7 @@
 #include <pxs/core/value.h>
 
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -70,6 +71,9 @@ private:
     RemoteNode m_root;
     bool m_loaded = false;
 };
+
+// The values of a ?VALUE answer ({"VALUE": [...]}); nothing when it holds none
+std::optional<ValueList> valueAnswer(const std::string &json);
 
 // One node as the JSON an application's own layer can read (what a Dart or a QML side takes through the C interface): its address, name,
 // whether it has a value and whether it holds nodes, and as one parameter its ParamInfo members; "{}" when there is no such node.

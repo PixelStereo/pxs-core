@@ -37,7 +37,9 @@ Bytes encode(int opcode, const std::uint8_t *payload, std::size_t size)
 
 Bytes encode(int opcode, const Bytes &payload) { return encode(opcode, payload.data(), payload.size()); }
 
-DecodeStatus decode(const std::uint8_t *d, std::size_t size, std::uint64_t maxPayload, Frame &frame, std::size_t &consumed)
+namespace {
+
+DecodeStatus decodeOne(const std::uint8_t *d, std::size_t size, std::uint64_t maxPayload, bool fromClient, Frame &frame, std::size_t &consumed)
 {
     consumed = 0;
     if (size < 2) return DecodeStatus::NeedMore;
@@ -52,7 +54,7 @@ DecodeStatus decode(const std::uint8_t *d, std::size_t size, std::uint64_t maxPa
     const bool control = opcode >= Close;
     const bool defined = opcode == Continuation || opcode == Text || opcode == Binary || opcode == Close || opcode == Ping ||
                          opcode == Pong;
-    if (rsv != 0 || !defined || opcode == Continuation || !fin || !masked) return DecodeStatus::Drop;
+    if (rsv != 0 || !defined || opcode == Continuation || !fin || masked != fromClient) return DecodeStatus::Drop;
     if (control && length > 125) return DecodeStatus::Drop;
     if (length == 126) {
         if (size < 4) return DecodeStatus::NeedMore;
@@ -66,15 +68,46 @@ DecodeStatus decode(const std::uint8_t *d, std::size_t size, std::uint64_t maxPa
     }
     if (length > maxPayload) return DecodeStatus::Drop;
     const std::size_t maskAt = pos;
-    pos += 4;
+    if (fromClient) pos += 4;
     if (size < pos || std::uint64_t(size - pos) < length) return DecodeStatus::NeedMore; // no pos + length that could overflow
     const std::size_t n = static_cast<std::size_t>(length);
     frame.opcode = opcode;
     frame.payload.resize(n);
-    for (std::size_t k = 0; k < n; ++k) frame.payload[k] = static_cast<std::uint8_t>(d[pos + k] ^ d[maskAt + (k & 3)]);
+    for (std::size_t k = 0; k < n; ++k) frame.payload[k] = static_cast<std::uint8_t>(d[pos + k] ^ (fromClient ? d[maskAt + (k & 3)] : 0));
     consumed = pos + n;
     return DecodeStatus::Frame;
 }
+
+} // namespace
+
+DecodeStatus decode(const std::uint8_t *data, std::size_t size, std::uint64_t maxPayload, Frame &frame, std::size_t &consumed)
+{
+    return decodeOne(data, size, maxPayload, true, frame, consumed);
+}
+
+DecodeStatus decodeFromServer(Bytes &buffer, std::uint64_t maxPayload, Frame &frame)
+{
+    std::size_t consumed = 0;
+    const DecodeStatus status = decodeOne(buffer.data(), buffer.size(), maxPayload, false, frame, consumed);
+    if (status == DecodeStatus::Frame) buffer.erase(buffer.begin(), buffer.begin() + std::ptrdiff_t(consumed));
+    return status;
+}
+
+Bytes encodeMasked(int opcode, const std::uint8_t *payload, std::size_t size, std::uint32_t mask)
+{
+    Bytes f = encode(opcode, payload, size);
+    const std::size_t header = f.size() - size;
+    f[1] = static_cast<std::uint8_t>(f[1] | 0x80);
+    const std::uint8_t key[4] = {static_cast<std::uint8_t>(mask >> 24), static_cast<std::uint8_t>(mask >> 16),
+                                 static_cast<std::uint8_t>(mask >> 8), static_cast<std::uint8_t>(mask)};
+    f.insert(f.begin() + std::ptrdiff_t(header), key, key + 4);
+    for (std::size_t k = 0; k < size; ++k) f[header + 4 + k] = static_cast<std::uint8_t>(f[header + 4 + k] ^ key[k & 3]);
+    return f;
+}
+
+Bytes encodeMasked(int opcode, const Bytes &payload, std::uint32_t mask) { return encodeMasked(opcode, payload.data(), payload.size(), mask); }
+
+std::string makeKey(const std::uint8_t (&nonce)[16]) { return detail::base64(nonce, 16); }
 
 DecodeStatus decode(Bytes &buffer, std::uint64_t maxPayload, Frame &frame)
 {

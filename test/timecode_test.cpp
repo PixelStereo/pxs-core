@@ -1,0 +1,212 @@
+#include <pxs/core/timecode/clock.h>
+#include <pxs/core/timecode/router.h>
+#include <pxs/core/timecode/timecode.h>
+
+#include "check.h"
+
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+using namespace pxs::core::timecode;
+
+static void model()
+{
+    CHECK_EQ((Timecode{1, 2, 3, 4, TcRate::Fps25}.toString()), std::string("01:02:03:04"));
+    CHECK_EQ((Timecode{0, 1, 0, 2, TcRate::Fps2997Df}.toString()), std::string("00:01:00;02"));
+    CHECK(!(Timecode{0, 1, 0, 0, TcRate::Fps2997Df}.valid())); // dropped
+    CHECK((Timecode{0, 10, 0, 0, TcRate::Fps2997Df}.valid()));
+    CHECK(Timecode::parse(" 10:00:00.12 ", TcRate::Fps25).has_value());
+    CHECK(!Timecode::parse("10:00:00", TcRate::Fps25));
+    CHECK(!Timecode::parse("10:00:00:00:00", TcRate::Fps25));
+    CHECK(!Timecode::parse("10:00:00:25", TcRate::Fps25));
+    CHECK(!Timecode::parse("a:00:00:00", TcRate::Fps25));
+    CHECK(!Timecode::parse("99999999999999999999:0:0:0", TcRate::Fps25));
+    for (TcRate r : {TcRate::Fps24, TcRate::Fps25, TcRate::Fps2997Df, TcRate::Fps30}) {
+        for (std::int64_t n = 0; n < Timecode::framesPerDay(r); n += 997) {
+            const Timecode t = Timecode::fromFrames(n, r);
+            CHECK(t.valid());
+            CHECK_EQ(t.toFrames(), n);
+        }
+        CHECK_EQ(Timecode::fromFrames(-1, r).toFrames(), Timecode::framesPerDay(r) - 1);
+    }
+    CHECK_EQ(Timecode::fromSeconds(1e300, TcRate::Fps25).toFrames(), 0);
+}
+
+static void wire()
+{
+    for (TcRate r : {TcRate::Fps24, TcRate::Fps25, TcRate::Fps2997Df, TcRate::Fps30}) {
+        const Timecode from{10, 20, 30, 12, r};
+        ltc::Encoder enc(48000);
+        std::vector<float> audio;
+        for (int i = 0; i < 10; ++i) enc.frame(Timecode::fromFrames(from.toFrames() + i, r), audio);
+        ltc::Decoder dec(48000);
+        dec.push(audio.data(), audio.size());
+        const auto read = dec.take();
+        CHECK(read.has_value());
+        if (read) CHECK(read->toFrames() >= from.toFrames() + 7 && read->toFrames() <= from.toFrames() + 9);
+
+        mtc::Decoder midi;
+        const auto full = mtc::fullFrame(from);
+        CHECK(midi.push(full.data(), full.size()));
+        CHECK(midi.current() == from);
+        bool got = false;
+        for (int piece = 0; piece < 8; ++piece) {
+            const std::uint8_t msg[2] = {0xF1, mtc::quarterFrame(from, piece)};
+            got = midi.push(msg, 2);
+        }
+        CHECK(got);
+        CHECK(midi.current() == Timecode::fromFrames(from.toFrames() + 2, r));
+    }
+}
+
+static void clocks()
+{
+    std::int64_t now = 0;
+    TcClock c([&now] { return now; });
+    c.generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, false);
+    CHECK(!c.sent());
+    CHECK_EQ(c.shown().timecode().toString(), std::string("01:00:00:00"));
+    c.generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, true);
+    now += 2000000000;
+    CHECK(c.sent().has_value());
+    CHECK_EQ(c.shown().timecode().toString(), std::string("01:00:02:00"));
+    c.generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, false); // stopped: held
+    now += 1000000000;
+    CHECK_EQ(c.shown().timecode().toString(), std::string("01:00:02:00"));
+    c.locate();
+    CHECK_EQ(c.shown().timecode().toString(), std::string("01:00:00:00"));
+
+    c.follow();
+    CHECK(c.following());
+    CHECK(!c.sent());
+    c.received(Timecode{2, 0, 0, 0, TcRate::Fps30});
+    now += 100000000;
+    CHECK(c.sent().has_value());
+    CHECK_EQ(c.shown().timecode().toString(), std::string("02:00:00:03"));
+    now += TcClock::kStaleNs;
+    CHECK(!c.sent());
+    CHECK(!c.shown().running);
+}
+
+struct FakeAudio : TimecodeRouter::AudioDevice {
+    std::atomic<bool> *stop;
+    std::thread thread;
+    ltc::Decoder *decoder;
+    std::mutex *mutex;
+    ~FakeAudio() override
+    {
+        stop->store(true);
+        if (thread.joinable()) thread.join();
+    }
+    bool openPlayback(const std::string &, Playback cb, std::string *) override
+    {
+        stop->store(false);
+        thread = std::thread([this, cb] {
+            std::vector<float> out(480 * 2), right(480);
+            while (!stop->load()) {
+                std::fill(out.begin(), out.end(), 0.0f);
+                cb(out.data(), 480, 2);
+                for (std::size_t i = 0; i < right.size(); ++i) right[i] = out[i * 2 + 1];
+                {
+                    const std::lock_guard<std::mutex> lk(*mutex);
+                    decoder->push(right.data(), right.size());
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        });
+        return true;
+    }
+    std::string name() const override { return "fake"; }
+    int channels() const override { return 2; }
+};
+
+static void router()
+{
+    std::atomic<bool> stop{false};
+    ltc::Decoder decoder(48000);
+    std::mutex mutex;
+    mtc::Decoder midi;
+    auto clock = std::make_shared<TcClock>();
+    clock->generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, true);
+    {
+        TimecodeRouter r(
+            [&] {
+                auto d = std::make_unique<FakeAudio>();
+                d->stop = &stop;
+                d->decoder = &decoder;
+                d->mutex = &mutex;
+                return d;
+            },
+            48000, {});
+        r.setTestSink([&](std::uint64_t output, const std::vector<std::uint8_t> &msg) {
+            const std::lock_guard<std::mutex> lk(mutex);
+            if (output == 1) midi.push(msg.data(), msg.size());
+        });
+        TimecodeRouter::Stream s;
+        s.output = 7;
+        s.read = [clock] { return clock->sent(); };
+        s.routes = {tcroute::midi(1), tcroute::audio(2), tcroute::audio(3), "nonsense:4"};
+        r.configure({s}, {MidiOutput{1, "Midi", "port"}},
+                    {AudioChannelOutput{2, "Right", "card", 1}, AudioChannelOutput{3, "Absent", "card", 5}});
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        CHECK_EQ(r.midiStatus(1), std::string("Test"));
+        CHECK_EQ(r.audioStatus(2), std::string("Sending LTC"));
+        CHECK_EQ(r.audioStatus(3), std::string("Channel 6: fake has 2"));
+    }
+    const std::lock_guard<std::mutex> lk(mutex);
+    CHECK(midi.current().has_value());
+    if (const auto at = midi.current()) CHECK_EQ(at->h, 1);
+    const auto read = decoder.take();
+    CHECK(read.has_value());
+    if (read) CHECK_EQ(read->h, 1);
+}
+
+static void routes()
+{
+    CHECK_EQ(tcroute::id("midi:18446744073709551615"), UINT64_MAX);
+    CHECK_EQ(tcroute::id("midi:18446744073709551616"), 0u);
+    CHECK(tcroute::kind("midi:x") == tcroute::Kind::None);
+    std::set<std::string> taken;
+    std::vector<std::string> a = {"midi:1", "midi:01", "audio:2", "midi:1"};
+    tcroute::claim(a, taken, [](const std::string &) { return true; });
+    CHECK_EQ(a.size(), 2u);
+}
+
+// Whatever comes from a port or a sound card
+static void hostile()
+{
+    mtc::Decoder midi;
+    ltc::Decoder audio(48000);
+    unsigned seed = 7;
+    const auto random = [&seed] {
+        seed = seed * 1103515245u + 12345u;
+        return seed >> 8;
+    };
+    for (int i = 0; i < 20000; ++i) {
+        std::vector<std::uint8_t> msg(random() % 14);
+        for (auto &b : msg) b = std::uint8_t(random());
+        if (msg.size() > 4 && i % 2) {
+            msg[0] = 0xF0;
+            msg[1] = 0x7F;
+            msg[3] = msg[4] = 0x01;
+        }
+        midi.push(msg.data(), msg.size());
+        if (const auto now = midi.current()) CHECK(now->valid() || now->f < Timecode::nominalFps(now->rate));
+        float samples[64];
+        for (float &s : samples) s = (random() % 7) ? ((random() & 1) ? 0.5f : -0.5f) : 0.0f;
+        audio.push(samples, 64);
+        if (const auto read = audio.take()) CHECK(read->valid());
+    }
+}
+
+int main()
+{
+    hostile();
+    model();
+    wire();
+    clocks();
+    router();
+    routes();
+    return pxs_test::finish("timecode");
+}

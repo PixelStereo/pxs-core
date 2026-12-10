@@ -4,7 +4,10 @@
 #include <pxs/core/animation/registry.h>
 #include <pxs/core/dmx/frame.h>
 #include <pxs/core/feed/change_feed.h>
+#include <pxs/core/mdns/mdns.h>
 #include <pxs/core/midi/message.h>
+#include <pxs/core/oscquery/client.h>
+#include <pxs/core/oscquery/server.h>
 #include <pxs/core/osc/codec.h>
 #include <pxs/core/osc/names.h>
 #include <pxs/core/filter/filter.h>
@@ -17,6 +20,9 @@
 #include <pxs/core/device/patching.h>
 #include <pxs/core/device/routing.h>
 #include <pxs/core/device/store.h>
+#include <pxs/core/timecode/clock.h>
+#include <pxs/core/timecode/router.h>
+#include <pxs/core/timecode/timecode.h>
 #include <pxs/core/timeline/timeline.h>
 #include <pxs/core/tree/oscquery.h>
 #include <pxs/core/tree/oscquery_server.h>

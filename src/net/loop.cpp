@@ -1,0 +1,168 @@
+#include <pxs/core/net/loop.h>
+
+#include "socket.h"
+
+#include <poll.h>
+
+#include <algorithm>
+#include <chrono>
+#include <mutex>
+#include <vector>
+
+namespace pxs::core::net {
+
+struct Loop::Queue {
+    std::mutex mutex;
+    std::vector<Task> tasks;
+    Fd read, write; // the pipe that wakes poll()
+    bool open = true;
+    void wake()
+    {
+        const char byte = 0;
+        [[maybe_unused]] const ssize_t n = ::write(write.get(), &byte, 1); // full: it wakes already
+    }
+    void add(Task task)
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        if (!open) return;
+        tasks.push_back(std::move(task));
+        wake();
+    }
+};
+
+Loop::Loop() : m_queue(std::make_shared<Queue>()), m_thread(std::this_thread::get_id())
+{
+    int fds[2] = {-1, -1};
+    if (::pipe(fds) == 0) {
+        m_queue->read = Fd(fds[0]);
+        m_queue->write = Fd(fds[1]);
+        for (int fd : fds) {
+            ::fcntl(fd, F_SETFL, O_NONBLOCK);
+            ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+        }
+    }
+}
+
+Loop::~Loop()
+{
+    std::vector<Task> dropped;
+    const std::lock_guard<std::mutex> lock(m_queue->mutex);
+    m_queue->open = false;
+    dropped.swap(m_queue->tasks);
+}
+
+std::int64_t Loop::nowMs()
+{
+    return static_cast<std::int64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+void Loop::watch(int fd, std::function<void(bool, bool)> ready) { m_watches[fd] = Watch{std::move(ready), false, ++m_serial}; }
+
+void Loop::wantWrite(int fd, bool on)
+{
+    const auto it = m_watches.find(fd);
+    if (it != m_watches.end()) it->second.write = on;
+}
+
+void Loop::unwatch(int fd) { m_watches.erase(fd); }
+
+int Loop::after(int ms, Task task)
+{
+    m_timers[m_nextTimer] = Timer{nowMs() + ms, 0, std::move(task)};
+    return m_nextTimer++;
+}
+
+int Loop::every(int ms, Task task)
+{
+    const int period = std::max(1, ms);
+    m_timers[m_nextTimer] = Timer{nowMs() + period, period, std::move(task)};
+    return m_nextTimer++;
+}
+
+void Loop::cancel(int timer) { m_timers.erase(timer); }
+
+void Loop::post(Task task) { m_queue->add(std::move(task)); }
+
+Loop::Poster Loop::poster() const
+{
+    return [queue = m_queue](Task task) { queue->add(std::move(task)); };
+}
+
+bool Loop::onThread() const { return m_thread.load() == std::this_thread::get_id(); }
+
+void Loop::stop()
+{
+    m_stop = true;
+    m_queue->wake(); // write() only: safe in a signal handler
+}
+
+void Loop::runOnce(int maxWaitMs)
+{
+    m_thread = std::this_thread::get_id();
+    std::int64_t wait = std::max(0, maxWaitMs);
+    const std::int64_t now = nowMs();
+    for (const auto &[id, t] : m_timers) wait = std::min(wait, std::max<std::int64_t>(0, t.due - now));
+
+    std::vector<pollfd> fds;
+    std::vector<std::uint64_t> serials;
+    fds.push_back({m_queue->read.get(), POLLIN, 0});
+    serials.push_back(0);
+    for (const auto &[fd, w] : m_watches) {
+        fds.push_back({fd, static_cast<short>(w.write ? POLLIN | POLLOUT : POLLIN), 0});
+        serials.push_back(w.serial);
+    }
+    const int ready = ::poll(fds.data(), static_cast<nfds_t>(fds.size()), static_cast<int>(wait));
+    if (ready > 0) {
+        if (fds[0].revents) {
+            char drained[64];
+            while (::read(fds[0].fd, drained, sizeof drained) > 0) {}
+        }
+        for (std::size_t i = 1; i < fds.size(); ++i) {
+            const short got = fds[i].revents;
+            if (!got) continue;
+            const auto it = m_watches.find(fds[i].fd);
+            if (it == m_watches.end() || it->second.serial != serials[i]) continue; // gone, or its number given again
+            const auto callback = it->second.ready; // it may unwatch itself
+            callback((got & (POLLIN | POLLERR | POLLHUP)) != 0, (got & POLLOUT) != 0);
+        }
+    }
+    std::vector<Task> tasks;
+    {
+        const std::lock_guard<std::mutex> lock(m_queue->mutex);
+        tasks.swap(m_queue->tasks);
+    }
+    for (Task &t : tasks) t();
+
+    const std::int64_t after = nowMs();
+    std::vector<int> due;
+    for (const auto &[id, t] : m_timers)
+        if (t.due <= after) due.push_back(id);
+    for (int id : due) {
+        const auto it = m_timers.find(id);
+        if (it == m_timers.end()) continue; // cancelled by one run before it
+        const Task task = it->second.task;
+        if (it->second.every) it->second.due = after + it->second.every;
+        else m_timers.erase(it);
+        task();
+    }
+}
+
+void Loop::run()
+{
+    while (!m_stop) runOnce(1000);
+    m_stop = false;
+}
+
+bool Loop::runUntil(const std::function<bool()> &done, int timeoutMs)
+{
+    const std::int64_t end = nowMs() + timeoutMs;
+    while (!done()) {
+        const std::int64_t left = end - nowMs();
+        if (left <= 0 || m_stop) return false;
+        runOnce(static_cast<int>(std::min<std::int64_t>(left, 20)));
+    }
+    return true;
+}
+
+} // namespace pxs::core::net
