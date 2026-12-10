@@ -4,7 +4,7 @@ What Pixel Stereo applications have in common, in portable C++17, with no Qt: th
 actions, signals), the **protocols** that drive it (OSC, OSCQuery, mDNS, MIDI, DMX), **timecode**, and the logic of what moves
 values (timelines, animations, filters, interactions). A command-line tool, a service or a gateway runs on pxs-core alone; the
 Qt applications use the same code through [pxs-qt](https://github.com/PixelStereo/pxs-qt), the Flutter ones through its C
-interface.
+interface ([pxs-flutter](https://github.com/PixelStereo/pxs-flutter)).
 
 pxs-core does its own networking. `pxs-core::net` serves and consumes OSCQuery, discovery included, on macOS, Linux and
 Windows, with no toolkit. The protocols stay apart from the sockets: an application with its own transport (Qt, Dart) links
