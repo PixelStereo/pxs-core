@@ -52,8 +52,8 @@ cost disappears (the tree notifies in `std::string`).
 ### 4. OSCQuery is sans-I/O
 The core builds the answers (`FULL_PATH`, `CONTENTS`, attributes, `HOST_INFO`) and parses the requests (`?VALUE`, `LISTEN`,
 `PATH_ADDED`…) as functions of the tree and bytes. An HTTP/1.1 request parser and WebSocket upgrade are state machines
-over bytes (the framing and the handshake key exist since 0.2); mDNS is a packet builder and parser. **Sockets are not in
-the core**: Qt uses QtNetwork, Flutter uses `dart:io`, a tool may use an optional Asio module. The same golden vectors and
+over bytes (the framing and the handshake key exist since 0.2); mDNS is a packet builder and parser. **The protocols open
+no socket**: Qt uses QtNetwork, Flutter uses `dart:io`, and a program without a toolkit uses `pxs-core::net`. The same golden vectors and
 fuzzers apply to every new parser (an HTTP parser is new attack surface).
 
 ### 5. A C ABI for Flutter
@@ -90,4 +90,4 @@ Each step is a pxs-core tag and a pxs-qt PR; none leaves a repository in a state
 ## Decisions needed
 1. ~~A, B or C~~ — B, see above (the maintainer's proposal; to confirm on this PR).
 2. **Value set**: is `Vec2/Vec3/Vec4/Blob/List` right, or is anything missing (a `Color` of its own? integer vectors?).
-3. **Mobile networking**: confirm sockets stay out of the core (Qt: QtNetwork, Flutter: `dart:io`).
+3. ~~Mobile networking~~ — the core does its own networking (`pxs-core::net`); Qt and Flutter keep their transports.

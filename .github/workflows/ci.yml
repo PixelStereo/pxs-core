@@ -33,7 +33,6 @@ jobs:
         run: |
           args=(-DCMAKE_BUILD_TYPE=Release -DPXS_CORE_WARNINGS_AS_ERRORS=ON)
           [ -n "${{ matrix.cxx }}" ] && args+=(-DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
-          [ "$RUNNER_OS" = macOS ] && args+=(-DPXS_CORE_BUILD_NET=ON) # the optional sockets and pxs-headless
           cmake -S . -B build "${args[@]}"
       - name: Build
         run: cmake --build build --config Release --parallel

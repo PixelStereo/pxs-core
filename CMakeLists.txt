@@ -192,8 +192,13 @@ target_include_directories(pxs_core_oscquery SYSTEM PRIVATE ${CMAKE_CURRENT_SOUR
 target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree pxs-core::websocket pxs-core::osc)
 
 # The sockets, for an application without a toolkit: an event loop, the OSCQuery server and client, the mDNS announcement and
-# discovery. Off by default: everything above is pure, this one uses the platform's API (POSIX: macOS, Linux).
-option(PXS_CORE_BUILD_NET "Build pxs-core::net (POSIX sockets) and the pxs-headless program" OFF)
+# discovery. Everything above is pure; this one uses the platform's API, written for POSIX (macOS, Linux): not built on Windows.
+if(WIN32)
+    set(pxs_core_net_default OFF)
+else()
+    set(pxs_core_net_default ON)
+endif()
+option(PXS_CORE_BUILD_NET "Build pxs-core::net (POSIX sockets) and the pxs-headless program" ${pxs_core_net_default})
 if(PXS_CORE_BUILD_NET)
     if(WIN32)
         message(FATAL_ERROR "pxs-core::net is written for POSIX sockets (macOS, Linux): turn PXS_CORE_BUILD_NET off")

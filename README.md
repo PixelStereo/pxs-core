@@ -5,8 +5,9 @@ space and timecode behind them, with no Qt. A command-line tool, a microcontroll
 `pxs-core` without pulling a GUI toolkit; the Qt applications use the same code through the adapters of
 [pxs-qt](https://github.com/PixelStereo/pxs-qt).
 
-Every target below opens no socket and calls no platform API, **except `pxs-core::net`**, which is optional and off by
-default: with it, an application without a user interface serves and consumes OSCQuery on its own.
+pxs-core does its own networking: with `pxs-core::net`, an application serves and consumes OSCQuery, discovery included,
+with no toolkit. The protocols stay apart from the sockets, so that an application with its own transport (Qt, Dart) links
+them without `net`. `net` is written for POSIX (macOS, Linux); Windows is not supported yet.
 
 | Target | Header | What it does |
 |---|---|---|
@@ -24,7 +25,7 @@ default: with it, an application without a user interface serves and consumes OS
 | `pxs-core::timecode` | `pxs/core/timecode/timecode.h`, `clock.h`, `router.h` | SMPTE timecode (24, 25, 29.97 drop frame, 30), LTC and MTC, a clock made here or following what comes in, and the router of the outputs (the MIDI ports and audio devices are the application's) |
 | `pxs-core::mdns` | `pxs/core/mdns/mdns.h` | DNS-SD over multicast DNS: the packets, what announces and what finds |
 | `pxs-core::oscquery` | `pxs/core/oscquery/server.h`, `client.h` | OSCQuery without its sockets: HTTP and the WebSocket of a server (LISTEN, PATH_ADDED / REMOVED), a client's writes, values and polling |
-| `pxs-core::net` *(optional: `PXS_CORE_BUILD_NET`)* | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h` | the sockets, POSIX only (macOS, Linux): an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
+| `pxs-core::net` *(macOS, Linux)* | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h` | the sockets, POSIX only (macOS, Linux): an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
 | `pxs-core::c` | `pxs/c/pxs.h` | the C interface to the wire formats, the tree, filters, interactions and physics (for `dart:ffi` and other runtimes), also as a shared library: [docs/c-api.md](docs/c-api.md) |
 | `pxs-core::feed` | `pxs/core/feed/change_feed.h` | header-only observer of changes (the OSC feedback), lock-free, safe to destroy after `ignore` |
 
@@ -70,7 +71,7 @@ cmake --build build && ctest --test-dir build --output-on-failure
 ## An application without a user interface
 
 ```sh
-cmake -S . -B build -DPXS_CORE_BUILD_NET=ON        # add -DPXS_CORE_BUILD_RTMIDI=ON for --mtc-out and --mtc-in
+cmake -S . -B build                              # add -DPXS_CORE_BUILD_RTMIDI=ON for --mtc-out and --mtc-in
 cmake --build build
 ./build/pxs-headless serve --name demo --run --start 10:00:00:00   # a tree with a timecode, on the network
 ./build/pxs-headless discover
@@ -80,7 +81,7 @@ cmake --build build
 `tools/pxs_headless.cpp` is the example of how the modules go together. LTC needs a sound card, which pxs-core does not
 open: an application gives `TimecodeRouter` its audio devices.
 
-Options: `PXS_CORE_BUILD_NET` (default off), `PXS_CORE_BUILD_TESTS` (default on when top-level), `PXS_CORE_BUILD_FUZZERS` (clang), `PXS_CORE_INSTALL`,
+Options: `PXS_CORE_BUILD_NET` (default on, off on Windows), `PXS_CORE_BUILD_TESTS` (default on when top-level), `PXS_CORE_BUILD_FUZZERS` (clang), `PXS_CORE_INSTALL`,
 `PXS_CORE_WARNINGS_AS_ERRORS`, `PXS_CORE_SANITIZE`. Warnings and sanitizers apply to pxs-core's own targets only, never to
 a consumer.
 
