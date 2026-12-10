@@ -19,7 +19,7 @@ Say so in the pull request description (`I agree to the contributor licence in C
 
 ## Rules of the code
 
-See [docs/design.md](docs/design.md): no Qt, no platform API, bounded against hostile input, all or nothing on failure, the
+See [docs/design.md](docs/design.md): no Qt, platform calls only where the design says so, bounded against hostile input, all or nothing on failure, the
 wire format frozen by the golden vectors. New code comes with tests; a decoder comes with a fuzz target.
 `cmake -S . -B build -DPXS_CORE_SANITIZE=ON -DPXS_CORE_WARNINGS_AS_ERRORS=ON && ctest --test-dir build` must pass, and so
 must `reuse lint`.

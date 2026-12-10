@@ -40,8 +40,8 @@ int status; char *json = pxs_oscquery_answer(tree, "MyApp", osc_port, "GET", "/l
 pxs_free(json);
 ```
 
-The sockets are yours (that is the point: `dart:io` on a phone, with the platform's permissions and multicast rules); pxs-core decides what
-the bytes mean and what the answer is.
+The C interface has no sockets: a phone uses `dart:io`, with the platform's permissions and multicast rules, and pxs-core decides what
+the bytes mean and what the answer is. A C++ program without a toolkit takes [`pxs-core::net`](network.md).
 
 ## Dart
 

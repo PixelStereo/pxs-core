@@ -1,13 +1,26 @@
 # pxs-core
 
-Portable C++17 building blocks shared by Pixel Stereo applications: the **wire formats** they speak and the address
-space and timecode behind them, with no Qt. A command-line tool, a microcontroller gateway or a server can link
-`pxs-core` without pulling a GUI toolkit; the Qt applications use the same code through the adapters of
-[pxs-qt](https://github.com/PixelStereo/pxs-qt).
+What Pixel Stereo applications have in common, in portable C++17, with no Qt: the **address space** they expose (parameters,
+actions, signals), the **protocols** that drive it (OSC, OSCQuery, mDNS, MIDI, DMX), **timecode**, and the logic of what moves
+values (timelines, animations, filters, interactions). A command-line tool, a service or a gateway runs on pxs-core alone; the
+Qt applications use the same code through [pxs-qt](https://github.com/PixelStereo/pxs-qt), the Flutter ones through its C
+interface.
 
-pxs-core does its own networking: with `pxs-core::net`, an application serves and consumes OSCQuery, discovery included,
-with no toolkit. The protocols stay apart from the sockets, so that an application with its own transport (Qt, Dart) links
-them without `net`. It builds on macOS, Linux and Windows.
+pxs-core does its own networking. `pxs-core::net` serves and consumes OSCQuery, discovery included, on macOS, Linux and
+Windows, with no toolkit. The protocols stay apart from the sockets: an application with its own transport (Qt, Dart) links
+them without `net`.
+
+| Guide | What it covers |
+|---|---|
+| [docs/network.md](docs/network.md) | serving a tree, reading another application's, discovery, `pxs-headless` |
+| [docs/timecode.md](docs/timecode.md) | SMPTE rates, LTC, MTC, the clock, the router of the outputs |
+| [docs/tree.md](docs/tree.md) | the address space: values, nodes, parameters, presets |
+| [docs/device-io.md](docs/device-io.md) | devices, endpoints and patches |
+| [docs/c-api.md](docs/c-api.md) | the C interface and the Dart package |
+| [docs/design.md](docs/design.md) | what belongs here and the rules every module follows |
+| [docs/repositories.md](docs/repositories.md) | pxs-core, pxs-qt or pxs-flutter |
+
+## Targets
 
 | Target | Header | What it does |
 |---|---|---|
@@ -17,6 +30,8 @@ them without `net`. It builds on macOS, Linux and Windows.
 | `pxs-core::websocket` | `pxs/core/websocket/frame.h` | RFC 6455 frames and the handshake accept key |
 | `pxs-core::midi` | `pxs/core/midi/message.h` | MIDI channel messages (control change, notes, pitch bend, program change): parse and build |
 | `pxs-core::timeline` | `pxs/core/timeline/timeline.h` | timelines: the keys of a curve and their easings, the waves of an oscillator, the transport (once, loop, ping-pong, passes, speed) |
+| `pxs-core::animation` | `pxs/core/animation/animation.h`, `registry.h` | animations of parameters: curve, oscillator, colour and point tracks, the player, one animation per address |
+| `pxs-core::interaction` | `pxs/core/interaction/interaction.h`, `graph.h`, `runner.h` | a value driven by a key, MIDI, OSC, the sound or another value, through filters, directly or through a graph |
 | `pxs-core::filter` | `pxs/core/filter/filter.h` | filters: a value through a chain of stages, frame by frame (smoothing, shape, timing, triggers, physics: 19 of them, their settings and keys) |
 | `pxs-core::physics` | `pxs/core/physics/physics.h` | the physics of a control's numbers: Interpolate and Mass-Spring (attraction, tension, friction, the bounce on the ends) |
 | `pxs-core::device` | `pxs/core/device/device.h` | the devices an application drives (OSCQuery, OSC, DMX 8 or 16 bits, MIDI): their addresses and ranges, ids kept across launches, JSON, and what a value is on each wire |
@@ -25,7 +40,7 @@ them without `net`. It builds on macOS, Linux and Windows.
 | `pxs-core::timecode` | `pxs/core/timecode/timecode.h`, `clock.h`, `router.h` | SMPTE timecode (24, 25, 29.97 drop frame, 30), LTC and MTC, a clock made here or following what comes in, and the router of the outputs (the MIDI ports and audio devices are the application's) |
 | `pxs-core::mdns` | `pxs/core/mdns/mdns.h` | DNS-SD over multicast DNS: the packets, what announces and what finds |
 | `pxs-core::oscquery` | `pxs/core/oscquery/server.h`, `client.h` | OSCQuery without its sockets: HTTP and the WebSocket of a server (LISTEN, PATH_ADDED / REMOVED), a client's writes, values and polling |
-| `pxs-core::net`  | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h` | the sockets: an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
+| `pxs-core::net` | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h` | the sockets: an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
 | `pxs-core::c` | `pxs/c/pxs.h` | the C interface to the wire formats, the tree, filters, interactions and physics (for `dart:ffi` and other runtimes), also as a shared library: [docs/c-api.md](docs/c-api.md) |
 | `pxs-core::feed` | `pxs/core/feed/change_feed.h` | header-only observer of changes (the OSC feedback), lock-free, safe to destroy after `ignore` |
 
@@ -71,15 +86,12 @@ cmake --build build && ctest --test-dir build --output-on-failure
 ## An application without a user interface
 
 ```sh
-cmake -S . -B build                              # add -DPXS_CORE_BUILD_RTMIDI=ON for --mtc-out and --mtc-in
-cmake --build build
+cmake -S . -B build && cmake --build build
 ./build/pxs-headless serve --name demo --run --start 10:00:00:00   # a tree with a timecode, on the network
 ./build/pxs-headless discover
-./build/pxs-headless browse 127.0.0.1 <port> --listen /timecode --set /timecode/run 0
 ```
 
-`tools/pxs_headless.cpp` is the example of how the modules go together. LTC needs a sound card, which pxs-core does not
-open: an application gives `TimecodeRouter` its audio devices.
+See [docs/network.md](docs/network.md).
 
 Options: `PXS_CORE_BUILD_NET` (default on), `PXS_CORE_BUILD_TESTS` (default on when top-level), `PXS_CORE_BUILD_FUZZERS` (clang), `PXS_CORE_INSTALL`,
 `PXS_CORE_WARNINGS_AS_ERRORS`, `PXS_CORE_SANITIZE`. Warnings and sanitizers apply to pxs-core's own targets only, never to

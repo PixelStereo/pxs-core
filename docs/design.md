@@ -1,33 +1,36 @@
-# Design notes
+# Design
 
 ## What belongs in pxs-core
 
-A module belongs here when **its public interface mentions no Qt type and no platform call**, and when what it does is a
-pure function of its input: encoding, decoding, validating, naming. Sockets, timers, threads, the UI and anything that
-keeps state between calls belong to the layer above (pxs-qt for Qt applications, the application otherwise).
+What decides what the bytes or the nodes **mean** is here, once, for every application: codecs, the address space, OSCQuery,
+timecode, devices, animations, interactions. What only **shows** them (widgets) or belongs to a toolkit (signals, `QString`)
+is in the layer above.
 
-Not (yet) here, and why:
+Three layers, from the inside out:
 
-- **Transport** (UDP/TCP/WebSocket servers, mDNS), **the parameter tree and OSCQuery**, **ChangeFeed**: they expose `QString`,
-  `QVariant` or `QObject` in their interface. Moving them is a redesign of the public API around portable types, not an
-  extraction; it is decided module by module.
-- **MIDI messages**: `parse()` fills an `InteractionEvent`, a Qt-facing type. The bytes of the messages are portable; the
-  event type has to be split first.
+1. **Pure logic.** A function of its input, or an object with state and no I/O: every codec, the tree, the OSCQuery server and
+   client sessions, mDNS packets. It takes bytes and gives bytes. This is what a toolkit with its own transport links.
+2. **Threads and timers, no hardware.** `TcClock` and `TimecodeRouter` are shared between threads; the router runs its own and
+   opens MIDI ports and audio devices only through factories the application gives.
+3. **The platform.** `pxs-core::net` (sockets, interfaces, discovery) and the optional `pxs-core::rtmidi` (MIDI ports). Platform
+   calls stay in these, apart from the millisecond timer the router asks Windows for.
+
+No module uses Qt. pxs-core opens no sound card: LTC goes through the application's audio device.
 
 ## Rules for every module
 
 1. **Bounded by construction.** Every length read from input is compared against the room left (never `pos + n`); loops and
    allocations are bounded by the input size and a named limit; no recursion without a depth limit.
 2. **All or nothing.** A decoder that fails leaves its output as it found it.
-3. **No Qt-isms.** Text is UTF-8 in `std::string`; a character is a Unicode code point (never a UTF-16 unit); a byte that is
-   not valid UTF-8 is kept, and stays distinct from every other.
-4. **One extra copy is a bug on a hot path.** Decoders take `(const uint8_t *, size_t)`; the `Bytes` overloads are
-   conveniences over them. Encoders can append to a caller's buffer.
-5. **The wire format is the contract.** Golden vectors are generated from a reference implementation and not edited to
-   make a test pass.
+3. **No toolkit types.** Text is UTF-8 in `std::string`; a character is a Unicode code point (never a UTF-16 unit); a byte that
+   is not valid UTF-8 is kept, and stays distinct from every other.
+4. **One extra copy is a bug on a hot path.** Decoders take `(const uint8_t *, size_t)`; the `Bytes` overloads are conveniences
+   over them. Encoders can append to a caller's buffer.
+5. **The wire format is the contract.** Golden vectors are generated from a reference implementation and not edited to make a
+   test pass.
+6. **The network is hostile.** Connections, subscriptions, learned destinations and mDNS records all have a limit.
 
-## Why Qt adapters, not a second copy
+## One implementation, adapters around it
 
-pxs-qt keeps its public API (`osc::Message`, `pxs::dmx::Frame`, `pxs::websocket::decode`, …) and implements it on top of
-pxs-core by converting at the boundary. The applications did not change, and there is one implementation of each format:
-a bug fixed here is fixed everywhere. pxs-qt's own tests still run through the adapters, so they guard the conversion.
+pxs-qt keeps its public API and implements it on pxs-core, converting at the boundary: a bug fixed here is fixed everywhere,
+and pxs-qt's tests run through the adapters, so they guard the conversion.
