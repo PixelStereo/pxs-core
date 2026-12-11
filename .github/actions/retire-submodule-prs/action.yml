@@ -1,0 +1,71 @@
+name: Retire superseded dependency PRs
+description: Close older PRs from the same GitHub App and remove their automation branches.
+inputs:
+  dependency:
+    description: Dependency name in the automation branch
+    required: true
+  sha:
+    description: Commit proposed by the current PR
+    required: true
+  token:
+    description: Installation token with contents and pull requests write access
+    required: true
+  app-slug:
+    description: Slug of the GitHub App that owns the PRs
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        APP_BOT: ${{ inputs.app-slug }}[bot]
+        DEPENDENCY: ${{ inputs.dependency }}
+        NEXT_SHA: ${{ inputs.sha }}
+      run: |
+        pulls_api="repos/$GITHUB_REPOSITORY/pulls"
+        update_branch="automation/$DEPENDENCY-$NEXT_SHA"
+
+        pulls_from_branch() {
+          gh api "$pulls_api" --method GET --paginate --slurp \
+            -f state=all -f "head=${GITHUB_REPOSITORY_OWNER}:$1" -F per_page=100 |
+            jq --arg repo "$GITHUB_REPOSITORY" --arg branch "$1" \
+              '[.[][] | select(.head.repo.full_name == $repo and .head.ref == $branch)]'
+        }
+
+        # Keep the older PRs if publication failed or the new PR was closed without merging.
+        current=$(pulls_from_branch "$update_branch")
+        if ! jq -e --arg bot "$APP_BOT" '
+          any(.[]; .user.login == $bot and .base.ref == "main"
+                   and (.state == "open" or .merged_at != null))
+        ' <<< "$current" > /dev/null; then
+          exit 0
+        fi
+
+        gh auth setup-git
+        branches=$(git ls-remote --heads origin "refs/heads/automation/$DEPENDENCY-*")
+        while IFS=$'\t' read -r tip ref; do
+          branch=${ref#refs/heads/}
+          [[ "$branch" =~ ^automation/$DEPENDENCY-[0-9a-f]{40}$ && "$branch" != "$update_branch" ]] || continue
+
+          prs=$(pulls_from_branch "$branch")
+          # Include closed, unmerged bot PRs so a retry can finish deleting their branches.
+          previous=$(jq -r --arg bot "$APP_BOT" --arg tip "$tip" '
+            map(select(.user.login == $bot and .base.ref == "main"
+                       and .merged_at == null and .head.sha == $tip))
+            | map(select(.state == "open"))[0] // .[0] // empty
+            | [.number, .state] | @tsv
+          ' <<< "$prs")
+          [[ -n "$previous" ]] || continue
+          IFS=$'\t' read -r number state <<< "$previous"
+
+          if [[ "$state" == open ]]; then
+            gh pr close "$number" --repo "$GITHUB_REPOSITORY"
+          fi
+          # Preserve a branch that another open PR still uses.
+          open_prs=$(pulls_from_branch "$branch" | jq '[.[] | select(.state == "open")] | length')
+          targets=$(gh api "$pulls_api" --method GET -f "base=$branch" -f state=open -F per_page=1 --jq length)
+          if [[ "$open_prs" == 0 && "$targets" == 0 ]]; then
+            git push --force-with-lease="$ref:$tip" origin ":$ref"
+          fi
+        done <<< "$branches"

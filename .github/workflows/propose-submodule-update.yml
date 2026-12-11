@@ -26,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
       - name: Read the current submodule commit
         id: pin
@@ -73,46 +74,46 @@ jobs:
           status=$(gh api "$upstream/compare/$next...main" --jq .status)
           [[ "$status" == ahead || "$status" == identical ]]
           printf 'sha=%s\n' "$next" >> "$GITHUB_OUTPUT"
-      - name: Check for an existing update PR
-        id: pr
-        if: steps.upstream.outputs.sha != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NEXT_SHA: ${{ steps.upstream.outputs.sha }}
-        shell: bash
-        run: |
-          branch="automation/$DEPENDENCY-$NEXT_SHA"
-          previous=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" \
-            --state all --limit 1 --json number --jq '.[0].number // empty')
-          if [[ -n "$previous" ]]; then exit 0; fi
-          printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
       - name: Create a token to publish the update
         id: app-write
-        if: steps.pr.outputs.branch != ''
+        if: steps.upstream.outputs.sha != ''
         uses: actions/create-github-app-token@v2
         with:
           app-id: '6087098'
           private-key: ${{ secrets.PXS_DEPENDENCY_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - name: Update the submodule and open a PR
-        if: steps.pr.outputs.branch != ''
+      - name: Publish the update PR
+        if: steps.upstream.outputs.sha != ''
         env:
           GH_TOKEN: ${{ steps.app-write.outputs.token }}
           NEXT_SHA: ${{ steps.upstream.outputs.sha }}
           SUBMODULE_PATH: ${{ steps.pin.outputs.path }}
-          UPDATE_BRANCH: ${{ steps.pr.outputs.branch }}
         shell: bash
         run: |
+          branch="automation/$DEPENDENCY-$NEXT_SHA"
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/pulls" --method GET --paginate \
+            -f state=all -f base=main -f "head=$GITHUB_REPOSITORY_OWNER:$branch" -F per_page=100 \
+            --jq '.[] | .number')
+          if [[ -n "$previous" ]]; then exit 0; fi
+
           gh auth setup-git
-          remote=$(git ls-remote --heads origin "refs/heads/$UPDATE_BRANCH")
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
           if [[ -z "$remote" ]]; then
             git config user.name "PixelStereo Dependency Bot"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git update-index --cacheinfo "160000,$NEXT_SHA,$SUBMODULE_PATH"
             git commit -m "Update $DEPENDENCY to ${NEXT_SHA:0:12}"
-            git push origin "HEAD:refs/heads/$UPDATE_BRANCH"
+            git push origin "HEAD:refs/heads/$branch"
           fi
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$UPDATE_BRANCH" \
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "Update $DEPENDENCY to ${NEXT_SHA:0:12}" \
             --body "Updates the $DEPENDENCY submodule to $NEXT_SHA after its main CI passed."
+      - name: Retire superseded update PRs
+        if: steps.upstream.outputs.sha != ''
+        uses: PixelStereo/pxs-core/.github/actions/retire-submodule-prs@main
+        with:
+          dependency: ${{ inputs.dependency }}
+          sha: ${{ steps.upstream.outputs.sha }}
+          token: ${{ steps.app-write.outputs.token }}
+          app-slug: ${{ steps.app-write.outputs.app-slug }}
