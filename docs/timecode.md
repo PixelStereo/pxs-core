@@ -27,4 +27,5 @@ MTC from a thread of its own and writes LTC in the callbacks of the audio device
 gives two factories, one for MIDI ports (`pxs-core::rtmidi` can back it) and one for audio devices. ATC, the timecode carried
 in video, is read by the host as it produces each frame.
 
-pxs-core has no sound card backend: an application that sends or reads LTC provides the audio.
+The sound cards are `pxs-core::audio` (optional, `PXS_CORE_BUILD_AUDIO`): an application that sends or reads LTC can build its
+audio factory on it, or provide its own audio.

@@ -72,6 +72,30 @@ jobs:
           cmake -S . -B build -DPXS_CORE_BUILD_RTMIDI=ON -DPXS_CORE_BUILD_TESTS=OFF
           cmake --build build --config Release --target pxs_core_rtmidi
 
+  # The sound cards, on miniaudio's silent device: no hardware. With the package, as an installed consumer gets it.
+  audio:
+    name: Audio (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux GCC, os: ubuntu-latest, args: -DCMAKE_CXX_COMPILER=g++ }
+          - { name: Linux Clang, os: ubuntu-latest, args: -DCMAKE_CXX_COMPILER=clang++ }
+          - { name: Linux sanitizers, os: ubuntu-latest, args: -DPXS_CORE_SANITIZE=ON }
+          - { name: macOS, os: macos-latest, args: "" }
+          - { name: Windows MSVC, os: windows-latest, args: "" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
+          submodules: true
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPXS_CORE_BUILD_AUDIO=ON -DPXS_CORE_WARNINGS_AS_ERRORS=ON ${{ matrix.args }}
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build --build-config Release --output-on-failure -R audio
+
   # Every file is covered by the dual-licence expression, and every licence it names has its text in LICENSES/.
   reuse:
     name: Licences (REUSE)

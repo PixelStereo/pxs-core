@@ -12,10 +12,13 @@ Three layers, from the inside out:
    client sessions, mDNS packets. It takes bytes and gives bytes. This is what a toolkit with its own transport links.
 2. **Threads and timers, no hardware.** `TcClock` and `TimecodeRouter` are shared between threads; the router runs its own and
    opens MIDI ports and audio devices only through factories the application gives.
-3. **The platform.** `pxs-core::net` (sockets, interfaces, discovery) and the optional `pxs-core::rtmidi` (MIDI ports). Platform
-   calls stay in these, apart from the millisecond timer the router asks Windows for.
+3. **The platform.** `pxs-core::net` (sockets, interfaces, discovery), the optional `pxs-core::rtmidi` (MIDI ports) and the
+   optional `pxs-core::audio` (sound cards). Platform calls stay in these, apart from the millisecond timer the router asks
+   Windows for.
 
-No module uses Qt. pxs-core opens no sound card: LTC goes through the application's audio device.
+No module uses Qt. Only `pxs-core::audio` opens a sound card, and no other module links it: the router sends LTC through the
+audio device the application gives. The sound cards are here, apart from the video transports of pxs-av, so that an
+application takes them without the rest, and `miniaudio` exists once.
 
 ## Rules for every module
 

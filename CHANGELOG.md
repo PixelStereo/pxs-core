@@ -6,6 +6,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- Sound cards (`pxs-core::audio`, `PXS_CORE_BUILD_AUDIO`, off by default; from pxs-av): `devices`, `openInput`, `openOutput` and `Ring`,
+  through `third_party/miniaudio`. `StreamOptions::channels` may be 0 (the device's own), and callbacks get the channel count.
 - Timecode (`pxs-core::timecode`, from pxs-qt): `Timecode` and its rates (drop frame), LTC and MTC both ways, `MtcSender`, `TcClock` (made here
   or following what comes in) and `TimecodeRouter`, whose MIDI ports and audio devices are given by the application.
 - mDNS / DNS-SD (`pxs-core::mdns`): the packets, `Responder` and `Browser`.
