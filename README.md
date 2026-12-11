@@ -38,6 +38,7 @@ them without `net`.
 | `pxs-core::value` | `pxs/core/value.h` | `Value`: the closed set of types of the address space (bool, ints, floats, string, vec2/3/4, blob) and its conversions |
 | `pxs-core::tree` | `pxs/core/tree/tree.h`, `parameter.h` | the address space: `Tree`, `Node`, `Parameter` (parameters, actions, signals), OSC applied to it, locks, observers; the OSCQuery JSON of a tree (`oscquery.h`) presets (`preset.h`) and what an OSCQuery server answers to a request (`oscquery_server.h`) |
 | `pxs-core::timecode` | `pxs/core/timecode/timecode.h`, `clock.h`, `router.h` | SMPTE timecode (24, 25, 29.97 drop frame, 30), LTC and MTC, a clock made here or following what comes in, and the router of the outputs (the MIDI ports and audio devices are the application's) |
+| `pxs-core::audio` | `pxs/core/audio/audio.h` | optional (`PXS_CORE_BUILD_AUDIO`): the sound cards of the system through [miniaudio](https://github.com/mackron/miniaudio) (public domain or MIT-0): list the devices, open an input or an output (32-bit float), a lock-free ring between a device's callback and another clock |
 | `pxs-core::mdns` | `pxs/core/mdns/mdns.h` | DNS-SD over multicast DNS: the packets, what announces and what finds |
 | `pxs-core::oscquery` | `pxs/core/oscquery/server.h`, `client.h` | OSCQuery without its sockets: HTTP and the WebSocket of a server (LISTEN, PATH_ADDED / REMOVED), a client's writes, values and polling |
 | `pxs-core::net` | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h` | the sockets: an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
@@ -93,7 +94,8 @@ cmake -S . -B build && cmake --build build
 
 See [docs/network.md](docs/network.md).
 
-Options: `PXS_CORE_BUILD_NET` (default on), `PXS_CORE_BUILD_TESTS` (default on when top-level), `PXS_CORE_BUILD_FUZZERS` (clang), `PXS_CORE_INSTALL`,
+Options: `PXS_CORE_BUILD_NET` (default on), `PXS_CORE_BUILD_AUDIO` and `PXS_CORE_BUILD_RTMIDI` (default off; each needs its
+submodule: `git submodule update --init --recursive`), `PXS_CORE_BUILD_TESTS` (default on when top-level), `PXS_CORE_BUILD_FUZZERS` (clang), `PXS_CORE_INSTALL`,
 `PXS_CORE_WARNINGS_AS_ERRORS`, `PXS_CORE_SANITIZE`. Warnings and sanitizers apply to pxs-core's own targets only, never to
 a consumer.
 

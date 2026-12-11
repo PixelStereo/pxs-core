@@ -22,6 +22,7 @@ option(PXS_CORE_INSTALL "Install pxs-core and its CMake package" ${PROJECT_IS_TO
 option(PXS_CORE_WARNINGS_AS_ERRORS "Treat warnings of pxs-core's own sources as errors (CI)" OFF)
 option(PXS_CORE_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer (GCC, Clang)" OFF)
 
+option(PXS_CORE_BUILD_AUDIO "Build pxs-core::audio, the sound cards (third_party/miniaudio)" OFF)
 option(PXS_CORE_BUILD_RTMIDI "Build the bundled native MIDI backend for source-tree consumers" OFF)
 if(PXS_CORE_BUILD_RTMIDI)
     include(cmake/RtMidi.cmake)
@@ -215,6 +216,11 @@ if(PXS_CORE_BUILD_NET)
     endif()
 endif()
 
+# The sound cards, on request (third_party/miniaudio)
+if(PXS_CORE_BUILD_AUDIO)
+    include(cmake/Audio.cmake)
+endif()
+
 # Header-only: the observer of changes (the OSC feedback).
 find_package(Threads REQUIRED)
 add_library(pxs_core_feed INTERFACE)
@@ -238,6 +244,9 @@ endif()
 if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_net)
         install(TARGETS pxs_core_net EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    endif()
+    if(TARGET pxs_core_audio)
+        install(TARGETS pxs_core_audio EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
     install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_physics pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})

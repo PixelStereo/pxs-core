@@ -50,6 +50,26 @@ if(TARGET pxs-core::net)
     set_tests_properties(net PROPERTIES TIMEOUT 120)
 endif()
 
+# The sound cards, when they are built: on miniaudio's silent device
+if(TARGET pxs-core::audio)
+    pxs_core_test(audio pxs-core::audio)
+    set_tests_properties(audio PROPERTIES TIMEOUT 60)
+    # An application with a miniaudio of its own links beside pxs-core's. Its implementation is compiled here: no -Werror on it
+    add_executable(audio_two_miniaudio_test audio_two_miniaudio_test.cpp)
+    target_link_libraries(audio_two_miniaudio_test PRIVATE pxs-core::audio ${CMAKE_DL_LIBS})
+    target_include_directories(audio_two_miniaudio_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(audio_two_miniaudio_test SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/miniaudio)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(audio_two_miniaudio_test PRIVATE m)
+    endif()
+    if(PXS_CORE_SANITIZE AND NOT MSVC) # the library is built with them: the program links their runtimes
+        target_compile_options(audio_two_miniaudio_test PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+        target_link_options(audio_two_miniaudio_test PRIVATE -fsanitize=address,undefined)
+    endif()
+    add_test(NAME audio_two_miniaudio COMMAND audio_two_miniaudio_test)
+    set_tests_properties(audio_two_miniaudio PROPERTIES TIMEOUT 60)
+endif()
+
 # The header is C: compiled as C99, with the warnings on
 add_executable(c_api_header_test c_api_header_test.c)
 target_link_libraries(c_api_header_test PRIVATE pxs-core::c)
