@@ -162,3 +162,25 @@ Registration, paths, value snapshots and the pending map of a grouped edit
 can allocate. This API is unsuitable for a hard real-time callback. Use the
 change feed for that boundary. Keep the tree alive through the end of an
 update scope, and unbind borrowed objects before destroying them.
+
+## Delivery and restoration
+
+Construct and use a tree on its owner thread. Debug builds assert this contract
+on lookup, writes, structural edits and subscription changes. Use `onThread()`
+to check affinity and `Loop::poster()` for work from another thread. Synchronize
+shutdown with producers. A node pointer remains borrowed.
+
+A valued signal remembers the last delivery through either `fire` or
+`fireIfChanged`. Replacing the binding clears that history. Nil impulses
+always fire. A setter may report its own change via `changed`. The enclosing
+write or reset then skips its fallback notification.
+
+`setLockedPaths` replaces both current and pending locks. An empty list clears
+both. Only actual transitions notify observers, after all locks are restored.
+An invalid scalar default rejects the entire declaration at mount time.
+`STEP_SIZE` communicates a numeric UI increment and does not quantize writes.
+
+To measure literal dispatch, configure Release with tests enabled, build the
+`tree_dispatch_bench` target and run `build/test/tree_dispatch_bench`. Each row
+uses 100,000 calls to the same action. The counter covers ordinary scalar
+C++ allocations during the timed loop. It excludes setup and wire decoding.
