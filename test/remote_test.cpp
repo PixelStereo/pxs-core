@@ -138,6 +138,25 @@ void whatAServerSaysIsWhatAClientReads()
 
 int main()
 {
+    Tree live;
+    auto &gain = live.add("/gain");
+    gain.type = "f";
+    gain.access = 3;
+    gain.get = [] { return ValueList{0.25f}; };
+    gain.range = {ArgRange{0.f, 1.f, {}, {}}};
+    gain.step = 0.125;
+    gain.unit = {"distance.m"};
+    gain.clip = "both";
+    gain.locked = true;
+    RemoteTree mirror;
+    CHECK(mirror.load(describeJson(live)));
+    const auto *n = mirror.find("/gain");
+    ParamInfo info;
+    CHECK(n && n->locked && n->toParamInfo(&info) && info.step == 0.125);
+    CHECK(n && n->unit == gain.unit && n->clip == std::vector<std::string>{"both"});
+    const auto before = mirror.signature();
+    gain.step = 0.25;
+    CHECK(mirror.load(describeJson(live)) && mirror.signature() != before);
     aValueThatHoldsNodesIsAParameter();
     whatIsNotAParameter();
     momentaryActions();

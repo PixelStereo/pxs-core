@@ -1,6 +1,7 @@
 #include <pxs/core/tree/model.h>
 
 #include <algorithm>
+#include <set>
 #include "tree_path.h"
 
 namespace pxs::core::tree {
@@ -79,6 +80,7 @@ void Node::clearBinding()
     m_animationAllowed = {};
     m_owner.reset();
     m_writeTarget.reset();
+    m_lastSignal.reset();
     capturable = true;
     range.clear();
     step.reset();
@@ -124,6 +126,7 @@ bool Tree::fire(const std::string &path, const ValueList &args) const
 {
     const Node *node = find(path);
     if (!node || node->m_kind != Kind::Signal || node->isContainer()) return false;
+    if (node->type != "N") node->m_lastSignal = args;
     if (m_output) m_output(*node, args);
     notify(*node, args);
     return true;
@@ -143,9 +146,7 @@ bool Tree::fireIfChanged(const std::string &path, const ValueList &args) const
     const Node *node = find(path);
     if (!node || node->m_kind != Kind::Signal || node->isContainer()) return false;
     if (node->type == "N") return fire(path, args); // an impulse: every one of them is one
-    auto &last = m_fired[path];
-    if (last == args) return false; // the same as what it said last: not again
-    last = args;
+    if (node->m_lastSignal == args) return false;
     return fire(path, args);
 }
 
@@ -165,12 +166,6 @@ bool Tree::remove(const std::string &path)
     if (!node || !node->m_parent) return false;
     const std::string removedPath = node->path();
     const bool removed = node->m_parent->m_children.erase(node->m_name) > 0;
-    if (removed) { // what it fired last is not what it will fire first, when it comes back
-        m_fired.erase(removedPath);
-        const auto prefix = removedPath + '/';
-        for (auto it = m_fired.lower_bound(prefix); it != m_fired.end() && it->first.starts_with(prefix);)
-            it = m_fired.erase(it);
-    }
     if (removed) publish(removedPath, Change::Removed);
     return removed;
 }
@@ -179,7 +174,6 @@ void Tree::clear()
 {
     m_root.m_children.clear();
     m_root.description.clear();
-    m_fired.clear();
     publish("/", Change::Cleared);
 }
 
@@ -187,13 +181,20 @@ WriteResult Tree::write(const std::string &path, const ValueList &args) const
 {
     Node *node = find(path);
     if (!node || !(node->access & 2) || node->locked || !node->set) return WriteResult::Rejected;
+    return invoke(*node, [&] { return node->set(args); });
+}
+
+template<class Setter>
+WriteResult Tree::invoke(const Node &target, Setter setter) const
+{
+    const auto *node = &target;
     const auto before = node->m_compareWrites ? node->get() : ValueList{};
     // A write may cause another one (a mapping that drives a second node): each keeps its own state
     const Node *outer = m_applying;
     const bool outerNotified = m_applyNotified;
     m_applying = node;
     m_applyNotified = false;
-    const bool ok = node->set(args);
+    const bool ok = setter();
     const bool told = m_applyNotified;
     m_applying = outer;
     m_applyNotified = outerNotified;
@@ -229,6 +230,7 @@ bool Tree::setLocked(const std::string &path, bool locked)
 {
     Node *node = find(path);
     if (!node) return false;
+    if (node->locked == locked) return true;
     node->locked = locked;
     notify(*node);
     return true;
@@ -251,19 +253,30 @@ std::vector<std::string> Tree::lockedPaths() const
 
 void Tree::setLockedPaths(const std::vector<std::string> &paths)
 {
-    m_pendingLocks.clear();
-    for (const std::string &path : paths) {
-        if (Node *node = find(path)) node->locked = true;
-        else m_pendingLocks.push_back(path);
+    std::set<Node *> requested;
+    std::set<std::string> pending;
+    for (const auto &path : paths) {
+        if (auto *node = find(path)) requested.insert(node);
+        else pending.insert(path);
     }
+    m_pendingLocks.assign(pending.begin(), pending.end());
+    std::vector<Node *> changed;
+    const auto restore = [&](auto &self, Node &node) -> void {
+        if (node.locked != requested.contains(&node)) {
+            node.locked = !node.locked;
+            changed.push_back(&node);
+        }
+        for (auto &entry : node.children()) self(self, *entry.second);
+    };
+    restore(restore, m_root);
+    for (const auto *node : changed) notify(*node);
 }
 
 bool Tree::reset(const std::string &path) const
 {
     Node *node = find(path);
-    if (!node || node->locked || !node->reset || !node->reset()) return false;
-    notify(*node);
-    return true;
+    if (!node || node->locked || !node->reset) return false;
+    return invoke(*node, node->reset) != WriteResult::Rejected;
 }
 
 namespace {

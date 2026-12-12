@@ -48,6 +48,7 @@ Json describe(const Node &n, bool contents)
             const ValueList v = n.get();
             if (!v.empty()) o["VALUE"] = valuesJsonOf(n.type, v);
         }
+        if (n.step) o["STEP_SIZE"] = *n.step;
         if (!n.range.empty()) {
             Json r = Json::array();
             for (const ArgRange &entry : n.range) r.push_back(rangeEntry(entry));
@@ -127,6 +128,7 @@ const std::vector<OscQueryAttribute> &oscQueryAttributes()
         {"TYPE", true, "required for a parameter"},
         {"ACCESS", true, "required for a parameter"},
         {"VALUE", true, "required when readable"},
+        {"STEP_SIZE", true, "numeric control increment"},
         {"RANGE", true, "required here for a numeric parameter"},
         {"DESCRIPTION", true, "optional"},
         {"TAGS", true, "optional"},
@@ -145,7 +147,7 @@ const std::vector<OscQueryAttribute> &oscQueryAttributes()
 std::string defaultExtensionsJson()
 {
     Json o = Json::object();
-    for (const char *name : {"ACCESS", "VALUE", "RANGE", "DESCRIPTION", "CLIPMODE", "PXS_LOCKED", "TAGS", "EXTENDED_TYPE", "UNIT", "DEFAULT_VALUE"})
+    for (const char *name : {"ACCESS", "VALUE", "RANGE", "STEP_SIZE", "DESCRIPTION", "CLIPMODE", "PXS_LOCKED", "TAGS", "EXTENDED_TYPE", "UNIT", "DEFAULT_VALUE"})
         o[name] = true;
     return o.dump(-1, ' ', false, Json::error_handler_t::replace);
 }

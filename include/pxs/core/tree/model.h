@@ -120,6 +120,7 @@ private:
     friend class Binding;
     std::shared_ptr<void> m_writeTarget; // allocated on first queued write, invalidated on rebind
     std::function<bool()> m_animationAllowed;
+    mutable std::optional<ValueList> m_lastSignal;
     bool m_compareWrites = false;
 };
 
@@ -192,6 +193,7 @@ public:
     // The locks are saved with what the application saves: the addresses of the locked nodes. A lock set before its node exists (the
     // node is made later) is kept and applied when it is added.
     std::vector<std::string> lockedPaths() const;
+    // Replace all current and pending locks. An empty snapshot unlocks everything.
     void setLockedPaths(const std::vector<std::string> &paths);
     bool reset(const std::string &path) const; // false: no such node, locked, or nothing to reset (the reset is the DEFAULT_VALUE written)
     // What an application's tree must have, the same for every one (what a client counts on). Every node with a value says its TYPE and
@@ -209,6 +211,7 @@ public:
     bool changed(const std::string &path) const;
 
 private:
+    template<class Setter> WriteResult invoke(const Node &target, Setter setter) const;
     void notify(const Node &node, const ValueList &args = {}) const;
 
     Node m_root;
@@ -243,7 +246,6 @@ private:
     int m_nextObserver = 1;
     mutable const Node *m_applying = nullptr; // the node apply() is writing
     mutable bool m_applyNotified = false;
-    mutable std::map<std::string, ValueList> m_fired; // what fireIfChanged fired last, by path
 };
 
 // The OSC type tag of a parameter ("f", "i", "T" for a switch, "s", "N" for an action)

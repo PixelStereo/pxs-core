@@ -106,6 +106,42 @@ struct Strip : Base {
     }
 };
 
+void invariants()
+{
+    Tree t;
+    t.addSignal("/s", "i");
+    CHECK(t.fireIfChanged("/s", {1}));
+    CHECK(t.fire("/s", {2}));
+    CHECK(t.fireIfChanged("/s", {1}));
+    CHECK(!t.fireIfChanged("/s", {1}));
+    t.addAction("/s", "N", [](const auto &) { return true; });
+    t.addSignal("/s", "i");
+    CHECK(t.fireIfChanged("/s", {1}));
+    t.setLockedPaths({"/s", "/future"});
+    t.setLockedPaths({});
+    CHECK(!t.add("/future").locked && t.lockedPaths().empty());
+
+    for (const auto &v : ValueList{2.f, "invalid", true, std::numeric_limits<double>::infinity()}) {
+        Declaration invalid("/invalid");
+        auto &e = invalid.add("/invalid/x", Kind::Parameter, "f").range(0, 1).byDefault(v);
+        e.get = [] { return ValueList{0.f}; };
+        CHECK(!std::move(invalid).mount(t) && !t.find("/invalid"));
+    }
+    float x = 0;
+    Declaration valid("/valid");
+    auto &e = valid.add("/valid/x", Kind::Parameter, "f").range(0, 1).byDefault(0.5f);
+    e.get = [&] { return ValueList{x}; };
+    e.set = [&](const ValueList &v) {
+        x = float(*v[0].number());
+        t.changed("/valid/x");
+        return true;
+    };
+    auto handle = std::move(valid).mount(t);
+    int events = 0;
+    t.addObserver([&](const auto &, const auto &) { ++events; });
+    CHECK(handle && t.reset("/valid/x") && events == 1 && x == 0.5f);
+}
+
 void bindings()
 {
     Tree t;
@@ -184,6 +220,7 @@ int main()
 {
     observers();
     batches();
+    invariants();
     bindings();
     return pxs_test::finish("tree_model");
 }
