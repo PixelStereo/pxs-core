@@ -1,3 +1,4 @@
+#include <pxs/core/tree/bind.h>
 #include <pxs/core/tree/oscquery.h>
 #include <pxs/core/tree/osc_bridge.h>
 #include <pxs/core/tree/tree.h>
@@ -493,6 +494,29 @@ void attachedMethodsAreReachedButNotListed()
     CHECK(t.find("/layer/other")->isContainer());
 }
 
+struct Fader {
+    float gain = 0;
+    static void describe(auto &b) { b.field("gain", &Fader::gain).range(0, 1); }
+};
+
+void boundWritesCountAcceptedButOnlyNotifyChanges()
+{
+    Tree t;
+    Fader fader;
+    auto binding = tree::bind(t, "/fader", fader);
+    int seen = 0;
+    t.addObserver([&](const Node &, const ValueList &args) {
+        ++seen;
+        CHECK(args == ValueList{1.f});
+    });
+    CHECK(t.apply(message("/fader/gain", {osc::Value(2.f)})) == 1);
+    CHECK(t.apply(message("/fader/gain", {osc::Value(1.f)})) == 1);
+    CHECK(t.apply(message("/fader/gain", {})) == 0);
+    CHECK(seen == 1 && fader.gain == 1.f);
+    t.setLocked("/fader/gain", true);
+    CHECK(t.apply(message("/fader/gain", {osc::Value(0.f)})) == 0);
+}
+
 void fireIfChangedSparesTheListeners()
 {
     // A valued signal fired again and again with the same value from a tick: the listeners are told only when it differs
@@ -539,6 +563,7 @@ int main()
     observersSeeEveryWriteOnce();
     anObserverMaySayChangedItself();
     outputAndMessages();
+    boundWritesCountAcceptedButOnlyNotifyChanges();
     fireIfChangedSparesTheListeners();
     conversionsToTheWire();
     nodesAreTheTreesOwn();

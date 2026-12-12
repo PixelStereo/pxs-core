@@ -1,3 +1,4 @@
+#include <pxs/core/tree/bind.h>
 #include <pxs/core/tree/preset.h>
 
 #include "check.h"
@@ -67,6 +68,32 @@ void captureHoldsWhatIsStored()
 
     const Preset only = capture(s.tree, {"/level", "/shown", "/missing", "/rewind"}); // naming a node asks for it, if it can be held
     CHECK_EQ(only.values.size(), std::size_t(1));
+}
+
+struct Effect {
+    float wet = 0.25f;
+    bool enabled = true;
+    int sample = 0;
+    static void describe(auto &b)
+    {
+        b.field("mix", &Effect::wet).range(0, 1);
+        b.field("enabled", &Effect::enabled);
+        b.field("sample", &Effect::sample).capture = false;
+    }
+};
+
+void boundValuesRoundTrip()
+{
+    Tree t;
+    Effect effect;
+    auto handle = tree::bind(t, "/fx/7", effect);
+    const Preset saved = capture(t);
+    CHECK(saved.values.size() == 2 && !saved.values.contains("/fx/7/sample"));
+    effect = {1, false, 42};
+    CHECK(recall(t, saved).applied == 2);
+    CHECK(effect.wet == 0.25f && effect.enabled && effect.sample == 42);
+    handle.reset();
+    CHECK(recall(t, saved).missing == 2);
 }
 
 void recallPutsTheValuesBack()
@@ -236,6 +263,7 @@ void presetsWithBadTextDoNotThrow()
 int main()
 {
     captureHoldsWhatIsStored();
+    boundValuesRoundTrip();
     recallPutsTheValuesBack();
     scopedParametersCanBeRemoved();
     lockedAndMissingAreCounted();

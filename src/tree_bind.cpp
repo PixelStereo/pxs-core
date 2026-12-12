@@ -1,0 +1,116 @@
+#include <pxs/core/tree/bind.h>
+
+namespace pxs::core::tree {
+
+Binding &Binding::operator=(Binding &&other) noexcept
+{
+    if (this != &other) {
+        reset();
+        m_tree = other.m_tree;
+        m_path = std::move(other.m_path);
+        m_error = std::move(other.m_error);
+        m_token = std::move(other.m_token);
+    }
+    return *this;
+}
+
+void Binding::reset()
+{
+    if (m_token.expired()) return;
+    m_token.reset();
+    m_tree->remove(m_path);
+}
+
+namespace {
+bool validPath(const std::string &path)
+{
+    return path.starts_with('/') && !path.ends_with('/') && path.find("//") == std::string::npos
+        && path.find_first_of(" #*,?[]{}") == std::string::npos && path.find('\0') == std::string::npos;
+}
+} // namespace
+
+std::function<WriteResult()> Binding::queuedWrite(std::string relativePath, ValueList args) const
+{
+    return [tree = m_tree, token = m_token, path = m_path + "/" + relativePath, values = std::move(args)] {
+        if (token.expired() || !validPath(path)) return WriteResult::Rejected;
+        return tree->write(path, values);
+    };
+}
+
+Declaration::Declaration(std::string path) : m_path(std::move(path))
+{
+    if (!validPath(m_path)) m_error = "Invalid mount path: " + m_path;
+}
+
+Declaration::Entry &Declaration::add(std::string path, Kind kind, std::string type)
+{
+    if (m_error.empty() && (!validPath(path) || !path.starts_with(m_path + '/') || !m_paths.insert(path).second))
+        m_error = "Invalid or duplicate declaration: " + path;
+    auto &entry = *m_entries.emplace_back(std::make_unique<Entry>(std::move(path)));
+    entry.kind = kind;
+    entry.type = std::move(type);
+    return entry;
+}
+
+Binding Declaration::mount(Tree &tree) &&
+{
+    Binding binding;
+    if (tree.find(m_path)) m_error = "Occupied mount: " + m_path;
+    for (const auto &entry : m_entries) {
+        const auto &e = *entry;
+        if (!m_error.empty()) break;
+        if ((e.kind == Kind::Parameter && (!e.get || e.type.empty())) ||
+            (e.kind == Kind::Action && !e.set) ||
+            (e.limits && (e.limits->first > e.limits->second || !std::isfinite(e.limits->first)
+                          || !std::isfinite(e.limits->second) || e.type.size() != 1
+                          || std::string_view("ifd").find(e.type.front()) == std::string_view::npos)))
+            m_error = "Invalid descriptor: " + e.path;
+    }
+    if (!m_error.empty()) {
+        binding.m_error = m_error;
+        return binding;
+    }
+
+    auto update = tree.beginUpdate();
+    Node &root = tree.add(m_path);
+    root.m_mount = std::make_shared<int>(0);
+    binding.m_tree = &tree;
+    binding.m_path = m_path;
+    binding.m_token = root.m_mount;
+    for (auto &entry : m_entries) {
+        auto &e = *entry;
+        Node &node = tree.add(e.path);
+        if (e.kind == Kind::Action) tree.addAction(e.path, e.type, std::move(e.set));
+        if (e.kind == Kind::Signal) tree.addSignal(e.path, e.type);
+        node.description = std::move(e.description);
+        if (!e.label.empty()) node.label = std::move(e.label);
+        if (!e.unit.empty()) node.unit = {e.unit};
+        if (e.kind != Kind::Parameter) continue;
+        node.type = e.type;
+        node.access = e.set ? 3 : 1;
+        node.get = std::move(e.get);
+        node.set = std::move(e.set);
+        node.m_compareWrites = true;
+        node.capturable = e.capture;
+        node.m_animationAllowed = [allowed = e.animate] { return allowed; };
+        if (e.limits) {
+            const auto [low, high] = *e.limits;
+            node.range = {ArgRange{Value(low), Value(high), {}, {}}};
+            if (node.set) {
+                node.clip = "both";
+                node.set = [set = std::move(node.set), low, high](const ValueList &args) {
+                    if (args.size() != 1) return false;
+                    auto n = args.front().number();
+                    return n && std::isfinite(*n) && set({Value(std::clamp(*n, low, high))});
+                };
+            }
+        }
+        if (e.initial) {
+            node.defaultValue = [v = *e.initial] { return ValueList{v}; };
+            if (node.set) node.reset = [&node] { return node.set(node.defaultValue()); };
+        }
+    }
+    return binding;
+}
+
+} // namespace pxs::core::tree

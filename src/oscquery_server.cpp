@@ -278,7 +278,9 @@ std::vector<std::string> PathChanges::take(const tree::Tree &t)
         for (std::size_t j = 0; j < pending.size() && !covered; ++j)
             covered = j != k && pending[j].second == pending[k].second && isUnder(path, pending[j].first);
         if (covered) continue;
-        if (pending[k].second == tree::Tree::Change::Added) {
+        if (pending[k].second == tree::Tree::Change::Updated) {
+            out.push_back(dump(Json{{"COMMAND", "PATH_CHANGED"}, {"DATA", path}}));
+        } else if (pending[k].second == tree::Tree::Change::Added) {
             Json node = Json::parse(tree::describeJson(t, path), nullptr, false);
             if (!node.is_object() || node.empty()) continue; // gone again before it was said
             node["COMMAND"] = "PATH_ADDED";

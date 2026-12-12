@@ -1,25 +1,10 @@
-#include <pxs/core/tree/tree.h>
-
-#include <pxs/core/tree/osc_bridge.h>
+#include <pxs/core/tree/model.h>
 
 #include <algorithm>
-#include <cmath>
+#include "tree_path.h"
 
 namespace pxs::core::tree {
 namespace {
-
-std::vector<std::string> segments(const std::string &path)
-{
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    for (std::size_t i = 0; i <= path.size(); ++i) {
-        if (i == path.size() || path[i] == '/') {
-            if (i > start) out.push_back(path.substr(start, i - start));
-            start = i + 1;
-        }
-    }
-    return out;
-}
 
 // OSC does not allow a space or any of  # * , ? [ ] { }  in the name of a container or a method: they become '_'
 std::string cleanName(std::string name)
@@ -30,74 +15,12 @@ std::string cleanName(std::string name)
 }
 std::vector<std::string> names(const std::string &path)
 {
-    std::vector<std::string> out = segments(path);
+    std::vector<std::string> out = detail::segments(path);
     for (std::string &name : out) name = cleanName(std::move(name));
     return out;
 }
 
-void collect(Node &node, const std::vector<std::string> &pattern, std::size_t at, std::vector<Node *> &out)
-{
-    if (at == pattern.size()) {
-        out.push_back(&node);
-        return;
-    }
-    for (const auto &entry : node.children())
-        if (osc::match(pattern[at], entry.first)) collect(*entry.second, pattern, at + 1, out);
-}
-
-std::string lowerAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
-}
-
-// An OSC argument as the value of a parameter; Nil (with `fits` false) when it does not fit
-Value fromArgument(const ParamInfo &info, const Value &arg, bool &fits)
-{
-    fits = true;
-    switch (info.type) {
-    case ParamInfo::Type::Float:
-        if (const auto n = arg.number()) return Value(*n);
-        break;
-    case ParamInfo::Type::Int:
-        if (const auto n = arg.number(); n && std::isfinite(*n)) return Value(static_cast<std::int64_t>(std::llround(std::clamp(*n, -1e18, 1e18))));
-        break;
-    case ParamInfo::Type::Bool:
-        if (arg.is<std::string>()) break; // a text is no switch
-        return Value(arg.number().value_or(0.0) != 0 || arg.truthy());
-    case ParamInfo::Type::Choice:
-        if (const auto *text = arg.get<std::string>()) {
-            const std::string key = lowerAscii(*text);
-            if (std::find(info.choices.begin(), info.choices.end(), key) != info.choices.end()) return Value(key);
-            break;
-        }
-        if (const auto n = arg.number(); n && std::isfinite(*n)) { // by its place among the keys
-            const double k = std::round(*n);
-            if (k >= 0 && k < double(info.choices.size()) && !info.choices[std::size_t(k)].empty()) return Value(info.choices[std::size_t(k)]);
-        }
-        break;
-    case ParamInfo::Type::Text: return Value(arg.text());
-    case ParamInfo::Type::Trigger: return Value(true);
-    }
-    fits = false;
-    return {};
-}
-
 } // namespace
-
-std::string oscType(const ParamInfo &info)
-{
-    switch (info.type) {
-    case ParamInfo::Type::Float: return "f";
-    case ParamInfo::Type::Int: return "i";
-    case ParamInfo::Type::Bool: return "T";
-    case ParamInfo::Type::Choice:
-    case ParamInfo::Type::Text: return "s";
-    case ParamInfo::Type::Trigger: return "N";
-    }
-    return {};
-}
 
 std::string Node::path() const
 {
@@ -134,55 +57,33 @@ Node &Tree::add(const std::string &path)
         }
         node = slot.get();
     }
-    if (!made.empty() && m_structure) m_structure(made, Change::Added);
+    if (!made.empty()) publish(made, Change::Added);
     return *node;
 }
 
-Node &Tree::add(const std::string &path, std::unique_ptr<Parameter> parameter)
+void Node::clearBinding()
 {
-    Node &node = add(path);
-    Parameter *p = parameter.get();
-    node.m_parameter = std::move(parameter);
-    const ParamInfo info = p->info();
-    // A parameter has a value that can be read. What nobody can read back (a trigger, a setter without getter) is a message.
-    const bool readable = info.type != ParamInfo::Type::Trigger && (info.access & ParamInfo::Read);
-    node.m_kind = readable ? Kind::Parameter : Kind::Action;
-    node.label = info.name();
-    if (info.type != ParamInfo::Type::Trigger && !info.defaultValue.isNil()) node.reset = [p] { return p->reset(); };
-    node.type = oscType(info);
-    node.access = info.access;
-    if (info.isNumber() && !info.unbounded) {
-        node.range = {ArgRange{Value(info.min), Value(info.max), {}, {}}};
-        if (info.access & ParamInfo::Write) node.clip = "both"; // a write is kept within the limits
-    }
-    // What it is: said, or its place among the components of a color or a point
-    std::string extended = info.extendedType;
-    if (extended.empty() && info.colorComponent >= 0 && info.colorComponent < 4) extended = std::string("color.rgb.") + "rgba"[info.colorComponent];
-    if (extended.empty() && info.pointComponent >= 0 && info.pointComponent < 2) extended = std::string("position.cartesian.") + "xy"[info.pointComponent];
-    if (!extended.empty()) node.extendedType = {extended};
-    if (!info.unit.empty()) node.unit = {info.unit};
-    if (readable && !info.defaultValue.isNil()) node.defaultValue = [p] { return ValueList{p->info().defaultValue}; };
-    if (info.type == ParamInfo::Type::Choice) {
-        ArgRange keys;
-        for (const std::string &key : info.choices) keys.vals.emplace_back(key);
-        node.range = {keys};
-    }
-    if (!readable) node.get = nullptr;
-    else node.get = [p] { return ValueList{p->value()}; };
-    node.set = [p](const ValueList &args) {
-        const ParamInfo now = p->info();
-        bool fits = false;
-        const Value v = fromArgument(now, args.empty() ? Value() : args.front(), fits);
-        if (!fits) return false;
-        return p->setValue(v);
-    };
-    return node;
+    get = {};
+    set = {};
+    reset = {};
+    defaultValue = {};
+    m_compareWrites = false;
+    m_animationAllowed = {};
+    m_owner.reset();
+    capturable = true;
+    range.clear();
+    clip.clear();
+    extendedType.clear();
+    unit.clear();
 }
 
 Node &Tree::addAction(const std::string &path, const std::string &type, std::function<bool(const ValueList &)> handler,
                       const std::string &description)
 {
+    auto update = beginUpdate();
     Node &node = add(path);
+    metadataChanged(node.path());
+    node.clearBinding();
     node.m_kind = Kind::Action;
     if (node.label.empty()) node.label = node.name();
     node.type = type.empty() ? "N" : type;
@@ -195,7 +96,10 @@ Node &Tree::addAction(const std::string &path, const std::string &type, std::fun
 
 Node &Tree::addSignal(const std::string &path, const std::string &type, const std::string &description)
 {
+    auto update = beginUpdate();
     Node &node = add(path);
+    metadataChanged(node.path());
+    node.clearBinding();
     node.m_kind = Kind::Signal;
     if (node.label.empty()) node.label = node.name();
     node.type = type.empty() ? "N" : type;
@@ -210,15 +114,7 @@ bool Tree::fire(const std::string &path, const ValueList &args) const
 {
     const Node *node = find(path);
     if (!node || node->m_kind != Kind::Signal || node->isContainer()) return false;
-    if (m_output) {
-        osc::Message m;
-        m.address = node->path();
-        if (node->type != "N") {
-            m.types = node->type;
-            m.args = toOscArguments(node->type, args);
-        }
-        m_output(m);
-    }
+    if (m_output) m_output(*node, args);
     notify(*node, args);
     return true;
 }
@@ -227,7 +123,7 @@ bool Tree::changed(const std::string &path) const
 {
     const Node *node = find(path);
     if (!node || node->kind() != Kind::Parameter) return false;
-    if (m_output) m_output(message(*node));
+    if (m_output) m_output(*node, {});
     notify(*node);
     return true;
 }
@@ -264,7 +160,7 @@ bool Tree::remove(const std::string &path)
         for (auto it = m_fired.lower_bound(removedPath + '/'); it != m_fired.end() && it->first.compare(0, removedPath.size() + 1, removedPath + '/') == 0;)
             it = m_fired.erase(it);
     }
-    if (removed && m_structure) m_structure(removedPath, Change::Removed);
+    if (removed) publish(removedPath, Change::Removed);
     return removed;
 }
 
@@ -273,43 +169,27 @@ void Tree::clear()
     m_root.m_children.clear();
     m_root.description.clear();
     m_fired.clear();
-    if (m_structure) m_structure("/", Change::Cleared);
+    publish("/", Change::Cleared);
 }
 
-std::vector<Node *> Tree::match(const std::string &pattern) const
+WriteResult Tree::write(const std::string &path, const ValueList &args) const
 {
-    std::vector<Node *> out;
-    collect(const_cast<Node &>(m_root), segments(pattern), 0, out);
-    return out;
-}
-
-int Tree::apply(const osc::Message &message) const
-{
-    ValueList args;
-    args.reserve(message.args.size());
-    for (const osc::Value &a : message.args) args.push_back(fromOsc(a));
-    return apply(message.address, args);
-}
-
-int Tree::apply(const std::string &address, const ValueList &args) const
-{
-    int accepted = 0;
-    for (Node *node : match(address))
-        if ((node->access & 2) && !node->locked && node->set) {
-            // A write may cause another one (a mapping that drives a second node): each keeps its own state
-            const Node *outer = m_applying;
-            const bool outerNotified = m_applyNotified;
-            m_applying = node;
-            m_applyNotified = false;
-            const bool ok = node->set(args);
-            const bool told = m_applyNotified;
-            m_applying = outer;
-            m_applyNotified = outerNotified;
-            if (!ok) continue;
-            ++accepted;
-            if (!told) notify(*node);
-        }
-    return accepted;
+    Node *node = find(path);
+    if (!node || !(node->access & 2) || node->locked || !node->set) return WriteResult::Rejected;
+    const auto before = node->m_compareWrites ? node->get() : ValueList{};
+    // A write may cause another one (a mapping that drives a second node): each keeps its own state
+    const Node *outer = m_applying;
+    const bool outerNotified = m_applyNotified;
+    m_applying = node;
+    m_applyNotified = false;
+    const bool ok = node->set(args);
+    const bool told = m_applyNotified;
+    m_applying = outer;
+    m_applyNotified = outerNotified;
+    if (!ok) return WriteResult::Rejected;
+    if (node->m_compareWrites && before == node->get()) return WriteResult::Unchanged;
+    if (!told) notify(*node);
+    return WriteResult::Changed;
 }
 
 int Tree::addObserver(Observer observer)
@@ -415,18 +295,5 @@ std::vector<std::string> Tree::check() const
     return out;
 }
 
-osc::Message Tree::message(const Node &node)
-{
-    osc::Message m;
-    m.address = node.path();
-    if (node.type == "T" || node.type == "F") {
-        const ValueList v = node.get ? node.get() : ValueList();
-        m.types = !v.empty() && v[0].truthy() ? "T" : "F";
-    } else if (node.get && node.type != "N") {
-        m.types = node.type;
-        m.args = toOscArguments(node.type, node.get());
-    }
-    return m;
-}
 
 } // namespace pxs::core::tree

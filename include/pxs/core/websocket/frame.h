@@ -1,6 +1,6 @@
 #pragma once
 // The frames of a WebSocket (RFC 6455) as a small server or client needs them: text, binary and control frames, no fragmentation,
-// no extensions. A client's frames are masked, a server's are not. No dependency beyond the C++17 standard library.
+// no extensions. A client's frames are masked, a server's are not. No dependency beyond the C++20 standard library.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -17,6 +17,7 @@ enum Opcode : int { Continuation = 0, Text = 1, Binary = 2, Close = 8, Ping = 9,
 std::string acceptKey(std::string_view key);
 
 // A server frame to send: FIN set, not masked. `opcode` is one of Opcode (its low four bits are used).
+// Both encoders return an empty buffer if the frame cannot fit in Bytes or a nonempty payload has no data.
 Bytes encode(int opcode, const std::uint8_t *payload, std::size_t size);
 Bytes encode(int opcode, const Bytes &payload);
 

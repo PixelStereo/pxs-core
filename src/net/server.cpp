@@ -67,6 +67,7 @@ struct OscService::State {
     std::map<int, Client> clients; // by an id of our own: a descriptor's number is given again
     int nextClient = 1;
     int observer = 0;
+    int structureObserver = 0;
     int pathTimer = 0;
     std::shared_ptr<int> alive; // reset by stop(): what was posted before is dropped
     std::atomic<int> webSockets{0}; // read by the thread that writes: nothing is built when nobody listens
@@ -311,7 +312,7 @@ bool OscService::start(const ServiceOptions &options)
     });
     s.tree.setOutput([&s](const osc::Message &m) { s.onLoop([&s, m] { s.output(m); }); });
     s.observer = s.tree.addObserver([&s](const tree::Node &n, const ValueList &args) { s.changed(n, args); });
-    s.tree.setStructureObserver([&s](const std::string &path, tree::Tree::Change change) { s.structure(path, change); });
+    s.structureObserver = s.tree.addStructureObserver([&s](const std::string &path, tree::Tree::Change change) { s.structure(path, change); });
     if (options.announce && !options.localOnly)
         s.announcer.start(s.name, {{"_oscjson._tcp", s.httpPort}, {"_osc._udp", s.oscPort}});
     say("OSC on UDP " + std::to_string(s.oscPort) + ", OSCQuery on HTTP " + std::to_string(s.httpPort));
@@ -326,7 +327,8 @@ void OscService::stop()
     s.tree.setOutput(nullptr);
     if (s.observer) s.tree.removeObserver(s.observer);
     s.observer = 0;
-    s.tree.setStructureObserver(nullptr);
+    s.tree.removeStructureObserver(s.structureObserver);
+    s.structureObserver = 0;
     s.alive.reset();
     s.loop.cancel(s.pathTimer);
     s.pathTimer = 0;

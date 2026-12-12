@@ -1,5 +1,5 @@
 #pragma once
-// OSC 1.0 packets: encoding, decoding and address-pattern matching, with no dependency beyond the C++17 standard library.
+// OSC 1.0 packets: encoding, decoding and address-pattern matching, with no dependency beyond the C++20 standard library.
 //
 // Packets come from the network, so decoding treats every length as hostile: it checks each one against the room left,
 // bounds the work and the memory (see the limits below) and refuses what is malformed. Nothing here throws, allocates

@@ -87,7 +87,9 @@ void roundTripThroughAClient()
     for (const std::size_t n : {std::size_t(0), std::size_t(1), std::size_t(125), std::size_t(126), std::size_t(65535), std::size_t(65536), std::size_t(70000)}) {
         Bytes payload(n);
         for (std::size_t i = 0; i < n; ++i) payload[i] = static_cast<std::uint8_t>(i * 13 + 1);
-        Bytes buffer = clientFrame(Binary, payload);
+        CHECK(encode(Binary, payload) == clientFrame(Binary, payload, true, false));
+        Bytes buffer = encodeMasked(Binary, payload, 0x37fa213d);
+        CHECK(buffer == clientFrame(Binary, payload));
         buffer.push_back(0x81); // the start of the next frame stays in the buffer
         Frame frame;
         CHECK(decode(buffer, 1 << 20, frame) == DecodeStatus::Frame);
@@ -177,6 +179,11 @@ int main()
 {
     goldenAcceptKeys();
     goldenEncode();
+    const std::uint8_t byte = 0;
+    CHECK(encode(Binary, &byte, std::numeric_limits<std::size_t>::max()).empty());
+    CHECK(encodeMasked(Binary, &byte, std::numeric_limits<std::size_t>::max(), 0).empty());
+    CHECK(encode(Binary, nullptr, 1).empty());
+    CHECK(encodeMasked(Binary, nullptr, 1, 0).empty());
     goldenDecode();
     roundTripThroughAClient();
     incrementalDelivery();

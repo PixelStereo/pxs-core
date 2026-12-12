@@ -87,6 +87,23 @@ static void server()
     const auto many = changes.take(t);
     CHECK(many.size() == 1 && many[0].find("PATH_CHANGED") != std::string::npos);
 
+    const int watch = t.addStructureObserver([&](const auto &path, auto change) { changes.note(path, change); });
+    {
+        auto update = t.beginUpdate();
+        t.addSignal("/fx/peak", "f");
+        t.addAction("/fx/go", "N", [](const auto &) { return true; });
+    }
+    const auto added = changes.take(t);
+    CHECK(added.size() == 1 && added.front().find("peak") != std::string::npos && added.front().find("go") != std::string::npos);
+    {
+        auto update = t.beginUpdate();
+        t.remove("/fx");
+        t.addSignal("/fx/new");
+    }
+    const auto replaced = changes.take(t);
+    CHECK(replaced.size() == 1 && replaced.front().find("PATH_CHANGED") != std::string::npos);
+    t.removeStructureObserver(watch);
+
     Destinations<int> d;
     d.addTarget(1);
     d.heard(2);
