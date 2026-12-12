@@ -39,6 +39,16 @@ public:
     enum class Kind { Nothing, Boolean, Integer32, Integer64, Float, Double, String, Vector2, Vector3, Vector4, Bytes };
 
     Value() = default; // Nil
+    Value(const Value &) = default;
+    Value(Value &&) noexcept = default;
+    Value &operator=(Value &&) noexcept = default;
+    Value &operator=(const Value &other)
+    {
+        // Copy before replacing the active alternative. This also avoids GCC 15's
+        // free-nonheap-object diagnostic in libstdc++ variant copy assignment.
+        if (this != &other) m_v = Variant(other.m_v);
+        return *this;
+    }
     Value(Nil) {}
     Value(bool v) : m_v(v) {}
     Value(int v) : m_v(static_cast<std::int32_t>(v)) {}

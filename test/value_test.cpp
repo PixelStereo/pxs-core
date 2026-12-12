@@ -65,6 +65,22 @@ void equality()
     CHECK(Value(nan) != Value(nan)); // as a double is
 }
 
+void copyAssignment()
+{
+    const Value textValue(std::string(256, 'x'));
+    const Value bytes(Blob{1, 2, 3});
+    Value copy = false;
+    copy = textValue;
+    CHECK(copy == textValue);
+    copy = bytes;
+    CHECK(copy == bytes);
+    const Value &alias = copy;
+    copy = alias;
+    CHECK(copy == bytes);
+    copy = textValue;
+    CHECK(copy == textValue && bytes == Value(Blob{1, 2, 3}));
+}
+
 void numbers()
 {
     CHECK_EQ(num(Value(true)), 1.0);
@@ -143,6 +159,7 @@ int main()
     goldenNumbersInText();
     kinds();
     equality();
+    copyAssignment();
     numbers();
     numbersIgnoreTheLocale();
     truthiness();
