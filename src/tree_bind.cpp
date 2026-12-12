@@ -31,8 +31,18 @@ bool validPath(const std::string &path)
 
 std::function<WriteResult()> Binding::queuedWrite(std::string relativePath, ValueList args) const
 {
-    return [tree = m_tree, token = m_token, path = m_path + "/" + relativePath, values = std::move(args)] {
-        if (token.expired() || !validPath(path)) return WriteResult::Rejected;
+    const auto reject = [] { return WriteResult::Rejected; };
+    if (m_token.expired()) return reject;
+    auto path = m_path + "/" + relativePath;
+    if (!validPath(path)) return reject;
+    auto *node = m_tree->find(path);
+    if (!node || !node->set || !(node->access & 2)) return reject;
+
+    // A child mount may be removed independently while its parent stays registered.
+    if (!node->m_writeTarget) node->m_writeTarget = std::make_shared<int>(0);
+    return [tree = m_tree, token = m_token, target = std::weak_ptr<void>(node->m_writeTarget),
+            path = std::move(path), values = std::move(args)] {
+        if (token.expired() || target.expired()) return WriteResult::Rejected;
         return tree->write(path, values);
     };
 }
@@ -59,11 +69,20 @@ Binding Declaration::mount(Tree &tree) &&
     for (const auto &entry : m_entries) {
         const auto &e = *entry;
         if (!m_error.empty()) break;
+        const bool numeric = e.type == "i" || e.type == "f" || e.type == "d";
+        if (!e.keys.empty()) {
+            const std::set<std::string> keys(e.keys.begin(), e.keys.end());
+            if (e.kind != Kind::Parameter || e.type != "s" || keys.size() != e.keys.size()
+                || (e.initial && (!e.initial->is<std::string>() || !keys.contains(e.initial->text())))) {
+                m_error = "Invalid choices: " + e.path;
+                break;
+            }
+        }
         if ((e.kind == Kind::Parameter && (!e.get || e.type.empty())) ||
             (e.kind == Kind::Action && !e.set) ||
+            (e.increment && (!numeric || e.kind != Kind::Parameter || !std::isfinite(*e.increment) || *e.increment <= 0)) ||
             (e.limits && (e.limits->first > e.limits->second || !std::isfinite(e.limits->first)
-                          || !std::isfinite(e.limits->second) || e.type.size() != 1
-                          || std::string_view("ifd").find(e.type.front()) == std::string_view::npos)))
+                          || !std::isfinite(e.limits->second) || !numeric || e.kind != Kind::Parameter)))
             m_error = "Invalid descriptor: " + e.path;
     }
     if (!m_error.empty()) {
@@ -93,6 +112,17 @@ Binding Declaration::mount(Tree &tree) &&
         node.m_compareWrites = true;
         node.capturable = e.capture;
         node.m_animationAllowed = [allowed = e.animate] { return allowed; };
+        node.step = e.increment;
+        if (!e.keys.empty()) {
+            node.setChoices(e.keys);
+            if (node.set) {
+                node.set = [set = std::move(node.set), keys = std::move(e.keys)](const ValueList &args) {
+                    if (args.size() != 1) return false;
+                    const auto *key = args.front().get<std::string>();
+                    return key && std::find(keys.begin(), keys.end(), *key) != keys.end() && set(args);
+                };
+            }
+        }
         if (e.limits) {
             const auto [low, high] = *e.limits;
             node.range = {ArgRange{Value(low), Value(high), {}, {}}};

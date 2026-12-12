@@ -20,7 +20,7 @@ public:
     Binding &operator=(Binding &&other) noexcept;
     ~Binding() { reset(); }
     void reset();
-    // Schedule this on the owner thread. A replacement at the same path cannot receive the write.
+    // Prepare and execute on the owner thread. Other threads may post the returned callable. A replacement at the same path cannot receive the write.
     [[nodiscard]] std::function<WriteResult()> queuedWrite(std::string relativePath, ValueList args) const;
     explicit operator bool() const { return !m_token.expired(); }
     const std::string &error() const { return m_error; }
@@ -51,6 +51,10 @@ public:
         std::string label, description, unit;
         std::optional<Value> initial;
         std::optional<std::pair<double, double>> limits;
+        std::optional<double> increment;
+        std::vector<std::string> keys;
+        Entry &step(double value) { increment = value; return *this; }
+        Entry &choices(std::vector<std::string> values) { keys = std::move(values); return *this; }
         bool capture = true, animate = false;
 
         Entry &range(double low, double high) { limits.emplace(low, high); return *this; }
