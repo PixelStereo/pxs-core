@@ -79,7 +79,9 @@ void Loop::post(Task task) { m_queue->add(std::move(task)); }
 
 Loop::Poster Loop::poster() const
 {
-    return [queue = m_queue](Task task) { queue->add(std::move(task)); };
+    return [queue = std::weak_ptr<Queue>(m_queue)](Task task) {
+        if (auto live = queue.lock()) live->add(std::move(task));
+    };
 }
 
 bool Loop::onThread() const { return m_thread.load() == std::this_thread::get_id(); }

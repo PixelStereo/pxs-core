@@ -7,6 +7,7 @@
 
 #include "check.h"
 
+#include <barrier>
 #include <random>
 #include <thread>
 
@@ -149,8 +150,49 @@ static void queuedWritesRunOnTheOwner()
     CHECK(loop.runUntil([&] { return drained; }, 1000) && !called);
 }
 
+static void destroyDuringDispatch()
+{
+    net::Loop loop;
+    tree::Tree tree;
+    tree.add("/probe");
+    std::unique_ptr<net::OscService> service;
+    tree.addObserver([&](const auto &, const auto &) { service.reset(); });
+    tree.addStructureObserver([&](const auto &, auto) { service.reset(); });
+    net::ServiceOptions options;
+    options.localOnly = true;
+    for (bool structure : {false, true}) {
+        service = std::make_unique<net::OscService>(loop, tree, "lifetime");
+        CHECK(service->start(options));
+        if (structure) tree.add("/another");
+        else tree.setLocked("/probe", true);
+        CHECK(!service);
+    }
+}
+
 int main()
 {
+    destroyDuringDispatch();
+    // The poster may be running as the owner closes its queue.
+    std::barrier<> start(2);
+    auto closing = std::make_unique<net::Loop>();
+    auto held = std::make_shared<int>(1);
+    std::thread producer([&, post = closing->poster()] {
+        start.arrive_and_wait();
+        for (int i = 0; i < 128; ++i) post([held] { CHECK(false); });
+    });
+    start.arrive_and_wait();
+    closing.reset();
+    producer.join();
+    CHECK(held.use_count() == 1);
+
+    net::Loop::Poster late;
+    {
+        net::Loop loop;
+        late = loop.poster();
+    }
+    auto capture = std::make_shared<int>(0);
+    std::thread([&] { late([capture] { CHECK(false); }); }).join();
+    CHECK(capture.use_count() == 1);
     queuedWritesRunOnTheOwner();
     serveAndConsume();
     announceAndDiscover();

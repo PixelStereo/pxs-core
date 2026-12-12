@@ -149,3 +149,16 @@ Do not read the tree from the producer. Publish copied values or immutable snaps
 A queued write expires when its mount or its target disappears, including replacement of a nested mount.
 For manual callbacks, remove and recreate the node when switching owners. Assigning a new function to
 `node.set` directly does not change the node's identity.
+
+## Allocation and lifetime notes
+
+Notification takes a shared snapshot of subscriber handles. It copies the
+registry only when a subscription changes during delivery. Mutable callbacks
+keep their identity across these changes. A callback can still be invoked
+for the current event after unsubscription. Guard a destructible receiver
+with a weak lifetime token or defer its destruction.
+
+Registration, paths, value snapshots and the pending map of a grouped edit
+can allocate. This API is unsuitable for a hard real-time callback. Use the
+change feed for that boundary. Keep the tree alive through the end of an
+update scope, and unbind borrowed objects before destroying them.
