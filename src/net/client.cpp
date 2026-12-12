@@ -135,7 +135,7 @@ struct OscQueryClient::Impl {
         r->fd = connectTo(address, httpPort);
         if (!r->fd) {
             // Told from the loop, as every other failure: never from inside the call that asked
-            loop.post([this, run = std::weak_ptr<int>(open), reason = systemError()] {
+            loop.after(0, [this, run = std::weak_ptr<int>(open), reason = systemError()] {
                 if (run.lock()) fail(reason);
             });
             return;
@@ -390,7 +390,7 @@ void OscQueryClient::open(const std::string &host, std::uint16_t httpPort)
     m->oscPort = 0;
     // A name or an address goes into a request line's header: nothing that could end it
     if (host.find_first_of("\r\n ") != std::string::npos) {
-        m->loop.post([this, run = std::weak_ptr<int>(m->open)] {
+        m->loop.after(0, [this, run = std::weak_ptr<int>(m->open)] {
             if (run.lock()) m->fail("Not a host name");
         });
         return;

@@ -23,6 +23,8 @@
 #include <pxs/core/value.h>
 
 #include <functional>
+#include <thread>
+#include <cassert>
 #include <map>
 #include <memory>
 #include <optional>
@@ -57,7 +59,7 @@ public:
     std::string path() const; // "/layer/1/opacity"; the root is "/"
     Node *parent() const { return m_parent; }
     Node *child(const std::string &name) const;
-    const std::map<std::string, std::unique_ptr<Node>> &children() const { return m_children; }
+    const std::map<std::string, std::unique_ptr<Node>, std::less<>> &children() const { return m_children; }
     Parameter *parameter() const { return static_cast<Parameter *>(m_owner.get()); } // when it was declared through a Parameter
 
     // What it is, as OSCQuery says it
@@ -113,7 +115,7 @@ private:
     Kind m_kind = Kind::Parameter;
     std::string m_name;
     Node *m_parent = nullptr;
-    std::map<std::string, std::unique_ptr<Node>> m_children;
+    std::map<std::string, std::unique_ptr<Node>, std::less<>> m_children;
     std::shared_ptr<void> m_owner; // erased deleter, supplied by show_control
     friend class Declaration;
     std::shared_ptr<void> m_mount;
@@ -128,6 +130,7 @@ class Tree
 {
 public:
     Tree() = default;
+    bool onThread() const { return m_ownerThread == std::this_thread::get_id(); }
     Tree(const Tree &) = delete;
     Tree &operator=(const Tree &) = delete;
 
@@ -174,7 +177,7 @@ public:
 
     class Update {
         friend class Tree;
-        explicit Update(Tree &tree) : m_tree(tree) { ++tree.m_depth; }
+        explicit Update(Tree &tree) : m_tree(tree) { assert(tree.onThread()); ++tree.m_depth; }
         Tree &m_tree;
     public:
         Update(const Update &) = delete;
@@ -214,6 +217,7 @@ private:
     template<class Setter> WriteResult invoke(const Node &target, Setter setter) const;
     void notify(const Node &node, const ValueList &args = {}) const;
 
+    const std::thread::id m_ownerThread = std::this_thread::get_id();
     Node m_root;
     std::vector<std::string> m_pendingLocks;
     std::function<void(const Node &, const ValueList &)> m_output;

@@ -10,6 +10,9 @@
 namespace pxs::core::net {
 
 struct Loop::Queue {
+    explicit Queue(std::size_t limit) : capacity(limit) {}
+    const std::size_t capacity;
+    std::atomic<std::size_t> rejected{0};
     std::mutex mutex;
     std::vector<Task> tasks;
     Fd waker; // a loopback datagram socket that sends to itself: what wakes poll() on every system
@@ -19,16 +22,20 @@ struct Loop::Queue {
         const char byte = 0;
         sendSome(waker.get(), &byte, 1); // full: it wakes already
     }
-    void add(Task task)
+    bool add(Task task)
     {
         const std::lock_guard<std::mutex> lock(mutex);
-        if (!open) return;
+        if (!open || tasks.size() >= capacity || !task) {
+            ++rejected;
+            return false;
+        }
         tasks.push_back(std::move(task));
-        wake();
+        if (tasks.size() == 1) wake();
+        return true;
     }
 };
 
-Loop::Loop() : m_queue(std::make_shared<Queue>()), m_thread(std::this_thread::get_id())
+Loop::Loop(std::size_t capacity) : m_queue(std::make_shared<Queue>(capacity)), m_thread(std::this_thread::get_id())
 {
     Fd fd = makeSocket(AF_INET, SOCK_DGRAM);
     if (!fd || !bindTo(fd.get(), ipv4(INADDR_LOOPBACK, 0))) return;
@@ -75,12 +82,14 @@ int Loop::every(int ms, Task task)
 
 void Loop::cancel(int timer) { m_timers.erase(timer); }
 
-void Loop::post(Task task) { m_queue->add(std::move(task)); }
+bool Loop::post(Task task) { return m_queue->add(std::move(task)); }
+std::size_t Loop::dropped() const { return m_queue->rejected.load(); }
 
 Loop::Poster Loop::poster() const
 {
     return [queue = std::weak_ptr<Queue>(m_queue)](Task task) {
-        if (auto live = queue.lock()) live->add(std::move(task));
+        if (auto live = queue.lock()) return live->add(std::move(task));
+        return false;
     };
 }
 

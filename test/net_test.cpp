@@ -69,8 +69,8 @@ static void serveAndConsume()
     level = 0.75;
     t.changed("/mix/level");
     CHECK(loop.runUntil([&] { return !levels.empty() && levels.back() == ValueList{Value(0.75)}; }, 3000));
-    // A signal fired on another thread
-    std::thread([&t] { t.fire("/beat", {Value(3)}); }).join();
+    // Producers post to the tree owner.
+    std::thread([&] { loop.post([&t] { t.fire("/beat", {Value(3)}); }); }).join();
     CHECK(loop.runUntil([&] { return beats > 0; }, 3000));
     // The client writes over OSC
     CHECK(client.write("/mix/level", {Value(0.25)}));
@@ -171,6 +171,19 @@ static void destroyDuringDispatch()
 
 int main()
 {
+    net::Loop limited(2);
+    int ran = 0;
+    CHECK(limited.post([&] { ++ran; }));
+    CHECK(limited.poster()([&] { ++ran; }));
+    CHECK(!limited.post([&] { ++ran; }) && limited.dropped() == 1);
+    limited.runOnce(0);
+    CHECK(ran == 2 && limited.post([&] { ++ran; }));
+    limited.runOnce(0);
+    CHECK(ran == 3);
+    tree::Tree owner;
+    bool foreign = false;
+    std::thread([&] { foreign = !owner.onThread(); }).join();
+    CHECK(foreign && owner.onThread());
     destroyDuringDispatch();
     // The poster may be running as the owner closes its queue.
     std::barrier<> start(2);

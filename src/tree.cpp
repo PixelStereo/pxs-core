@@ -38,6 +38,7 @@ Node *Node::child(const std::string &name) const
 
 Node &Tree::add(const std::string &path)
 {
+    assert(onThread());
     Node *node = &m_root;
     std::string made; // the highest node this call makes
     for (const std::string &name : names(path)) {
@@ -152,16 +153,31 @@ bool Tree::fireIfChanged(const std::string &path, const ValueList &args) const
 
 Node *Tree::find(const std::string &path) const
 {
+    assert(onThread());
     const Node *node = &m_root;
-    for (const std::string &name : names(path)) {
-        node = node->child(name);
-        if (!node) return nullptr;
+    std::string_view rest(path);
+    while (!rest.empty()) {
+        const auto split = rest.find('/');
+        const auto part = rest.substr(0, split);
+        if (!part.empty()) {
+            if (part.find_first_of(" #*,?[]{}") == std::string_view::npos) {
+                const auto child = node->m_children.find(part);
+                if (child == node->m_children.end()) return nullptr;
+                node = child->second.get();
+            } else {
+                node = node->child(cleanName(std::string(part)));
+                if (!node) return nullptr;
+            }
+        }
+        if (split == std::string_view::npos) break;
+        rest.remove_prefix(split + 1);
     }
     return const_cast<Node *>(node);
 }
 
 bool Tree::remove(const std::string &path)
 {
+    assert(onThread());
     Node *node = find(path);
     if (!node || !node->m_parent) return false;
     const std::string removedPath = node->path();
@@ -172,6 +188,7 @@ bool Tree::remove(const std::string &path)
 
 void Tree::clear()
 {
+    assert(onThread());
     m_root.m_children.clear();
     m_root.description.clear();
     publish("/", Change::Cleared);
@@ -206,6 +223,7 @@ WriteResult Tree::invoke(const Node &target, Setter setter) const
 
 int Tree::addObserver(Observer observer)
 {
+    assert(onThread());
     const int id = m_nextObserver++;
     m_observers.add(id, std::move(observer));
     return id;
@@ -213,6 +231,7 @@ int Tree::addObserver(Observer observer)
 
 void Tree::removeObserver(int id)
 {
+    assert(onThread());
     m_observers.remove(id);
 }
 
@@ -246,6 +265,7 @@ void collectLocked(const Node &node, std::vector<std::string> &out)
 
 std::vector<std::string> Tree::lockedPaths() const
 {
+    assert(onThread());
     std::vector<std::string> out;
     collectLocked(m_root, out);
     return out;
@@ -253,6 +273,7 @@ std::vector<std::string> Tree::lockedPaths() const
 
 void Tree::setLockedPaths(const std::vector<std::string> &paths)
 {
+    assert(onThread());
     std::set<Node *> requested;
     std::set<std::string> pending;
     for (const auto &path : paths) {
@@ -310,6 +331,7 @@ void checkNode(const Node &n, std::vector<std::string> &out)
 
 std::vector<std::string> Tree::check() const
 {
+    assert(onThread());
     std::vector<std::string> out;
     checkNode(m_root, out);
     return out;
