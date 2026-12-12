@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           case "$DEPENDENCY" in
-            pxs-core|pxs-qt|pxs-faust|pxs-av) ;;
+            pxs-core|pxs-qt|pxs-faust|pxs-av|pxs-texshare) ;;
             *) echo "::error::Unsupported PixelStereo dependency"; exit 1 ;;
           esac
           path="third_party/$DEPENDENCY"
