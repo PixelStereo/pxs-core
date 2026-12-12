@@ -67,3 +67,44 @@ Built with `-DPXS_CORE_BUILD_RTMIDI=ON`, `serve` also takes `--mtc-out PORT` and
 - UDP (OSC and mDNS) is IPv4. TCP accepts IPv4 and IPv6, IPv4 alone with `localOnly`.
 - There is no TLS and no authentication: an OSCQuery server is for a network you trust. Use `localOnly` otherwise.
 - The system's firewall may ask before a first connection or announcement.
+
+## Ownership and shutdown
+
+Keep the loop and tree alive until their service has stopped. Serialize tree edits,
+observer registration and service teardown on the loop thread. For other threads,
+capture a poster on the owner thread and post a command with copied arguments.
+Prepare a binding's queued write on the owner thread before handing it off.
+Workers must not race service teardown with direct calls into the tree.
+
+A poster holds a weak reference to the queue. Closing the loop drops pending
+tasks and rejects later posts. A task's captured objects can be destroyed on
+the posting thread if it loses the race with shutdown. Do not capture objects
+whose destructors require a specific thread without arranging their disposal.
+Stop the loop and join its runner before destroying it.
+
+Each service start creates a fresh lifetime token. A callback still in a tree
+snapshot or queued for an earlier run checks that token before accessing the
+service. This covers removal by an earlier observer during the same delivery.
+
+## Queue pressure
+
+`Loop(capacity)` accepts up to 4096 pending commands by default. `post()`
+and the callable returned by `poster()` return false on rejection. The newest
+command is rejected, preserving FIFO order among accepted commands. Check the
+result for actions that must not be lost. `dropped()` counts rejections on the
+live queue. One batch may already be executing while producers fill the next.
+This limit counts commands, not the size of their captures.
+
+## Interoperability and endurance
+
+With tests enabled, set `PXS_LIBOSSIA_SDK` to the extracted ossia-cpp Linux
+SDK root (see the pinned CI job). Run on an isolated test host with ports
+38761 and 38762 available. The optional test creates an actual libossia
+server and mirror. Run `ctest --test-dir build -R ossia_interop -V`.
+The SDK is not linked into any production target.
+
+Build the `tree_endurance` target and run `build/test/tree_endurance 86400`
+for 24 hours. Each loopback cycle opens a new session, adds a node, checks
+50 ordered UDP writes, removes the node, then closes both endpoints.
+Check for a final PASS line and exit code zero. Intermediate counts alone
+do not indicate completion.

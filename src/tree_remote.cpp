@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 
 namespace pxs::core::tree {
@@ -107,6 +108,12 @@ bool parse(const Json &o, const std::string &name, RemoteNode *out, int depth)
     out->value = valuesOf(perArgument(o, "VALUE", arguments));
     out->defaultValue = valuesOf(perArgument(o, "DEFAULT_VALUE", arguments));
     out->extendedType = strings(o, "EXTENDED_TYPE", arguments);
+    if (const auto step = o.find("STEP_SIZE"); step != o.end() && step->is_number()) {
+        const double increment = step->get<double>();
+        if (increment > 0 && std::isfinite(increment)) out->step = increment;
+    }
+    out->locked = o.contains("PXS_LOCKED") && o["PXS_LOCKED"] == true;
+    out->clip = strings(o, "CLIPMODE", arguments);
     out->unit = strings(o, "UNIT", arguments);
     const auto tags = o.find("TAGS");
     if (tags != o.end() && tags->is_array())
@@ -130,9 +137,14 @@ void collect(const RemoteNode &n, std::vector<std::string> &out)
     for (const auto &c : n.children) collect(c.second, out);
 }
 
-std::string rangeText(const ArgRange &r)
+Json rangeJson(const ArgRange &r)
 {
     Json o = Json::object();
+    if (!r.items.empty()) {
+        Json items = Json::array();
+        for (const auto &item : r.items) items.push_back(rangeJson(item));
+        return items;
+    }
     if (r.min) o["MIN"] = r.min->number().value_or(0.0);
     if (r.max) o["MAX"] = r.max->number().value_or(0.0);
     if (!r.vals.empty()) {
@@ -140,13 +152,15 @@ std::string rangeText(const ArgRange &r)
         for (const Value &x : r.vals) v.push_back(x.text());
         o["VALS"] = v;
     }
-    return o.dump();
+    return o;
 }
 
 void sign(const RemoteNode &n, std::string &out)
 {
     out += n.path + '|' + n.type + '|' + std::to_string(n.access) + '|' + n.kind + '|';
-    for (const ArgRange &r : n.range) out += rangeText(r) + ',';
+    out += Json::array({n.description, n.step.value_or(0), n.locked, n.clip, n.unit, n.extendedType, n.tags}).dump();
+    if (!n.defaultValue.empty()) out += valuesJson(n.type, n.defaultValue);
+    for (const ArgRange &r : n.range) out += rangeJson(r).dump() + ',';
     out += '\n';
     for (const auto &c : n.children) sign(c.second, out);
 }
@@ -191,7 +205,7 @@ bool RemoteNode::toParamInfo(ParamInfo *out) const
         info.lo = info.min;
         info.hi = info.max;
         info.unbounded = !bounded;
-        info.step = info.type == ParamInfo::Type::Int ? 1 : (info.max - info.min) / 100.0;
+        info.step = step.value_or(info.type == ParamInfo::Type::Int ? 1 : (info.max - info.min) / 100.0);
         info.animatable = true;
     } else if (t == 'T' || t == 'F') {
         info.type = ParamInfo::Type::Bool;
@@ -299,6 +313,17 @@ std::string remoteNodeJson(const RemoteTree &tree, const std::string &path)
     o["type"] = n->type;
     o["access"] = n->access;
     o["kind"] = n->kind;
+    if (n->step) o["step"] = *n->step;
+    o["locked"] = n->locked;
+    if (!n->range.empty()) {
+        Json ranges = Json::array();
+        for (const auto &r : n->range) ranges.push_back(rangeJson(r));
+        o["range"] = std::move(ranges);
+    }
+    o["units"] = n->unit;
+    o["clip"] = n->clip;
+    o["extendedTypes"] = n->extendedType;
+    o["tags"] = n->tags;
     o["description"] = n->description;
     o["hasValue"] = n->hasValue();
     o["container"] = n->isContainer();

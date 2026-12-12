@@ -174,7 +174,7 @@ jobs:
       - run: ctest --test-dir build --output-on-failure
         env: { PXS_ROBUSTNESS_ITERATIONS: "400000" }
 
-  # The change feed is lock-free and its guarantee is about threads: only ThreadSanitizer can check it.
+  # Cover the lock-free change feed and cross-thread queue shutdown.
   threads:
     name: ThreadSanitizer
     runs-on: ubuntu-latest
@@ -185,8 +185,8 @@ jobs:
       - run: >
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=clang++
           -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
-      - run: cmake --build build --target change_feed_test --parallel
-      - run: ./build/test/change_feed_test
+      - run: cmake --build build --target change_feed_test net_test --parallel
+      - run: ctest --test-dir build -R '^(change_feed|net)$' --output-on-failure
 
   fuzz:
     name: Fuzz (60 s each)
@@ -206,3 +206,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: fuzz-crashes, path: "crash-*\nleak-*\ntimeout-*", if-no-files-found: ignore }
+
+  interop:
+    name: OSCQuery with libossia 2.1.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch pinned Linux SDK
+        run: |
+          curl --fail --location --retry 3 https://github.com/ossia/libossia/releases/download/v2.1.0/ossia-cpp-2.1.0.zip -o sdk.zip
+          echo '1b988f6fa78485badacd6b9a0a870fe3ec42966d7759b9e7e1a17318b5707059  sdk.zip' | sha256sum -c -
+          unzip -q sdk.zip 'ossia/ossia-cpp-linux/*'
+      - name: Exercise both directions, reconnect and measure exact paths
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPXS_LIBOSSIA_SDK="$PWD/ossia/ossia-cpp-linux"
+          cmake --build build --parallel 2 --target ossia_interop tree_endurance tree_dispatch_bench
+          ctest --test-dir build -R '^ossia_interop$' --output-on-failure
+          ./build/test/tree_endurance 15
+          ./build/test/tree_dispatch_bench

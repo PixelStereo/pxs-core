@@ -115,8 +115,8 @@ C API. Preset paths remain absolute.
 
 ## Structure and publication
 
-`addStructureObserver` returns an id for `removeStructureObserver`. The legacy `setStructureObserver` replaces its own
-slot only. Callbacks run synchronously on the application thread, in registration order after the legacy slot.
+`addStructureObserver` returns an id for `removeStructureObserver`. Retain each id and remove it when its consumer stops.
+Callbacks run synchronously on the application thread in registration order.
 The listener snapshot is fixed per event. Subscribing or unsubscribing during dispatch affects subsequent events.
 Callbacks may query the tree. Defer topology edits and destruction until the current callback or write returns.
 Callbacks must not throw. Serialize access on the owner thread.
@@ -149,3 +149,38 @@ Do not read the tree from the producer. Publish copied values or immutable snaps
 A queued write expires when its mount or its target disappears, including replacement of a nested mount.
 For manual callbacks, remove and recreate the node when switching owners. Assigning a new function to
 `node.set` directly does not change the node's identity.
+
+## Allocation and lifetime notes
+
+Notification takes a shared snapshot of subscriber handles. It copies the
+registry only when a subscription changes during delivery. Mutable callbacks
+keep their identity across these changes. A callback can still be invoked
+for the current event after unsubscription. Guard a destructible receiver
+with a weak lifetime token or defer its destruction.
+
+Registration, paths, value snapshots and the pending map of a grouped edit
+can allocate. This API is unsuitable for a hard real-time callback. Use the
+change feed for that boundary. Keep the tree alive through the end of an
+update scope, and unbind borrowed objects before destroying them.
+
+## Delivery and restoration
+
+Construct and use a tree on its owner thread. Debug builds assert this contract
+on lookup, writes, structural edits and subscription changes. Use `onThread()`
+to check affinity and `Loop::poster()` for work from another thread. Synchronize
+shutdown with producers. A node pointer remains borrowed.
+
+A valued signal remembers the last delivery through either `fire` or
+`fireIfChanged`. Replacing the binding clears that history. Nil impulses
+always fire. A setter may report its own change via `changed`. The enclosing
+write or reset then skips its fallback notification.
+
+`setLockedPaths` replaces both current and pending locks. An empty list clears
+both. Only actual transitions notify observers, after all locks are restored.
+An invalid scalar default rejects the entire declaration at mount time.
+`STEP_SIZE` communicates a numeric UI increment and does not quantize writes.
+
+To measure literal dispatch, configure Release with tests enabled, build the
+`tree_dispatch_bench` target and run `build/test/tree_dispatch_bench`. Each row
+uses 100,000 calls to the same action. The counter covers ordinary scalar
+C++ allocations during the timed loop. It excludes setup and wire decoding.

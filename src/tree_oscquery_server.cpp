@@ -78,7 +78,7 @@ HttpAnswer answerRequest(const Tree &tree, const ServerInfo &info, std::string_v
         a.status = 400;
         return a;
     }
-    if (t.query == "HOST_INFO") {
+    if (t.query == "HOST_INFO" || t.query == "HOST_INFO=1") {
         a.body = hostInfoJson(info.name, info.oscPort, info.extensionsJson, info.moreJson);
         return a;
     }

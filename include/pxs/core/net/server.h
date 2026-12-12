@@ -2,8 +2,8 @@
 // What an application needs to be reachable like every other Pixel Stereo application: an OSC port (UDP) that applies what it
 // receives to the tree, the OSCQuery side on a TCP port (HTTP and the WebSocket) and the announcement on the network (mDNS).
 // What the application says goes back over UDP (Tree::setOutput): a parameter that changed to the senders that wrote and to the
-// targets, a signal to the targets only. The tree is written on the loop's thread; a write or a signal made on another thread is
-// told from the loop.
+// targets, a signal to the targets only. Use the tree on its owner thread. Other threads post commands
+// to that thread using Loop::poster().
 #include <pxs/core/net/discovery.h>
 #include <pxs/core/oscquery/server.h>
 

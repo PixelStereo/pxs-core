@@ -32,6 +32,9 @@ struct RemoteNode {
     std::string description;
     std::string kind;        // "action" (written, no value), "signal" (read, no value), or empty (a parameter, or a container)
     int access = 0;          // 0 none (a container), 1 read, 2 write, 3 both
+    std::optional<double> step;
+    bool locked = false;
+    std::vector<std::string> clip;
     std::vector<ArgRange> range;     // one entry per argument
     ValueList value;                 // the last one known, one entry per argument (empty: none known)
     ValueList defaultValue;          // DEFAULT_VALUE: what a reset puts back, one entry per argument (empty: none)

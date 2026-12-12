@@ -7,6 +7,7 @@
 
 #include "check.h"
 
+#include <barrier>
 #include <random>
 #include <thread>
 
@@ -68,8 +69,8 @@ static void serveAndConsume()
     level = 0.75;
     t.changed("/mix/level");
     CHECK(loop.runUntil([&] { return !levels.empty() && levels.back() == ValueList{Value(0.75)}; }, 3000));
-    // A signal fired on another thread
-    std::thread([&t] { t.fire("/beat", {Value(3)}); }).join();
+    // Producers post to the tree owner.
+    std::thread([&] { loop.post([&t] { t.fire("/beat", {Value(3)}); }); }).join();
     CHECK(loop.runUntil([&] { return beats > 0; }, 3000));
     // The client writes over OSC
     CHECK(client.write("/mix/level", {Value(0.25)}));
@@ -149,8 +150,62 @@ static void queuedWritesRunOnTheOwner()
     CHECK(loop.runUntil([&] { return drained; }, 1000) && !called);
 }
 
+static void destroyDuringDispatch()
+{
+    net::Loop loop;
+    tree::Tree tree;
+    tree.add("/probe");
+    std::unique_ptr<net::OscService> service;
+    tree.addObserver([&](const auto &, const auto &) { service.reset(); });
+    tree.addStructureObserver([&](const auto &, auto) { service.reset(); });
+    net::ServiceOptions options;
+    options.localOnly = true;
+    for (bool structure : {false, true}) {
+        service = std::make_unique<net::OscService>(loop, tree, "lifetime");
+        CHECK(service->start(options));
+        if (structure) tree.add("/another");
+        else tree.setLocked("/probe", true);
+        CHECK(!service);
+    }
+}
+
 int main()
 {
+    net::Loop limited(2);
+    int ran = 0;
+    CHECK(limited.post([&] { ++ran; }));
+    CHECK(limited.poster()([&] { ++ran; }));
+    CHECK(!limited.post([&] { ++ran; }) && limited.dropped() == 1);
+    limited.runOnce(0);
+    CHECK(ran == 2 && limited.post([&] { ++ran; }));
+    limited.runOnce(0);
+    CHECK(ran == 3);
+    tree::Tree owner;
+    bool foreign = false;
+    std::thread([&] { foreign = !owner.onThread(); }).join();
+    CHECK(foreign && owner.onThread());
+    destroyDuringDispatch();
+    // The poster may be running as the owner closes its queue.
+    std::barrier<> start(2);
+    auto closing = std::make_unique<net::Loop>();
+    auto held = std::make_shared<int>(1);
+    std::thread producer([&, post = closing->poster()] {
+        start.arrive_and_wait();
+        for (int i = 0; i < 128; ++i) post([held] { CHECK(false); });
+    });
+    start.arrive_and_wait();
+    closing.reset();
+    producer.join();
+    CHECK(held.use_count() == 1);
+
+    net::Loop::Poster late;
+    {
+        net::Loop loop;
+        late = loop.poster();
+    }
+    auto capture = std::make_shared<int>(0);
+    std::thread([&] { late([capture] { CHECK(false); }); }).join();
+    CHECK(capture.use_count() == 1);
     queuedWritesRunOnTheOwner();
     serveAndConsume();
     announceAndDiscover();

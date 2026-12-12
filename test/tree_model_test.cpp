@@ -11,9 +11,9 @@ using Log = std::vector<std::pair<std::string, Change>>;
 void observers()
 {
     Tree t;
-    int legacy = 0, once = 0, late = 0;
+    int first = 0, once = 0, late = 0;
     Log log;
-    t.setStructureObserver([&](const auto &, Change) { ++legacy; });
+    const int firstId = t.addStructureObserver([&](const auto &, Change) { ++first; });
     int id = 0;
     id = t.addStructureObserver([&](const auto &, Change) {
         ++once;
@@ -22,13 +22,13 @@ void observers()
     });
     t.addStructureObserver([&](const auto &path, Change c) { log.emplace_back(path, c); });
     t.add("/a/b");
-    CHECK(once == 1 && late == 0 && legacy == 1);
-    t.setStructureObserver({});
+    CHECK(once == 1 && late == 0 && first == 1);
+    t.removeStructureObserver(firstId);
     t.addSignal("/a/b");
     t.remove("/a/b");
     CHECK(!t.metadataChanged("/a/b"));
     t.clear();
-    CHECK(once == 1 && late == 3 && legacy == 1);
+    CHECK(once == 1 && late == 3 && first == 1);
     CHECK((log == Log{{"/a", Change::Added}, {"/a/b", Change::Updated}, {"/a/b", Change::Removed}, {"/", Change::Cleared}}));
 }
 
@@ -106,9 +106,54 @@ struct Strip : Base {
     }
 };
 
+void invariants()
+{
+    Tree t;
+    t.addSignal("/s", "i");
+    CHECK(t.fireIfChanged("/s", {1}));
+    CHECK(t.fire("/s", {2}));
+    CHECK(t.fireIfChanged("/s", {1}));
+    CHECK(!t.fireIfChanged("/s", {1}));
+    t.addAction("/s", "N", [](const auto &) { return true; });
+    t.addSignal("/s", "i");
+    CHECK(t.fireIfChanged("/s", {1}));
+    t.setLockedPaths({"/s", "/future"});
+    t.setLockedPaths({});
+    CHECK(!t.add("/future").locked && t.lockedPaths().empty());
+
+    for (const auto &v : ValueList{2.f, "invalid", "0.5", true, std::numeric_limits<double>::infinity()}) {
+        Declaration invalid("/invalid");
+        auto &e = invalid.add("/invalid/x", Kind::Parameter, "f").range(0, 1).byDefault(v);
+        e.get = [] { return ValueList{0.f}; };
+        CHECK(!std::move(invalid).mount(t) && !t.find("/invalid"));
+    }
+    float x = 0;
+    Declaration valid("/valid");
+    auto &e = valid.add("/valid/x", Kind::Parameter, "f").range(0, 1).byDefault(0.5f);
+    e.get = [&] { return ValueList{x}; };
+    e.set = [&](const ValueList &v) {
+        x = float(*v[0].number());
+        t.changed("/valid/x");
+        return true;
+    };
+    auto handle = std::move(valid).mount(t);
+    int events = 0;
+    t.addObserver([&](const auto &, const auto &) { ++events; });
+    CHECK(handle && t.reset("/valid/x") && events == 1 && x == 0.5f);
+}
+
 void bindings()
 {
     Tree t;
+    int count = 0;
+    t.addObserver([&, calls = 0](const Node &, const ValueList &) mutable {
+        if (!calls) t.addObserver([](const Node &, const ValueList &) {});
+        count = ++calls;
+    });
+    t.add("/probe");
+    t.setLocked("/probe", true);
+    t.setLocked("/probe", false);
+    CHECK(count == 2); // a subscription change inside a callback preserves its state
     Strip strip;
     int changes = 0;
     t.addObserver([&](const Node &, const ValueList &) { ++changes; });
@@ -175,6 +220,7 @@ int main()
 {
     observers();
     batches();
+    invariants();
     bindings();
     return pxs_test::finish("tree_model");
 }

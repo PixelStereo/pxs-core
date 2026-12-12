@@ -1,3 +1,5 @@
+include(module_graph.cmake)
+
 function(pxs_core_test name)
     add_executable(${name}_test ${name}_test.cpp)
     target_link_libraries(${name}_test PRIVATE ${ARGN})
@@ -103,5 +105,22 @@ if(TARGET pxs-headless)
         add_test(NAME headless_roundtrip COMMAND Python3::Interpreter
                  ${CMAKE_CURRENT_SOURCE_DIR}/headless_roundtrip.py $<TARGET_FILE:pxs-headless>)
         set_tests_properties(headless_roundtrip PROPERTIES TIMEOUT 25)
+    endif()
+endif()
+
+add_executable(tree_dispatch_bench EXCLUDE_FROM_ALL ../bench/tree_dispatch.cpp)
+target_link_libraries(tree_dispatch_bench PRIVATE pxs-core::tree_osc)
+
+if(TARGET pxs-core::net)
+    add_executable(tree_endurance EXCLUDE_FROM_ALL endurance.cpp)
+    target_link_libraries(tree_endurance PRIVATE pxs-core::net)
+    set(PXS_LIBOSSIA_SDK "" CACHE PATH "Optional ossia-cpp SDK root with include and lib directories")
+    if(PXS_LIBOSSIA_SDK)
+        find_library(OSSIA_LIBRARY ossia PATHS "${PXS_LIBOSSIA_SDK}/lib" NO_DEFAULT_PATH REQUIRED)
+        add_executable(ossia_interop ossia_interop.cpp)
+        target_include_directories(ossia_interop SYSTEM PRIVATE "${PXS_LIBOSSIA_SDK}/include")
+        target_link_libraries(ossia_interop PRIVATE pxs-core::net "${OSSIA_LIBRARY}")
+        add_test(NAME ossia_interop COMMAND ossia_interop)
+        set_tests_properties(ossia_interop PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     endif()
 endif()

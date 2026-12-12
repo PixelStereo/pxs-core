@@ -23,6 +23,8 @@
 #include <pxs/core/value.h>
 
 #include <functional>
+#include <thread>
+#include <cassert>
 #include <map>
 #include <memory>
 #include <optional>
@@ -57,7 +59,7 @@ public:
     std::string path() const; // "/layer/1/opacity"; the root is "/"
     Node *parent() const { return m_parent; }
     Node *child(const std::string &name) const;
-    const std::map<std::string, std::unique_ptr<Node>> &children() const { return m_children; }
+    const std::map<std::string, std::unique_ptr<Node>, std::less<>> &children() const { return m_children; }
     Parameter *parameter() const { return static_cast<Parameter *>(m_owner.get()); } // when it was declared through a Parameter
 
     // What it is, as OSCQuery says it
@@ -113,13 +115,14 @@ private:
     Kind m_kind = Kind::Parameter;
     std::string m_name;
     Node *m_parent = nullptr;
-    std::map<std::string, std::unique_ptr<Node>> m_children;
+    std::map<std::string, std::unique_ptr<Node>, std::less<>> m_children;
     std::shared_ptr<void> m_owner; // erased deleter, supplied by show_control
     friend class Declaration;
     std::shared_ptr<void> m_mount;
     friend class Binding;
     std::shared_ptr<void> m_writeTarget; // allocated on first queued write, invalidated on rebind
     std::function<bool()> m_animationAllowed;
+    mutable std::optional<ValueList> m_lastSignal;
     bool m_compareWrites = false;
 };
 
@@ -127,6 +130,7 @@ class Tree
 {
 public:
     Tree() = default;
+    bool onThread() const { return m_ownerThread == std::this_thread::get_id(); }
     Tree(const Tree &) = delete;
     Tree &operator=(const Tree &) = delete;
 
@@ -167,14 +171,13 @@ public:
     void setOutput(std::function<void(const osc::Message &)> output);
     enum class Change { Added, Removed, Cleared, Updated };
     using StructureObserver = std::function<void(const std::string &, Change)>;
-    void setStructureObserver(StructureObserver observer);
     int addStructureObserver(StructureObserver observer);
     void removeStructureObserver(int id);
     bool metadataChanged(const std::string &path);
 
     class Update {
         friend class Tree;
-        explicit Update(Tree &tree) : m_tree(tree) { ++tree.m_depth; }
+        explicit Update(Tree &tree) : m_tree(tree) { assert(tree.onThread()); ++tree.m_depth; }
         Tree &m_tree;
     public:
         Update(const Update &) = delete;
@@ -193,6 +196,7 @@ public:
     // The locks are saved with what the application saves: the addresses of the locked nodes. A lock set before its node exists (the
     // node is made later) is kept and applied when it is added.
     std::vector<std::string> lockedPaths() const;
+    // Replace all current and pending locks. An empty snapshot unlocks everything.
     void setLockedPaths(const std::vector<std::string> &paths);
     bool reset(const std::string &path) const; // false: no such node, locked, or nothing to reset (the reset is the DEFAULT_VALUE written)
     // What an application's tree must have, the same for every one (what a client counts on). Every node with a value says its TYPE and
@@ -210,22 +214,42 @@ public:
     bool changed(const std::string &path) const;
 
 private:
+    template<class Setter> WriteResult invoke(const Node &target, Setter setter) const;
     void notify(const Node &node, const ValueList &args = {}) const;
 
+    const std::thread::id m_ownerThread = std::this_thread::get_id();
     Node m_root;
     std::vector<std::string> m_pendingLocks;
     std::function<void(const Node &, const ValueList &)> m_output;
-    std::map<int, std::shared_ptr<StructureObserver>> m_listeners; // slot zero is setStructureObserver
+    // Dispatch keeps a snapshot. Mutations copy handles, never stateful callbacks.
+    template<class Callback>
+    struct Subscribers {
+        using Entries = std::map<int, std::shared_ptr<Callback>>;
+        std::shared_ptr<Entries> entries;
+
+        void add(int id, Callback callback)
+        {
+            if (!entries) entries = std::make_shared<Entries>();
+            else if (entries.use_count() > 1) entries = std::make_shared<Entries>(*entries);
+            entries->emplace(id, std::make_shared<Callback>(std::move(callback)));
+        }
+
+        void remove(int id)
+        {
+            if (!entries || !entries->contains(id)) return;
+            if (entries.use_count() > 1) entries = std::make_shared<Entries>(*entries);
+            entries->erase(id);
+        }
+    };
+    Subscribers<StructureObserver> m_listeners;
+    Subscribers<Observer> m_observers;
     unsigned m_depth = 0;
     std::map<std::string, Change> m_pending;
     void publish(const std::string &path, Change change);
     void dispatch(const std::string &path, Change change);
-    // Copy on write: a fired signal (thousands a second) takes one reference, not a copy of the list
-    std::shared_ptr<const std::vector<std::pair<int, Observer>>> m_observers;
     int m_nextObserver = 1;
     mutable const Node *m_applying = nullptr; // the node apply() is writing
     mutable bool m_applyNotified = false;
-    mutable std::map<std::string, ValueList> m_fired; // what fireIfChanged fired last, by path
 };
 
 // The OSC type tag of a parameter ("f", "i", "T" for a switch, "s", "N" for an action)

@@ -2,26 +2,23 @@
 
 namespace pxs::core::tree {
 
-void Tree::setStructureObserver(StructureObserver observer)
-{
-    if (observer) m_listeners[0] = std::make_shared<StructureObserver>(std::move(observer));
-    else m_listeners.erase(0);
-}
-
 int Tree::addStructureObserver(StructureObserver observer)
 {
+    assert(onThread());
     const int id = m_nextObserver++;
-    m_listeners.emplace(id, std::make_shared<StructureObserver>(std::move(observer)));
+    m_listeners.add(id, std::move(observer));
     return id;
 }
 
 void Tree::removeStructureObserver(int id)
 {
-    if (id > 0) m_listeners.erase(id);
+    assert(onThread());
+    m_listeners.remove(id);
 }
 
 bool Tree::metadataChanged(const std::string &path)
 {
+    assert(onThread());
     const auto *node = find(path);
     if (!node) return false;
     publish(node->path(), Change::Updated);
@@ -30,9 +27,9 @@ bool Tree::metadataChanged(const std::string &path)
 
 void Tree::dispatch(const std::string &path, Change change)
 {
-    // A listener can detach itself, replace the compatibility slot or subscribe another listener.
-    const auto listeners = m_listeners;
-    for (const auto &[id, listener] : listeners)
+    const auto listeners = m_listeners.entries;
+    if (!listeners) return;
+    for (const auto &[id, listener] : *listeners)
         if (*listener) (*listener)(path, change);
 }
 

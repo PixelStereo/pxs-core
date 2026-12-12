@@ -31,7 +31,7 @@ void aParameterIsDescribed()
     t.add("/mix/level", std::move(p));
     CHECK_EQ(describeJson(t, "/mix/level"),
              std::string("{\"ACCESS\":3,\"CLIPMODE\":[\"both\"],\"DEFAULT_VALUE\":[1.0],\"FULL_PATH\":\"/mix/level\","
-                         "\"RANGE\":[{\"MAX\":2.0,\"MIN\":0.0}],\"TYPE\":\"f\",\"UNIT\":[\"gain.db\"],\"VALUE\":[0.5]}"));
+                         "\"RANGE\":[{\"MAX\":2.0,\"MIN\":0.0}],\"STEP_SIZE\":0.01,\"TYPE\":\"f\",\"UNIT\":[\"gain.db\"],\"VALUE\":[0.5]}"));
 }
 
 void aContainerHasItsContents()
@@ -146,7 +146,7 @@ void hostInfoSaysWhatIsSupported()
              std::string("{\"EXTENSIONS\":{\"VALUE\":true},\"NAME\":\"Other\",\"OSC_PORT\":9000,\"OSC_TRANSPORT\":\"UDP\",\"X\":1}")); // `more` wins
     CHECK(hostInfoJson("App", 1, "not json", "[1]").find("\"EXTENSIONS\":{}") != std::string::npos);
     const std::string ext = defaultExtensionsJson();
-    for (const char *key : {"ACCESS", "VALUE", "RANGE", "DESCRIPTION", "CLIPMODE", "PXS_LOCKED", "TAGS", "EXTENDED_TYPE", "UNIT", "DEFAULT_VALUE"})
+    for (const char *key : {"ACCESS", "VALUE", "RANGE", "STEP_SIZE", "DESCRIPTION", "CLIPMODE", "PXS_LOCKED", "TAGS", "EXTENDED_TYPE", "UNIT", "DEFAULT_VALUE"})
         CHECK(ext.find(std::string("\"") + key + "\":true") != std::string::npos);
 }
 

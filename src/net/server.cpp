@@ -311,8 +311,14 @@ bool OscService::start(const ServiceOptions &options)
         if (readable) s.accept();
     });
     s.tree.setOutput([&s](const osc::Message &m) { s.onLoop([&s, m] { s.output(m); }); });
-    s.observer = s.tree.addObserver([&s](const tree::Node &n, const ValueList &args) { s.changed(n, args); });
-    s.structureObserver = s.tree.addStructureObserver([&s](const std::string &path, tree::Tree::Change change) { s.structure(path, change); });
+    // A prior observer can stop or destroy this service during the same dispatch.
+    const std::weak_ptr<int> run = s.alive;
+    s.observer = s.tree.addObserver([&s, run](const tree::Node &n, const ValueList &args) {
+        if (!run.expired()) s.changed(n, args);
+    });
+    s.structureObserver = s.tree.addStructureObserver([&s, run](const std::string &path, tree::Tree::Change change) {
+        if (!run.expired()) s.structure(path, change);
+    });
     if (options.announce && !options.localOnly)
         s.announcer.start(s.name, {{"_oscjson._tcp", s.httpPort}, {"_osc._udp", s.oscPort}});
     say("OSC on UDP " + std::to_string(s.oscPort) + ", OSCQuery on HTTP " + std::to_string(s.httpPort));

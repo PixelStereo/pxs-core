@@ -37,6 +37,7 @@ void theProposalsRequests()
     CHECK(d.get("/").body.find("\"CONTENTS\"") != std::string::npos);
     CHECK_EQ(d.get("").status, 200); // an empty target is the root
     CHECK_EQ(d.get("/level?VALUE#nose").body, std::string("{\"VALUE\":[0.5]}")); // a fragment is disregarded
+    CHECK_EQ(d.get("/?HOST_INFO=1").body, d.get("/?HOST_INFO").body); // libossia mirror
     CHECK_EQ(d.get("/foo?HOST_INFO").body, d.get("/?HOST_INFO").body);             // the path of HOST_INFO is irrelevant
 }
 

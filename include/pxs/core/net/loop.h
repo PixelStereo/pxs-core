@@ -20,9 +20,9 @@ using Handle = int;
 class Loop {
 public:
     using Task = std::function<void()>;
-    using Poster = std::function<void(Task)>;
+    using Poster = std::function<bool(Task)>;
 
-    Loop(); // belongs to the thread that made it until another one runs it
+    explicit Loop(std::size_t capacity = 4096); // belongs to the thread that made it until another one runs it
     ~Loop();
     Loop(const Loop &) = delete;
     Loop &operator=(const Loop &) = delete;
@@ -36,7 +36,8 @@ public:
     int every(int ms, Task task);
     void cancel(int timer);
 
-    void post(Task task);  // from any thread
+    bool post(Task task); // false when full or closed, never blocks waiting for space
+    std::size_t dropped() const;
     Poster poster() const; // the same, safe to keep once the loop is gone (the task is then dropped)
     bool onThread() const; // this thread is the loop's
 
