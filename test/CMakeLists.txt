@@ -94,3 +94,14 @@ if(TARGET pxs_c)
     add_custom_command(TARGET c_api_shared_test POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:pxs_c> $<TARGET_FILE_DIR:c_api_shared_test>)
     add_test(NAME c_api_shared COMMAND c_api_shared_test)
 endif()
+
+if(TARGET pxs-headless)
+    add_test(NAME headless_cli COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:pxs-headless>
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/headless_cli.cmake)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME headless_roundtrip COMMAND Python3::Interpreter
+                 ${CMAKE_CURRENT_SOURCE_DIR}/headless_roundtrip.py $<TARGET_FILE:pxs-headless>)
+        set_tests_properties(headless_roundtrip PROPERTIES TIMEOUT 25)
+    endif()
+endif()

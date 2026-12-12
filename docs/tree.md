@@ -139,3 +139,13 @@ there is no rollback. Value notifications are independent. Events describe final
 - Clearing supersedes the whole batch. A single Cleared at / tells clients to reread the final tree, including any rebuild.
 - Outside a group, plain `add` immediately announces creation. Use a group when filling a node by hand. Helpers for
   parameters, actions, signals and mounts group their initialization automatically.
+
+### Dispatch across threads
+
+Create the tree and prepare each queued write on its owner thread. The destination must already exist and
+be writable. A producer can pass the callable to a copy of `net::Loop::poster()` captured on that thread.
+The owner loop runs it and checks the current lock. With Qt, use a queued invocation on the owner object.
+Do not read the tree from the producer. Publish copied values or immutable snapshots to other threads.
+A queued write expires when its mount or its target disappears, including replacement of a nested mount.
+For manual callbacks, remove and recreate the node when switching owners. Assigning a new function to
+`node.set` directly does not change the node's identity.

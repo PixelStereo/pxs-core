@@ -70,6 +70,8 @@ public:
     // CONTENTS of its node, and it does not make a parameter a container: the parameter stays a value, with its VALUE
     bool attached = false;
     std::function<bool()> reset;            // puts the default back (a parameter with a default; empty: nothing to reset)
+    std::optional<double> step; // UI increment, independent of write conversion
+    void setChoices(const std::vector<std::string> &choices);
     std::vector<ArgRange> range;            // one entry per argument
     // What a client may be told besides: one entry per argument ("" for none), and the node's tags
     std::vector<std::string> extendedType;  // EXTENDED_TYPE: what each argument is ("color.rgb.r")
@@ -115,6 +117,8 @@ private:
     std::shared_ptr<void> m_owner; // erased deleter, supplied by show_control
     friend class Declaration;
     std::shared_ptr<void> m_mount;
+    friend class Binding;
+    std::shared_ptr<void> m_writeTarget; // allocated on first queued write, invalidated on rebind
     std::function<bool()> m_animationAllowed;
     bool m_compareWrites = false;
 };

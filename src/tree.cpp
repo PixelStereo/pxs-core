@@ -61,6 +61,14 @@ Node &Tree::add(const std::string &path)
     return *node;
 }
 
+void Node::setChoices(const std::vector<std::string> &choices)
+{
+    range.resize(1);
+    auto &arg = range.front();
+    arg = {};
+    for (const auto &key : choices) arg.vals.emplace_back(key);
+}
+
 void Node::clearBinding()
 {
     get = {};
@@ -70,8 +78,10 @@ void Node::clearBinding()
     m_compareWrites = false;
     m_animationAllowed = {};
     m_owner.reset();
+    m_writeTarget.reset();
     capturable = true;
     range.clear();
+    step.reset();
     clip.clear();
     extendedType.clear();
     unit.clear();

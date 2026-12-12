@@ -87,11 +87,8 @@ Node &Tree::add(const std::string &path, std::unique_ptr<Parameter> parameter)
     if (!extended.empty()) node.extendedType = {extended};
     if (!info.unit.empty()) node.unit = {info.unit};
     if (readable && !info.defaultValue.isNil()) node.defaultValue = [p] { return ValueList{p->info().defaultValue}; };
-    if (info.type == ParamInfo::Type::Choice) {
-        ArgRange keys;
-        for (const std::string &key : info.choices) keys.vals.emplace_back(key);
-        node.range = {keys};
-    }
+    if (info.type == ParamInfo::Type::Choice) node.setChoices(info.choices);
+    if (info.isNumber() && info.step > 0) node.step = info.step;
     if (!readable) node.get = nullptr;
     else node.get = [p] { return ValueList{p->value()}; };
     node.set = [p](const ValueList &args) {

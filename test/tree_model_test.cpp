@@ -75,7 +75,12 @@ void batches()
 
 struct Options {
     bool mute = false;
-    static void describe(auto &b) { b.field("mute", &Options::mute); }
+    std::string mode = "a";
+    static void describe(auto &b)
+    {
+        b.field("mute", &Options::mute);
+        b.field("mode", &Options::mode).choices({"a", "b"}).byDefault("a");
+    }
 };
 struct Base {
     int index = 0;
@@ -89,7 +94,7 @@ struct Strip : Base {
     {
         b.template base<Base>();
         b.child("options", &Strip::options);
-        auto &gainField = b.field("level", &Strip::gain).range(0, 1).byDefault(0.5f);
+        auto &gainField = b.field("level", &Strip::gain).range(0, 1).step(0.01).byDefault(0.5f);
         gainField.animate = true;
         b.property("percent", [](Strip &s) { return s.gain * 100; }, [](Strip &s, float value) {
             if (value < 0 || value > 100) return false;
@@ -113,6 +118,10 @@ void bindings()
     CHECK(t.write("/mix/42/level", {1.f}) == WriteResult::Unchanged);
     CHECK(t.write("/mix/42/percent", {-1}) == WriteResult::Rejected);
     CHECK(strip.gain == 1 && changes == 1);
+    CHECK(t.find("/mix/42/level")->step == 0.01);
+    CHECK(t.write("/mix/42/options/mode", {"z"}) == WriteResult::Rejected);
+    CHECK(t.write("/mix/42/options/mode", {"b"}) == WriteResult::Changed);
+    CHECK(t.reset("/mix/42/options/mode") && strip.options.mode == "a");
     CHECK(t.reset("/mix/42/level") && strip.gain == 0.5f);
     CHECK(t.write("/mix/42/percent", {25}) == WriteResult::Changed && strip.gain == 0.25f);
     CHECK(t.write("/mix/42/slot", {4}) == WriteResult::Changed && strip.index == 4);
@@ -120,6 +129,19 @@ void bindings()
     CHECK(t.write("/mix/42/go", {}) == WriteResult::Changed && strip.calls == 1);
     CHECK(t.fire("/mix/42/peak", {1.f}));
     CHECK(!tree::bind(t, "/mix/42", strip));
+    Strip child;
+    auto absent = handle.queuedWrite("child/level", {0.5f});
+    auto nested = tree::bind(t, "/mix/42/child", child);
+    CHECK(absent() == WriteResult::Rejected);
+    auto stale = handle.queuedWrite("child/level", {0.75f});
+    CHECK(stale() == WriteResult::Changed && child.gain == 0.75f);
+    nested.reset();
+    Strip next;
+    auto current = tree::bind(t, "/mix/42/child", next);
+    CHECK(current && stale() == WriteResult::Rejected && next.gain == 0);
+    auto retyped = handle.queuedWrite("child/level", {1.f});
+    t.addAction("/mix/42/child/level", "f", [](const auto &) { return true; });
+    CHECK(retyped() == WriteResult::Rejected);
     auto queued = handle.queuedWrite("level", {0.f});
     t.remove("/mix/42");
     CHECK(!handle);
