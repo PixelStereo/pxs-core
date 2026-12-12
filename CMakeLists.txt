@@ -225,6 +225,7 @@ if(PXS_CORE_BUILD_NET)
     # An application without a user interface, on pxs-core alone: serve, browse, discover, run a timecode
     add_executable(pxs-headless tools/pxs_headless.cpp)
     target_link_libraries(pxs-headless PRIVATE pxs-core::net pxs-core::timecode)
+    target_include_directories(pxs-headless SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     pxs_core_harden(pxs-headless)
     if(TARGET pxs-core::rtmidi) # MTC in and out
         target_link_libraries(pxs-headless PRIVATE pxs-core::rtmidi)
@@ -259,6 +260,7 @@ endif()
 
 if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_net)
+        install(TARGETS pxs-headless RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
         install(TARGETS pxs_core_net EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
     if(TARGET pxs_core_audio)

@@ -1,3 +1,4 @@
+#include <pxs/core/tree/bind.h>
 // The server, the client and the announcement over real sockets of this machine
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
@@ -119,8 +120,38 @@ static void announceAndDiscover()
     CHECK(loop.runUntil([&] { return lost; }, 3000));
 }
 
+static void queuedWritesRunOnTheOwner()
+{
+    net::Loop loop;
+    tree::Tree t;
+    tree::Declaration d("/effect");
+    bool called = false;
+    d.add("/effect/go", tree::Kind::Action, "N").set = [&](const ValueList &) {
+        CHECK(loop.onThread());
+        called = true;
+        return true;
+    };
+    auto registration = std::move(d).mount(t);
+    auto submit = [&] {
+        std::thread producer([post = loop.poster(), write = registration.queuedWrite("go", {})] {
+            post(write);
+        });
+        producer.join();
+    };
+    submit();
+    CHECK(!called);
+    CHECK(loop.runUntil([&] { return called; }, 1000));
+    called = false;
+    submit();
+    registration.reset();
+    bool drained = false;
+    loop.post([&] { drained = true; });
+    CHECK(loop.runUntil([&] { return drained; }, 1000) && !called);
+}
+
 int main()
 {
+    queuedWritesRunOnTheOwner();
     serveAndConsume();
     announceAndDiscover();
     return pxs_test::finish("net");
