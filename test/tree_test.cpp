@@ -243,7 +243,7 @@ void structureIsTold()
 {
     Tree t;
     std::vector<std::string> log;
-    t.setStructureObserver([&](const std::string &p, Tree::Change c) { log.push_back(p + " " + std::to_string(int(c))); });
+    t.addStructureObserver([&](const std::string &p, Tree::Change c) { log.push_back(p + " " + std::to_string(int(c))); });
     t.add("/x/y/z");
     t.add("/x/y/z"); // already there: nothing to tell
     t.add("/x/w");

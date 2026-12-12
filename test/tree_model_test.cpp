@@ -11,9 +11,9 @@ using Log = std::vector<std::pair<std::string, Change>>;
 void observers()
 {
     Tree t;
-    int legacy = 0, once = 0, late = 0;
+    int first = 0, once = 0, late = 0;
     Log log;
-    t.setStructureObserver([&](const auto &, Change) { ++legacy; });
+    const int firstId = t.addStructureObserver([&](const auto &, Change) { ++first; });
     int id = 0;
     id = t.addStructureObserver([&](const auto &, Change) {
         ++once;
@@ -22,13 +22,13 @@ void observers()
     });
     t.addStructureObserver([&](const auto &path, Change c) { log.emplace_back(path, c); });
     t.add("/a/b");
-    CHECK(once == 1 && late == 0 && legacy == 1);
-    t.setStructureObserver({});
+    CHECK(once == 1 && late == 0 && first == 1);
+    t.removeStructureObserver(firstId);
     t.addSignal("/a/b");
     t.remove("/a/b");
     CHECK(!t.metadataChanged("/a/b"));
     t.clear();
-    CHECK(once == 1 && late == 3 && legacy == 1);
+    CHECK(once == 1 && late == 3 && first == 1);
     CHECK((log == Log{{"/a", Change::Added}, {"/a/b", Change::Updated}, {"/a/b", Change::Removed}, {"/", Change::Cleared}}));
 }
 
@@ -109,6 +109,15 @@ struct Strip : Base {
 void bindings()
 {
     Tree t;
+    int count = 0;
+    t.addObserver([&, calls = 0](const Node &, const ValueList &) mutable {
+        if (!calls) t.addObserver([](const Node &, const ValueList &) {});
+        count = ++calls;
+    });
+    t.add("/probe");
+    t.setLocked("/probe", true);
+    t.setLocked("/probe", false);
+    CHECK(count == 2); // a subscription change inside a callback preserves its state
     Strip strip;
     int changes = 0;
     t.addObserver([&](const Node &, const ValueList &) { ++changes; });

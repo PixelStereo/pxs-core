@@ -115,8 +115,8 @@ C API. Preset paths remain absolute.
 
 ## Structure and publication
 
-`addStructureObserver` returns an id for `removeStructureObserver`. The legacy `setStructureObserver` replaces its own
-slot only. Callbacks run synchronously on the application thread, in registration order after the legacy slot.
+`addStructureObserver` returns an id for `removeStructureObserver`. Retain each id and remove it when its consumer stops.
+Callbacks run synchronously on the application thread in registration order.
 The listener snapshot is fixed per event. Subscribing or unsubscribing during dispatch affects subsequent events.
 Callbacks may query the tree. Defer topology edits and destruction until the current callback or write returns.
 Callbacks must not throw. Serialize access on the owner thread.

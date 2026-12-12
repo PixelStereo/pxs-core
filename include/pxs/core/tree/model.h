@@ -167,7 +167,6 @@ public:
     void setOutput(std::function<void(const osc::Message &)> output);
     enum class Change { Added, Removed, Cleared, Updated };
     using StructureObserver = std::function<void(const std::string &, Change)>;
-    void setStructureObserver(StructureObserver observer);
     int addStructureObserver(StructureObserver observer);
     void removeStructureObserver(int id);
     bool metadataChanged(const std::string &path);
@@ -215,13 +214,32 @@ private:
     Node m_root;
     std::vector<std::string> m_pendingLocks;
     std::function<void(const Node &, const ValueList &)> m_output;
-    std::map<int, std::shared_ptr<StructureObserver>> m_listeners; // slot zero is setStructureObserver
+    // Dispatch keeps a snapshot. Mutations copy handles, never stateful callbacks.
+    template<class Callback>
+    struct Subscribers {
+        using Entries = std::map<int, std::shared_ptr<Callback>>;
+        std::shared_ptr<Entries> entries;
+
+        void add(int id, Callback callback)
+        {
+            if (!entries) entries = std::make_shared<Entries>();
+            else if (entries.use_count() > 1) entries = std::make_shared<Entries>(*entries);
+            entries->emplace(id, std::make_shared<Callback>(std::move(callback)));
+        }
+
+        void remove(int id)
+        {
+            if (!entries || !entries->contains(id)) return;
+            if (entries.use_count() > 1) entries = std::make_shared<Entries>(*entries);
+            entries->erase(id);
+        }
+    };
+    Subscribers<StructureObserver> m_listeners;
+    Subscribers<Observer> m_observers;
     unsigned m_depth = 0;
     std::map<std::string, Change> m_pending;
     void publish(const std::string &path, Change change);
     void dispatch(const std::string &path, Change change);
-    // Copy on write: a fired signal (thousands a second) takes one reference, not a copy of the list
-    std::shared_ptr<const std::vector<std::pair<int, Observer>>> m_observers;
     int m_nextObserver = 1;
     mutable const Node *m_applying = nullptr; // the node apply() is writing
     mutable bool m_applyNotified = false;

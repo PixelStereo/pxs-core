@@ -167,7 +167,8 @@ bool Tree::remove(const std::string &path)
     const bool removed = node->m_parent->m_children.erase(node->m_name) > 0;
     if (removed) { // what it fired last is not what it will fire first, when it comes back
         m_fired.erase(removedPath);
-        for (auto it = m_fired.lower_bound(removedPath + '/'); it != m_fired.end() && it->first.compare(0, removedPath.size() + 1, removedPath + '/') == 0;)
+        const auto prefix = removedPath + '/';
+        for (auto it = m_fired.lower_bound(prefix); it != m_fired.end() && it->first.starts_with(prefix);)
             it = m_fired.erase(it);
     }
     if (removed) publish(removedPath, Change::Removed);
@@ -204,28 +205,24 @@ WriteResult Tree::write(const std::string &path, const ValueList &args) const
 
 int Tree::addObserver(Observer observer)
 {
-    auto next = std::make_shared<std::vector<std::pair<int, Observer>>>(m_observers ? *m_observers : std::vector<std::pair<int, Observer>>());
-    next->emplace_back(m_nextObserver, std::move(observer));
-    m_observers = next;
-    return m_nextObserver++;
+    const int id = m_nextObserver++;
+    m_observers.add(id, std::move(observer));
+    return id;
 }
 
 void Tree::removeObserver(int id)
 {
-    if (!m_observers) return;
-    auto next = std::make_shared<std::vector<std::pair<int, Observer>>>();
-    for (const auto &entry : *m_observers)
-        if (entry.first != id) next->push_back(entry);
-    m_observers = next;
+    m_observers.remove(id);
 }
 
 void Tree::notify(const Node &node, const ValueList &args) const
 {
     if (&node == m_applying) m_applyNotified = true;
-    if (!m_observers || m_observers->empty()) return;
-    const auto observers = m_observers; // an observer may add or remove observers: it sees the list as it was
+    const auto observers = m_observers.entries;
+    if (!observers || observers->empty()) return;
     const ValueList value = args.empty() && node.get && node.kind() == Kind::Parameter ? node.get() : args;
-    for (const auto &entry : *observers) entry.second(node, value);
+    for (const auto &[id, observer] : *observers)
+        if (*observer) (*observer)(node, value);
 }
 
 bool Tree::setLocked(const std::string &path, bool locked)
