@@ -73,7 +73,7 @@ Binding Declaration::mount(Tree &tree) &&
         if (e.initial) {
             const auto &v = *e.initial;
             const auto n = v.number();
-            const bool validNumber = numeric && n && !v.is<bool>() && std::isfinite(*n)
+            const bool validNumber = numeric && n && !v.is<bool>() && !v.is<std::string>() && std::isfinite(*n)
                 && (e.type != "i" || (std::trunc(*n) == *n && *n >= INT32_MIN && *n <= INT32_MAX))
                 && (e.type != "f" || std::abs(*n) <= std::numeric_limits<float>::max())
                 && (!e.limits || (*n >= e.limits->first && *n <= e.limits->second));

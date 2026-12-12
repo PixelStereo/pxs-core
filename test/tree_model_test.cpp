@@ -121,7 +121,7 @@ void invariants()
     t.setLockedPaths({});
     CHECK(!t.add("/future").locked && t.lockedPaths().empty());
 
-    for (const auto &v : ValueList{2.f, "invalid", true, std::numeric_limits<double>::infinity()}) {
+    for (const auto &v : ValueList{2.f, "invalid", "0.5", true, std::numeric_limits<double>::infinity()}) {
         Declaration invalid("/invalid");
         auto &e = invalid.add("/invalid/x", Kind::Parameter, "f").range(0, 1).byDefault(v);
         e.get = [] { return ValueList{0.f}; };

@@ -157,6 +157,11 @@ int main()
     const auto before = mirror.signature();
     gain.step = 0.25;
     CHECK(mirror.load(describeJson(live)) && mirror.signature() != before);
+    CHECK(mirror.load(R"({"FULL_PATH":"/","TYPE":"[ff]","RANGE":[[{"MIN":0},{"MAX":1}]]})"));
+    const auto nested = mirror.signature();
+    CHECK(remoteNodeJson(mirror, "/").find(R"("range":[[{"MIN":0.0},{"MAX":1.0}]])") != std::string::npos);
+    CHECK(mirror.load(R"({"FULL_PATH":"/","TYPE":"[ff]","RANGE":[[{"MIN":0},{"MAX":2}]]})"));
+    CHECK(mirror.signature() != nested);
     aValueThatHoldsNodesIsAParameter();
     whatIsNotAParameter();
     momentaryActions();

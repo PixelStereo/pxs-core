@@ -137,10 +137,14 @@ void collect(const RemoteNode &n, std::vector<std::string> &out)
     for (const auto &c : n.children) collect(c.second, out);
 }
 
-std::string rangeText(const ArgRange &r)
+Json rangeJson(const ArgRange &r)
 {
     Json o = Json::object();
-    for (const auto &item : r.items) o["items"].push_back(rangeText(item));
+    if (!r.items.empty()) {
+        Json items = Json::array();
+        for (const auto &item : r.items) items.push_back(rangeJson(item));
+        return items;
+    }
     if (r.min) o["MIN"] = r.min->number().value_or(0.0);
     if (r.max) o["MAX"] = r.max->number().value_or(0.0);
     if (!r.vals.empty()) {
@@ -148,7 +152,7 @@ std::string rangeText(const ArgRange &r)
         for (const Value &x : r.vals) v.push_back(x.text());
         o["VALS"] = v;
     }
-    return o.dump();
+    return o;
 }
 
 void sign(const RemoteNode &n, std::string &out)
@@ -156,7 +160,7 @@ void sign(const RemoteNode &n, std::string &out)
     out += n.path + '|' + n.type + '|' + std::to_string(n.access) + '|' + n.kind + '|';
     out += Json::array({n.description, n.step.value_or(0), n.locked, n.clip, n.unit, n.extendedType, n.tags}).dump();
     if (!n.defaultValue.empty()) out += valuesJson(n.type, n.defaultValue);
-    for (const ArgRange &r : n.range) out += rangeText(r) + ',';
+    for (const ArgRange &r : n.range) out += rangeJson(r).dump() + ',';
     out += '\n';
     for (const auto &c : n.children) sign(c.second, out);
 }
@@ -311,6 +315,11 @@ std::string remoteNodeJson(const RemoteTree &tree, const std::string &path)
     o["kind"] = n->kind;
     if (n->step) o["step"] = *n->step;
     o["locked"] = n->locked;
+    if (!n->range.empty()) {
+        Json ranges = Json::array();
+        for (const auto &r : n->range) ranges.push_back(rangeJson(r));
+        o["range"] = std::move(ranges);
+    }
     o["units"] = n->unit;
     o["clip"] = n->clip;
     o["extendedTypes"] = n->extendedType;

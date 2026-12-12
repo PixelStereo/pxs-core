@@ -10,7 +10,7 @@
 
 namespace pxs::core::tree {
 
-// The description of a node and of everything below it (FULL_PATH, CONTENTS, ACCESS, TYPE, VALUE, RANGE, CLIPMODE, DESCRIPTION,
+// The description of a node and of everything below it (FULL_PATH, CONTENTS, ACCESS, TYPE, VALUE, RANGE, STEP_SIZE, CLIPMODE, DESCRIPTION,
 // EXTENDED_TYPE, UNIT, DEFAULT_VALUE, TAGS, PXS_LOCKED and the node's own attributes); "{}" when there is no such node.
 std::string describeJson(const Tree &tree, const std::string &path = "/");
 
