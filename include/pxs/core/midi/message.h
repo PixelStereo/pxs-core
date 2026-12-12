@@ -1,6 +1,6 @@
 #pragma once
 // The channel messages of MIDI that a control surface needs (control change, notes, pitch bend, program change): read from
-// the bytes a port delivers, and built for the bytes a port sends. No dependency beyond the C++17 standard library; the
+// the bytes a port delivers, and built for the bytes a port sends. No dependency beyond the C++20 standard library; the
 // ports themselves (CoreMIDI, WinMM, ALSA, …) are the platform's.
 #include <cstddef>
 #include <cstdint>

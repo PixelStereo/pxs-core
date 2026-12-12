@@ -16,7 +16,7 @@ bool TreeSink::write(const std::string &path, const ValueList &args)
 {
     const tree::Node *node = m_tree.find(path);
     if (!node || node->locked || (m_playback && m_playback->drives(path))) return false;
-    return m_tree.apply(path, args) > 0;
+    return m_tree.write(path, args) != tree::WriteResult::Rejected;
 }
 
 bool TreeSink::setNumber(std::uint64_t, const std::string &path, double value) { return write(path, {Value(value)}); }

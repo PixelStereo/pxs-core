@@ -1,6 +1,6 @@
 # pxs-core
 
-What Pixel Stereo applications have in common, in portable C++17, with no Qt: the **address space** they expose (parameters,
+What Pixel Stereo applications have in common, in portable C++20, with no Qt: the **address space** they expose (parameters,
 actions, signals), the **protocols** that drive it (OSC, OSCQuery, mDNS, MIDI, DMX), **timecode**, and the logic of what moves
 values (timelines, animations, filters, interactions). A command-line tool, a service or a gateway runs on pxs-core alone; the
 Qt applications use the same code through [pxs-qt](https://github.com/PixelStereo/pxs-qt), the Flutter ones through its C
@@ -36,6 +36,9 @@ them without `net`.
 | `pxs-core::physics` | `pxs/core/physics/physics.h` | the physics of a control's numbers: Interpolate and Mass-Spring (attraction, tension, friction, the bounce on the ends) |
 | `pxs-core::device` | `pxs/core/device/device.h` | the devices an application drives (OSCQuery, OSC, DMX 8 or 16 bits, MIDI): their addresses and ranges, ids kept across launches, JSON, and what a value is on each wire |
 | `pxs-core::value` | `pxs/core/value.h` | `Value`: the closed set of types of the address space (bool, ints, floats, string, vec2/3/4, blob) and its conversions |
+| `pxs-core::tree_model` | `pxs/core/tree/model.h`, `bind.h` | local namespace, typed C++ bindings and grouped structural notifications |
+| `pxs-core::tree_osc` | `pxs/core/tree/oscquery.h`, `osc_bridge.h`, `remote.h` | OSC and OSCQuery projection of the model |
+| `pxs-core::show_control` | `pxs/core/tree/parameter.h`, `preset.h` | parameter policy, presets and playback |
 | `pxs-core::tree` | `pxs/core/tree/tree.h`, `parameter.h` | the address space: `Tree`, `Node`, `Parameter` (parameters, actions, signals), OSC applied to it, locks, observers; the OSCQuery JSON of a tree (`oscquery.h`) presets (`preset.h`) and what an OSCQuery server answers to a request (`oscquery_server.h`) |
 | `pxs-core::timecode` | `pxs/core/timecode/timecode.h`, `clock.h`, `router.h` | SMPTE timecode (24, 25, 29.97 drop frame, 30), LTC and MTC, a clock made here or following what comes in, and the router of the outputs (the MIDI ports and audio devices are the application's) |
 | `pxs-core::audio` | `pxs/core/audio/audio.h` | optional (`PXS_CORE_BUILD_AUDIO`): the sound cards of the system through [miniaudio](https://github.com/mackron/miniaudio) (public domain or MIT-0): list the devices, open an input or an output (32-bit float), a lock-free ring between a device's callback and another clock |

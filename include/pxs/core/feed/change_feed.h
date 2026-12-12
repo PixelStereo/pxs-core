@@ -2,7 +2,7 @@
 // Who is told that something an OSC client can read has changed (the OSC feedback). Nothing polls: what writes a parameter,
 // a control or a layer's state says so, the one who listens (if any) hears it, and reads only what was named.
 //
-// Header-only, no dependency beyond the C++17 standard library. One listener at a time.
+// Header-only, no dependency beyond the C++20 standard library. One listener at a time.
 //
 // Threads: the notifications (`parameter`, `layer`, `address`) may come from any thread, often with the writer's lock held:
 // the listener must only note what happened and return, and must not call `observe` or `ignore` from inside a callback

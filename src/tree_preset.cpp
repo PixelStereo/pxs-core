@@ -1,18 +1,25 @@
 #include <pxs/core/tree/preset.h>
 #include <pxs/core/timeline/timeline.h>
 
-#include <nlohmann/json.hpp>
+#include "tree_value_json.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace pxs::core::tree {
 
-std::string nodeValueJson(const Node &n); // tree_oscquery.cpp
-
 namespace {
 
 using Json = nlohmann::json;
+
+// Used by the presets: the VALUE of a node as a JSON array ("" when it has none)
+std::string nodeValueJson(const Node &n)
+{
+    if (n.type.empty() || !(n.access & 1) || !n.get) return {};
+    const ValueList v = n.get();
+    if (v.empty()) return {};
+    return json_detail::valuesJsonOf(n.type, v).dump(-1, ' ', false, Json::error_handler_t::replace);
+}
 
 // An OSCQuery value as the arguments of an OSC message: nested arrays flattened, as the type tags have them. Every number is a
 // double (JSON has one number type), as it was in the Qt tree.
@@ -134,7 +141,7 @@ Preset Preset::fromJson(const std::string &text)
 
 bool isPresetParameter(const Node &node)
 {
-    return node.kind() == Kind::Parameter && node.access == 3 && node.get && node.set
+    return node.capturable && node.kind() == Kind::Parameter && node.access == 3 && node.get && node.set
         && (!node.parameter() || node.parameter()->isPresetValue());
 }
 
@@ -191,7 +198,7 @@ RecallResult recall(Tree &tree, const Preset &preset, AnimationStore *animations
             ++r.locked;
             continue;
         }
-        if (tree.apply(n->path(), arguments(entry.second)) > 0) ++r.applied;
+        if (tree.write(n->path(), arguments(entry.second)) != WriteResult::Rejected) ++r.applied;
         else ++r.missing; // refused: a value that does not fit
     }
     if (animations) {
@@ -223,7 +230,7 @@ RecallResult recall(Tree &tree, const Preset &preset, AnimationStore *animations
             ++r.locked;
             continue;
         }
-        if (tree.apply(n->path(), arguments(a.args)) > 0) ++r.actions;
+        if (tree.write(n->path(), arguments(a.args)) != WriteResult::Rejected) ++r.actions;
         else ++r.missing;
     }
     return r;
@@ -295,7 +302,7 @@ void PresetPlayback::advance(Tree &tree, double seconds)
             continue;
         }
         if (job.elapsed >= job.delay + job.time) {
-            tree.apply(path, arguments(job.to));
+            tree.write(path, arguments(job.to));
             it = m_jobs.erase(it);
             continue;
         }
@@ -311,7 +318,7 @@ void PresetPlayback::advance(Tree &tree, double seconds)
                     && a[i].is_number() && b[i].is_number();
                 if (numeric) from[i] = Value(a[i].get<double>() + (b[i].get<double>() - a[i].get<double>()) * fraction);
             }
-            if (numeric) tree.apply(path, from);
+            if (numeric) tree.write(path, from);
         }
         ++it;
     }

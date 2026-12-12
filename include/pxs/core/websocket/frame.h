@@ -1,6 +1,6 @@
 #pragma once
 // The frames of a WebSocket (RFC 6455) as a small server or client needs them: text, binary and control frames, no fragmentation,
-// no extensions. A client's frames are masked, a server's are not. No dependency beyond the C++17 standard library.
+// no extensions. A client's frames are masked, a server's are not. No dependency beyond the C++20 standard library.
 #include <cstddef>
 #include <cstdint>
 #include <string>

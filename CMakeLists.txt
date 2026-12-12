@@ -55,7 +55,7 @@ function(pxs_core_module name)
     add_library(pxs-core::${name} ALIAS pxs_core_${name})
     set_target_properties(pxs_core_${name} PROPERTIES EXPORT_NAME ${name} POSITION_INDEPENDENT_CODE ON
                           CXX_EXTENSIONS OFF)
-    target_compile_features(pxs_core_${name} PUBLIC cxx_std_17)
+    target_compile_features(pxs_core_${name} PUBLIC cxx_std_20)
     target_include_directories(pxs_core_${name} PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
@@ -78,13 +78,29 @@ pxs_core_module(value
     SOURCES src/value.cpp
     HEADERS include/pxs/core/value.h)
 
-pxs_core_module(tree
-    SOURCES src/tree.cpp src/tree_parameter.cpp src/tree_osc_bridge.cpp src/tree_oscquery.cpp src/tree_oscquery_server.cpp src/tree_preset.cpp src/tree_remote.cpp
-    HEADERS include/pxs/core/tree/tree.h include/pxs/core/tree/parameter.h include/pxs/core/tree/osc_bridge.h
-            include/pxs/core/tree/oscquery.h include/pxs/core/tree/oscquery_server.h include/pxs/core/tree/preset.h include/pxs/core/tree/remote.h)
-# nlohmann/json is used inside the library only: its include path is private and none of its types is in a public header.
-target_include_directories(pxs_core_tree SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
-target_link_libraries(pxs_core_tree PUBLIC pxs-core::osc pxs-core::value pxs-core::feed PRIVATE pxs-core::timeline)
+pxs_core_module(tree_model
+    SOURCES src/tree.cpp src/tree_structure.cpp src/tree_bind.cpp
+    HEADERS include/pxs/core/tree/model.h include/pxs/core/tree/bind.h)
+target_link_libraries(pxs_core_tree_model PUBLIC pxs-core::value)
+
+pxs_core_module(tree_osc
+    SOURCES src/tree_dispatch.cpp src/tree_osc_bridge.cpp src/tree_oscquery.cpp src/tree_oscquery_server.cpp src/tree_remote.cpp
+    HEADERS include/pxs/core/tree/osc_bridge.h include/pxs/core/tree/oscquery.h
+            include/pxs/core/tree/oscquery_server.h include/pxs/core/tree/remote.h)
+target_include_directories(pxs_core_tree_osc SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_link_libraries(pxs_core_tree_osc PUBLIC pxs-core::tree_model pxs-core::osc)
+
+pxs_core_module(show_control
+    SOURCES src/tree_parameter.cpp src/tree_parameter_binding.cpp src/tree_preset.cpp
+    HEADERS include/pxs/core/tree/parameter.h include/pxs/core/tree/preset.h)
+target_include_directories(pxs_core_show_control SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_link_libraries(pxs_core_show_control PUBLIC pxs-core::tree_model pxs-core::feed PRIVATE pxs-core::timeline)
+
+add_library(pxs_core_tree INTERFACE)
+add_library(pxs-core::tree ALIAS pxs_core_tree)
+set_target_properties(pxs_core_tree PROPERTIES EXPORT_NAME tree)
+target_link_libraries(pxs_core_tree INTERFACE pxs-core::tree_osc pxs-core::show_control)
+
 
 pxs_core_module(midi
     SOURCES src/midi_message.cpp
@@ -118,7 +134,7 @@ pxs_core_module(animation
     HEADERS include/pxs/core/animation/animation.h include/pxs/core/animation/registry.h)
 target_include_directories(pxs_core_animation SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_include_directories(pxs_core_animation PRIVATE src)
-target_link_libraries(pxs_core_animation PUBLIC pxs-core::timeline pxs-core::interaction pxs-core::value pxs-core::tree)
+target_link_libraries(pxs_core_animation PUBLIC pxs-core::timeline pxs-core::interaction pxs-core::value pxs-core::show_control)
 
 # Physics: a control's numbers moved by the hand (Interpolate, Mass-Spring), frame by frame
 pxs_core_module(physics
@@ -140,7 +156,7 @@ target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-co
 add_library(pxs_core_c STATIC src/c_api.cpp include/pxs/c/pxs.h)
 add_library(pxs-core::c ALIAS pxs_core_c)
 set_target_properties(pxs_core_c PROPERTIES EXPORT_NAME c POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
-target_compile_features(pxs_core_c PUBLIC cxx_std_17)
+target_compile_features(pxs_core_c PUBLIC cxx_std_20)
 target_include_directories(pxs_core_c PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
@@ -152,7 +168,7 @@ option(PXS_CORE_BUILD_SHARED_C "Also build libpxs_c, the C interface as a shared
 if(PXS_CORE_BUILD_SHARED_C)
     add_library(pxs_c SHARED src/c_api.cpp include/pxs/c/pxs.h)
     set_target_properties(pxs_c PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON CXX_EXTENSIONS OFF)
-    target_compile_features(pxs_c PUBLIC cxx_std_17)
+    target_compile_features(pxs_c PUBLIC cxx_std_20)
     target_compile_definitions(pxs_c PUBLIC PXS_C_SHARED PRIVATE PXS_C_BUILDING)
     target_include_directories(pxs_c PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -190,7 +206,7 @@ pxs_core_module(oscquery
     SOURCES src/oscquery_server.cpp src/oscquery_client.cpp
     HEADERS include/pxs/core/oscquery/server.h include/pxs/core/oscquery/client.h)
 target_include_directories(pxs_core_oscquery SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
-target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree pxs-core::websocket pxs-core::osc)
+target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree_osc pxs-core::websocket pxs-core::osc)
 
 # The sockets, for an application without a toolkit: an event loop, the OSCQuery server and client, the mDNS announcement and
 # discovery. Everything above is pure; this one uses the platform's API (POSIX sockets on macOS and Linux, Winsock on Windows).
@@ -226,7 +242,7 @@ find_package(Threads REQUIRED)
 add_library(pxs_core_feed INTERFACE)
 add_library(pxs-core::feed ALIAS pxs_core_feed)
 set_target_properties(pxs_core_feed PROPERTIES EXPORT_NAME feed)
-target_compile_features(pxs_core_feed INTERFACE cxx_std_17)
+target_compile_features(pxs_core_feed INTERFACE cxx_std_20)
 target_include_directories(pxs_core_feed INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
@@ -248,7 +264,7 @@ if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_audio)
         install(TARGETS pxs_core_audio EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_physics pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_physics pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/pxs DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h

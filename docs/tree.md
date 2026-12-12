@@ -47,3 +47,95 @@ tree of another application, read from its OSCQuery JSON.
 - **No I/O.** The tree and what a server says about it are functions of the tree and bytes; sockets are elsewhere
   ([network.md](network.md)).
 - **No toolkit façade.** Applications use `pxs::core::tree` directly; a toolkit layer only converts types.
+
+## Selecting a C++20 target
+
+| CMake target | Header under `pxs/core/tree/` | Use |
+|---|---|---|
+| `pxs-core::tree_model` | `model.h`, `bind.h` | Local address space and object bindings. Links only to value. |
+| `pxs-core::tree_osc` | `osc_bridge.h`, `oscquery.h`, `remote.h` | Pattern dispatch, OSC feedback, OSCQuery documents and remote discovery. |
+| `pxs-core::show_control` | `parameter.h`, `preset.h` | Parameter policy, capture and playback with timeline. |
+| `pxs-core::tree` | `tree.h` | Compatibility target for applications using the complete API. |
+
+The targets work with both `add_subdirectory` and `find_package(pxs-core REQUIRED)`. Link the CMake targets instead of
+a hardcoded archive list. Rebuild C++ clients after upgrading because the layout of Tree and Node has changed. The C
+interface still uses a C header. Qt, sockets and scheduling stay outside the model.
+
+The model header forward declares the legacy adapter types to keep one class definition across translation units.
+Use `write(path, args)` for a single local address. Pattern operations (`match`, both `apply` overloads), `message` and
+`setOutput` require tree_osc. Adding a Parameter requires show_control. Local writes check access and locks.
+`apply` counts both Changed and Unchanged as accepted. Handwritten boolean setters retain their historical behavior
+(true counts as Changed). A bound property compares the value read back from its getter with the previous value.
+An accepted change notifies value observers once with the effective value. A setter returning false must leave the object
+untouched. Use `changed` after an application-side edit that bypasses the setter.
+
+## Declaring a subtree
+
+```cpp
+#include <pxs/core/tree/bind.h>
+namespace tree = pxs::core::tree;
+
+struct Effect {
+    float wet = 0.5f;
+    static void describe(auto &b)
+    {
+        auto &mix = b.field("mix", &Effect::wet).range(0, 1).byDefault(0.5f);
+        mix.label = "Wet mix";
+        mix.animate = true;
+        b.signal("peak", "f");
+    }
+};
+
+void example()
+{
+    tree::Tree t;
+    Effect effect;
+    auto registration = tree::bind(t, "/layers/42/fx/7", effect);
+    if (!registration) return; // registration.error() gives the conflicting path
+    auto queued = registration.queuedWrite("mix", {0.25f});
+    queued(); // execute on the application thread
+    t.fire("/layers/42/fx/7/peak", {0.9f});
+} // registration removes the subtree before effect dies
+```
+
+Choose persistent IDs for movable instances. Object addresses must remain stable until their move-only registration is
+reset or destroyed. The owner keeps one registration per instance. Removing the subtree or clearing the tree invalidates
+the registration. A queued write captured before removal is rejected even if a replacement now occupies the same path.
+
+Use `b.child("transport", &Layer::transport)` to nest descriptors, `b.template base<Base>()` to compose at the same
+level, and `b.action("go", &Layer::go)` for a method taking a const ValueList reference and returning bool.
+`b.property(name, getter, setter)` accepts a getter on the object and a setter taking the object and typed value,
+returning whether it accepted the write. Fields support bool, int, float, double and std::string. Numeric ranges clamp
+before the setter. Defaults describe reset values and do not initialize the object. Set `capture = false` for telemetry.
+For runtime declarations use `Declaration d("/fx/7")`, fill entries from `d.add("/fx/7/mix", Kind::Parameter, "f")`
+(including get and optionally set), then call `std::move(d).mount(t)`. The builder and runtime descriptors use the same
+validation. Mount roots must be new, absolute and nonempty. Duplicate addresses and characters that would require OSC
+name normalization fail before publishing any node. The prototype is C++ only. C clients can continue using the existing
+C API. Preset paths remain absolute.
+
+## Structure and publication
+
+`addStructureObserver` returns an id for `removeStructureObserver`. The legacy `setStructureObserver` replaces its own
+slot only. Callbacks run synchronously on the application thread, in registration order after the legacy slot.
+The listener snapshot is fixed per event. Subscribing or unsubscribing during dispatch affects subsequent events.
+Callbacks may query the tree. Defer topology edits and destruction until the current callback or write returns.
+Callbacks must not throw. Serialize access on the owner thread.
+
+```cpp
+{
+    auto update = t.beginUpdate();
+    t.remove("/effects");
+    t.addSignal("/effects/peak", "f");
+    t.addAction("/effects/reset", "N", [](const auto &) { return true; });
+}
+```
+
+The outermost guard publishes on scope exit, including early return. Mutations are visible locally immediately and
+there is no rollback. Value notifications are independent. Events describe final subtrees in lexicographic path order.
+
+- Added reports the highest new path. Removed reports a path after removal. Adding then removing a new path cancels it.
+- Replacing an existing path produces Updated. OSCQuery sends PATH_CHANGED so clients can fetch the subtree again.
+  After direct metadata edits call `metadataChanged(path)`. A rename uses removal and addition at distinct paths.
+- Clearing supersedes the whole batch. A single Cleared at / tells clients to reread the final tree, including any rebuild.
+- Outside a group, plain `add` immediately announces creation. Use a group when filling a node by hand. Helpers for
+  parameters, actions, signals and mounts group their initialization automatically.

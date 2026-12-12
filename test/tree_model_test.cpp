@@ -1,0 +1,158 @@
+#include <pxs/core/tree/bind.h>
+#include "check.h"
+
+using namespace pxs::core;
+using namespace pxs::core::tree;
+
+namespace {
+using Change = Tree::Change;
+using Log = std::vector<std::pair<std::string, Change>>;
+
+void observers()
+{
+    Tree t;
+    int legacy = 0, once = 0, late = 0;
+    Log log;
+    t.setStructureObserver([&](const auto &, Change) { ++legacy; });
+    int id = 0;
+    id = t.addStructureObserver([&](const auto &, Change) {
+        ++once;
+        t.removeStructureObserver(id);
+        t.addStructureObserver([&](const auto &, Change) { ++late; });
+    });
+    t.addStructureObserver([&](const auto &path, Change c) { log.emplace_back(path, c); });
+    t.add("/a/b");
+    CHECK(once == 1 && late == 0 && legacy == 1);
+    t.setStructureObserver({});
+    t.addSignal("/a/b");
+    t.remove("/a/b");
+    CHECK(!t.metadataChanged("/a/b"));
+    t.clear();
+    CHECK(once == 1 && late == 3 && legacy == 1);
+    CHECK((log == Log{{"/a", Change::Added}, {"/a/b", Change::Updated}, {"/a/b", Change::Removed}, {"/", Change::Cleared}}));
+}
+
+void batches()
+{
+    Tree t;
+    t.add("/a");
+    Log log;
+    t.addStructureObserver([&](const auto &path, Change c) {
+        log.emplace_back(path, c);
+        if (path == "/a/fx") {
+            CHECK(t.find("/a/fx/mix")->range.size() == 1);
+            CHECK(t.find("/a/fx/go")->kind() == Kind::Action);
+        }
+        if (c == Change::Cleared) CHECK(t.find("/rebuilt"));
+    });
+    {
+        auto outer = t.beginUpdate();
+        t.add("/a/tmp/x");
+        t.remove("/a/tmp");
+        t.add("/a/fx2");
+        {
+            auto inner = t.beginUpdate();
+            t.add("/a/fx/mix").range.resize(1);
+            t.addAction("/a/fx/go", "N", [](const auto &) { return true; });
+        }
+        CHECK(log.empty());
+    }
+    CHECK((log == Log{{"/a/fx", Change::Added}, {"/a/fx2", Change::Added}}));
+    {
+        auto group = t.beginUpdate();
+        t.remove("/a/fx2");
+        t.add("/a/fx2/new");
+    }
+    CHECK((log.back() == Log::value_type{"/a/fx2", Change::Updated}));
+    {
+        auto group = t.beginUpdate();
+        t.remove("/a");
+        t.clear();
+        t.add("/rebuilt");
+    }
+    CHECK(log.size() == 4 && log.back().second == Change::Cleared);
+}
+
+struct Options {
+    bool mute = false;
+    static void describe(auto &b) { b.field("mute", &Options::mute); }
+};
+struct Base {
+    int index = 0;
+    static void describe(auto &b) { b.field("slot", &Base::index); }
+};
+struct Strip : Base {
+    float gain = 0;
+    Options options;
+    int calls = 0;
+    static void describe(auto &b)
+    {
+        b.template base<Base>();
+        b.child("options", &Strip::options);
+        auto &gainField = b.field("level", &Strip::gain).range(0, 1).byDefault(0.5f);
+        gainField.animate = true;
+        b.property("percent", [](Strip &s) { return s.gain * 100; }, [](Strip &s, float value) {
+            if (value < 0 || value > 100) return false;
+            s.gain = value / 100;
+            return true;
+        });
+        b.action("go", [](Strip &s, const ValueList &) { ++s.calls; return true; });
+        b.signal("peak", "f");
+    }
+};
+
+void bindings()
+{
+    Tree t;
+    Strip strip;
+    int changes = 0;
+    t.addObserver([&](const Node &, const ValueList &) { ++changes; });
+    auto handle = tree::bind(t, "/mix/42", strip);
+    CHECK(handle && t.find("/mix/42/level")->animatable());
+    CHECK(t.write("/mix/42/level", {2.f}) == WriteResult::Changed);
+    CHECK(t.write("/mix/42/level", {1.f}) == WriteResult::Unchanged);
+    CHECK(t.write("/mix/42/percent", {-1}) == WriteResult::Rejected);
+    CHECK(strip.gain == 1 && changes == 1);
+    CHECK(t.reset("/mix/42/level") && strip.gain == 0.5f);
+    CHECK(t.write("/mix/42/percent", {25}) == WriteResult::Changed && strip.gain == 0.25f);
+    CHECK(t.write("/mix/42/slot", {4}) == WriteResult::Changed && strip.index == 4);
+    CHECK(t.write("/mix/42/options/mute", {true}) == WriteResult::Changed && strip.options.mute);
+    CHECK(t.write("/mix/42/go", {}) == WriteResult::Changed && strip.calls == 1);
+    CHECK(t.fire("/mix/42/peak", {1.f}));
+    CHECK(!tree::bind(t, "/mix/42", strip));
+    auto queued = handle.queuedWrite("level", {0.f});
+    t.remove("/mix/42");
+    CHECK(!handle);
+    {
+        auto replacement = tree::bind(t, "/mix/42", strip);
+        handle.reset();
+        CHECK(queued() == WriteResult::Rejected && strip.gain == 0.25f);
+        CHECK(replacement && t.find("/mix/42"));
+    }
+    CHECK(!t.find("/mix/42"));
+    auto orphan = [&] {
+        Tree shorter;
+        return tree::bind(shorter, "/temp", strip);
+    }();
+    CHECK(!orphan);
+    Declaration runtime("/shader");
+    auto &gain = runtime.add("/shader/gain", Kind::Parameter, "f");
+    gain.get = [&] { return ValueList{strip.gain}; };
+    auto shader = std::move(runtime).mount(t);
+    CHECK(shader && t.find("/shader/gain")->access == 1);
+    CHECK(t.write("/shader/gain", {1.f}) == WriteResult::Rejected);
+    Declaration d("/bad");
+    d.add("/bad/x", Kind::Signal, "i");
+    d.add("/bad/x", Kind::Signal, "i");
+    auto failed = std::move(d).mount(t);
+    CHECK(!failed && failed.error().find("/bad/x") != std::string::npos && !t.find("/bad"));
+}
+} // namespace
+
+int main()
+{
+    observers();
+    batches();
+    bindings();
+    return pxs_test::finish("tree_model");
+}

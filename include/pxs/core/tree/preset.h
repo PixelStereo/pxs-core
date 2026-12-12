@@ -9,7 +9,8 @@
 //
 // Recalling puts the values first, then does the actions in their order, as a person would: the media is set to play, then
 // rewound. A locked parameter keeps its value; an address the tree no longer has is counted, not an error.
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
+#include <pxs/core/tree/parameter.h>
 
 #include <map>
 #include <optional>
