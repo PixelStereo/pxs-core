@@ -4,8 +4,10 @@
 //   pxs-headless serve [--name N] [--osc PORT] [--http PORT] [--local] [--no-announce]
 //                      [--rate 24|25|29.97|30] [--start HH:MM:SS:FF] [--run] [--seconds S]
 //                      [--mtc-out PORT] [--mtc-in PORT]            (with PXS_CORE_BUILD_RTMIDI)
-//   pxs-headless discover [--seconds S]
-//   pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S]
+//   pxs-headless discover [--seconds S] [--json]
+//   pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]
+//   pxs-headless get HOST PORT PATH [--json]
+//   pxs-headless set HOST PORT PATH VALUE
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
 #include <pxs/core/net/server.h>
@@ -19,7 +21,10 @@
 
 #include <csignal>
 #include <cstdio>
-#include <cstdlib>
+#include <charconv>
+#include <cmath>
+#include <limits>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -38,17 +43,44 @@ int usage()
 #ifdef PXS_HEADLESS_MIDI
                          "                          [--mtc-out PORT] [--mtc-in PORT]\n"
 #endif
-                         "       pxs-headless discover [--seconds S]\n"
-                         "       pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S]\n");
+                         "       pxs-headless discover [--seconds S] [--json]\n"
+                         "       pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]\n"
+                         "       pxs-headless get HOST PORT PATH [--json]\n"
+                         "       pxs-headless set HOST PORT PATH VALUE\n");
     return 2;
 }
 
-void say(const std::string &text) { std::printf("%s\n", text.c_str()); }
+void say(const std::string &text)
+{
+    std::printf("%s\n", text.c_str());
+    std::fflush(stdout);
+}
 
 void runFor(net::Loop &loop, double seconds)
 {
-    if (seconds > 0) loop.after(int(seconds * 1000), [&loop] { loop.stop(); });
+    if (seconds > 0) loop.after(int(std::ceil(seconds * 1000)), [&loop] { loop.stop(); });
     loop.run();
+}
+
+bool readPort(const std::string &word, std::uint16_t &port)
+{
+    const auto end = word.data() + word.size();
+    const auto result = std::from_chars(word.data(), end, port);
+    return result.ec == std::errc{} && result.ptr == end;
+}
+
+bool readDuration(const std::string &word, double &seconds)
+{
+    const auto n = parseNumber(word);
+    if (!n || !std::isfinite(*n) || *n < 0 || *n * 1000 > std::numeric_limits<int>::max()) return false;
+    seconds = *n;
+    return true;
+}
+
+using Json = nlohmann::json;
+void emitJson(const Json &value)
+{
+    say(value.dump(-1, ' ', false, Json::error_handler_t::replace));
 }
 
 bool rateFrom(const std::string &s, tc::TcRate &out)
@@ -95,20 +127,20 @@ int serve(const std::vector<std::string> &args)
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
         const auto next = [&] { return i + 1 < args.size() ? args[++i] : std::string(); };
-        if (a == "--name") name = next();
-        else if (a == "--osc") options.oscPort = std::uint16_t(std::atoi(next().c_str()));
-        else if (a == "--http") options.httpPort = std::uint16_t(std::atoi(next().c_str()));
+        if (a == "--name") { if ((name = next()).empty()) return usage(); }
+        else if (a == "--osc") { if (!readPort(next(), options.oscPort)) return usage(); }
+        else if (a == "--http") { if (!readPort(next(), options.httpPort)) return usage(); }
         else if (a == "--local") options.localOnly = true;
         else if (a == "--no-announce") options.announce = false;
         else if (a == "--run") run = true;
         else if (a == "--start") start = next();
-        else if (a == "--seconds") seconds = std::atof(next().c_str());
+        else if (a == "--seconds") { if (!readDuration(next(), seconds)) return usage(); }
         else if (a == "--rate") {
             if (!rateFrom(next(), rate)) return usage();
         }
 #ifdef PXS_HEADLESS_MIDI
-        else if (a == "--mtc-out") mtcOut = next();
-        else if (a == "--mtc-in") mtcIn = next();
+        else if (a == "--mtc-out") { if ((mtcOut = next()).empty()) return usage(); }
+        else if (a == "--mtc-in") { if ((mtcIn = next()).empty()) return usage(); }
 #endif
         else return usage();
     }
@@ -224,7 +256,6 @@ int serve(const std::vector<std::string> &args)
     gLoop = &loop;
     std::signal(SIGINT, interrupted);
     std::signal(SIGTERM, interrupted);
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
     runFor(loop, seconds);
     server.stop();
     return 0;
@@ -232,16 +263,22 @@ int serve(const std::vector<std::string> &args)
 
 int discover(const std::vector<std::string> &args)
 {
+    bool json = false;
     double seconds = 3;
     for (std::size_t i = 0; i < args.size(); ++i) {
-        if (args[i] == "--seconds" && i + 1 < args.size()) seconds = std::atof(args[++i].c_str());
+        if (args[i] == "--json") json = true;
+        else if (args[i] == "--seconds" && i + 1 < args.size()) { if (!readDuration(args[++i], seconds)) return usage(); }
         else return usage();
     }
     net::Loop loop;
     net::Discovery discovery(loop);
-    discovery.log = say;
-    discovery.found = [](const mdns::Device &d) { say("+ " + d.name + "  " + mdns::ipv4Text(d.address) + " " + std::to_string(d.port)); };
-    discovery.lost = [](const mdns::Device &d) { say("- " + d.name); };
+    if (!json) discovery.log = say;
+    discovery.found = [json](const mdns::Device &d) {
+        if (json) return emitJson({{"event", "found"}, {"name", d.name}, {"host", mdns::ipv4Text(d.address)}, {"port", d.port}});
+        say("+ " + d.name + "  " + mdns::ipv4Text(d.address) + " " + std::to_string(d.port)); };
+    discovery.lost = [json](const mdns::Device &d) {
+        if (json) return emitJson({{"event", "lost"}, {"name", d.name}});
+        say("- " + d.name); };
     if (!discovery.start()) return 1;
     gLoop = &loop;
     std::signal(SIGINT, interrupted);
@@ -263,45 +300,88 @@ void print(const tree::RemoteNode &n)
 }
 
 // A word of the command line as the value of a type tag
-Value valueFor(char tag, const std::string &word)
+std::optional<Value> valueFor(char tag, const std::string &word)
 {
     if (tag == 's' || tag == 'S' || tag == 'c' || tag == 'b' || (tag == 'r' && !word.empty() && word[0] == '#')) return Value(word);
-    if (tag == 'T' || tag == 'F') return Value(Value(word).truthy());
-    return Value(parseNumber(word).value_or(0));
+    if (tag == 'T' || tag == 'F') {
+        if (word == "true" || word == "1") return Value(true);
+        if (word == "false" || word == "0") return Value(false);
+        return {};
+    }
+    const auto number = parseNumber(word);
+    if (!number || !std::isfinite(*number)) return {};
+    if (tag == 'f' && std::abs(*number) > std::numeric_limits<float>::max()) return {};
+    if (tag == 'i' && (*number < INT32_MIN || *number > INT32_MAX || std::trunc(*number) != *number)) return {};
+    return Value(*number);
 }
 
-int browse(const std::vector<std::string> &args)
+int browse(const std::string &command, const std::vector<std::string> &args)
 {
     if (args.size() < 2) return usage();
     const std::string host = args[0];
-    const auto port = std::uint16_t(std::atoi(args[1].c_str()));
+    std::uint16_t port = 0;
+    if (host.empty() || !readPort(args[1], port) || port == 0) return usage();
+    bool json = false;
     std::vector<std::string> listened;
     std::vector<std::pair<std::string, std::string>> writes;
     double seconds = 0;
-    for (std::size_t i = 2; i < args.size(); ++i) {
-        if (args[i] == "--listen" && i + 1 < args.size()) listened.push_back(args[++i]);
-        else if (args[i] == "--set" && i + 2 < args.size()) {
-            writes.emplace_back(args[i + 1], args[i + 2]);
-            i += 2;
-        } else if (args[i] == "--seconds" && i + 1 < args.size()) seconds = std::atof(args[++i].c_str());
-        else return usage();
+    if (command == "get") {
+        if (args.size() == 4 && args[3] == "--json") json = true;
+        else if (args.size() != 3) return usage();
+    } else if (command == "set") {
+        if (args.size() != 4) return usage();
+        writes.emplace_back(args[2], args[3]);
+    } else {
+        for (std::size_t i = 2; i < args.size(); ++i) {
+            if (args[i] == "--json") json = true;
+            else if (args[i] == "--listen" && i + 1 < args.size()) listened.push_back(args[++i]);
+            else if (args[i] == "--set" && i + 2 < args.size()) {
+                writes.emplace_back(args[i + 1], args[i + 2]);
+                i += 2;
+            } else if (args[i] == "--seconds" && i + 1 < args.size()) { if (!readDuration(args[++i], seconds)) return usage(); }
+            else return usage();
+        }
     }
     net::Loop loop;
     net::OscQueryClient client(loop);
-    int status = 0;
+    int status = 1; // timeout before discovery is a failure
     client.failed = [&](const std::string &why) {
         std::fprintf(stderr, "%s\n", why.c_str());
         status = 1;
         loop.stop();
     };
-    client.valueChanged = [](const std::string &path, const ValueList &v) { say(path + " = " + shownValue(v)); };
+    client.valueChanged = [&](const std::string &path, const ValueList &v) {
+        if (json) say(tree::remoteNodeJson(client.tree(), path));
+        else say(path + " = " + shownValue(v));
+    };
     client.ready = [&] {
-        say(client.name());
-        print(client.tree().root());
+        status = 0;
+        if (command == "get") {
+            const auto *node = client.tree().find(args[2]);
+            if (!node || node->value.empty()) {
+                std::fprintf(stderr, "no value at %s\n", args[2].c_str());
+                status = 1;
+            } else say(json ? tree::remoteNodeJson(client.tree(), args[2]) : shownValue(node->value));
+        } else if (command == "browse") {
+            if (json) {
+                for (const auto &path : client.tree().leaves()) say(tree::remoteNodeJson(client.tree(), path));
+            } else {
+                say(client.name());
+                print(client.tree().root());
+            }
+        }
         for (const auto &[path, word] : writes) {
             const tree::RemoteNode *n = client.tree().find(path);
             ValueList values;
-            if (n && !oscquery::isMomentaryAction(*n)) values.push_back(valueFor(n->type.empty() ? 's' : n->type[0], word));
+            if (n && !oscquery::isMomentaryAction(*n)) {
+                const auto value = n->type.size() == 1 ? valueFor(n->type.front(), word) : std::nullopt;
+                if (!value) {
+                    std::fprintf(stderr, "invalid value for %s\n", path.c_str());
+                    status = 1;
+                    continue;
+                }
+                values.push_back(*value);
+            }
             if (!client.write(path, values)) {
                 std::fprintf(stderr, "cannot write %s\n", path.c_str());
                 status = 1;
@@ -313,7 +393,6 @@ int browse(const std::vector<std::string> &args)
     client.open(host, port);
     gLoop = &loop;
     std::signal(SIGINT, interrupted);
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
     runFor(loop, seconds);
     return status;
 }
@@ -327,6 +406,6 @@ int main(int argc, char **argv)
     const std::vector<std::string> args(argv + 2, argv + argc);
     if (command == "serve") return serve(args);
     if (command == "discover") return discover(args);
-    if (command == "browse") return browse(args);
+    if (command == "browse" || command == "get" || command == "set") return browse(command, args);
     return usage();
 }
