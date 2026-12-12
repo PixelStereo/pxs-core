@@ -17,6 +17,7 @@ enum Opcode : int { Continuation = 0, Text = 1, Binary = 2, Close = 8, Ping = 9,
 std::string acceptKey(std::string_view key);
 
 // A server frame to send: FIN set, not masked. `opcode` is one of Opcode (its low four bits are used).
+// Both encoders return an empty buffer if the frame cannot fit in Bytes or a nonempty payload has no data.
 Bytes encode(int opcode, const std::uint8_t *payload, std::size_t size);
 Bytes encode(int opcode, const Bytes &payload);
 
