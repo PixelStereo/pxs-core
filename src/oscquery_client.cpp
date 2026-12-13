@@ -1,5 +1,7 @@
 #include <pxs/core/oscquery/client.h>
 
+#include "json_bounded.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -111,7 +113,7 @@ bool isBracket(char tag) { return tag == '[' || tag == ']'; }
 
 std::optional<HostInfo> parseHostInfo(std::string_view json, int httpPort)
 {
-    const Json o = Json::parse(json, nullptr, false);
+    const Json o = jsonbound::parseBounded(json);
     if (!o.is_object()) return std::nullopt;
     HostInfo info;
     const auto port = [&o](const char *key, int otherwise) {
@@ -139,7 +141,7 @@ std::string commandJson(std::string_view command, std::string_view path)
 
 bool saysTreeChanged(std::string_view json)
 {
-    const Json o = Json::parse(json, nullptr, false);
+    const Json o = jsonbound::parseBounded(json);
     if (!o.is_object()) return false;
     const auto c = o.find("COMMAND");
     if (c == o.end() || !c->is_string()) return false;
@@ -336,28 +338,27 @@ HttpResponse::State HttpResponse::parse(bool closed)
     }
     if (m_status == 101 || m_status == 204 || m_status == 304) return State::Done;
     if (lower(header("transfer-encoding")).find("chunked") != std::string::npos) {
-        // Read again from the start each time: the answers are small
-        std::string body;
-        std::size_t at = 0;
+        // Each chunk is decoded once, as it completes: reading from the start at every packet is quadratic, and a server that drips a large
+        // answer would keep the loop busy for seconds
         for (;;) {
-            const std::size_t eol = m_raw.find("\r\n", at);
+            const std::size_t eol = m_raw.find("\r\n", m_chunkAt);
             if (eol == std::string::npos) return closed ? State::Failed : State::Reading;
             std::size_t length = 0;
             std::size_t digits = 0;
-            for (std::size_t i = at; i < eol && hexDigit(m_raw[i]) >= 0; ++i, ++digits) {
+            for (std::size_t i = m_chunkAt; i < eol && hexDigit(m_raw[i]) >= 0; ++i, ++digits) {
                 length = length * 16 + std::size_t(hexDigit(m_raw[i]));
                 if (length > kMaxReply) return State::Failed;
             }
             if (!digits) return State::Failed;
-            at = eol + 2;
+            const std::size_t at = eol + 2;
             if (length == 0) {
-                m_body = std::move(body);
+                m_body = std::move(m_chunks);
                 return State::Done;
             }
             if (m_raw.size() < at + length + 2) return closed ? State::Failed : State::Reading;
-            body.append(m_raw, at, length);
-            if (body.size() > kMaxReply) return State::Failed;
-            at += length + 2;
+            m_chunks.append(m_raw, at, length);
+            if (m_chunks.size() > kMaxReply) return State::Failed;
+            m_chunkAt = at + length + 2;
         }
     }
     const std::string length = header("content-length");

@@ -120,6 +120,12 @@ struct OscService::State {
     {
         const auto it = clients.find(id);
         if (it == clients.end()) return false;
+        // What stream() and broadcast() skip, a reply must not grow: a peer that asks (a ping, a request) and never reads is dropped, not fed.
+        // Nothing to say (a LISTEN, a text frame) is no reply: a slow reader is not dropped for it
+        if (!bytes.empty() && it->second.out.size() > oscquery::kMaxBacklog) {
+            drop(id);
+            return false;
+        }
         it->second.out.insert(it->second.out.end(), bytes.begin(), bytes.end());
         return flush(id);
     }

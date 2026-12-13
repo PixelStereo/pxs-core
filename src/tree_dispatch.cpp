@@ -40,9 +40,12 @@ int Tree::apply(const std::string &address, const ValueList &args) const
     // Literal addresses need neither a wildcard traversal nor a reconstructed path.
     if (address.find_first_of(" #*,?[]{}") == std::string::npos)
         return write(address, args) != WriteResult::Rejected;
+    // The paths first: a handler may remove a node of the list (or the tree) while the others are written
+    std::vector<std::string> paths;
+    for (const Node *node : match(address)) paths.push_back(node->path());
     int accepted = 0;
-    for (const Node *node : match(address))
-        if (write(node->path(), args) != WriteResult::Rejected) ++accepted;
+    for (const std::string &path : paths)
+        if (write(path, args) != WriteResult::Rejected) ++accepted;
     return accepted;
 }
 

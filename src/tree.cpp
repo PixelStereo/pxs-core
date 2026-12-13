@@ -175,21 +175,41 @@ Node *Tree::find(const std::string &path) const
     return const_cast<Node *>(node);
 }
 
+void Tree::retire(std::unique_ptr<Node> node)
+{
+    node->m_parent = nullptr; // no longer in the tree: attached() says so
+    if (m_applying) m_graveyard.push_back(std::move(node));
+}
+
+bool Tree::attached(const Node &node) const
+{
+    const Node *top = &node;
+    while (top->m_parent) top = top->m_parent;
+    return top == &m_root;
+}
+
 bool Tree::remove(const std::string &path)
 {
     assert(onThread());
     Node *node = find(path);
     if (!node || !node->m_parent) return false;
     const std::string removedPath = node->path();
-    const bool removed = node->m_parent->m_children.erase(node->m_name) > 0;
-    if (removed) publish(removedPath, Change::Removed);
+    const std::string name = node->m_name;
+    auto owned = node->m_parent->m_children.extract(name);
+    const bool removed = !owned.empty();
+    if (removed) {
+        retire(std::move(owned.mapped()));
+        publish(removedPath, Change::Removed);
+    }
     return removed;
 }
 
 void Tree::clear()
 {
     assert(onThread());
+    auto children = std::move(m_root.m_children);
     m_root.m_children.clear();
+    for (auto &entry : children) retire(std::move(entry.second));
     m_root.description.clear();
     publish("/", Change::Cleared);
 }
@@ -215,10 +235,17 @@ WriteResult Tree::invoke(const Node &target, Setter setter) const
     const bool told = m_applyNotified;
     m_applying = outer;
     m_applyNotified = outerNotified;
-    if (!ok) return WriteResult::Rejected;
-    if (node->m_compareWrites && before == node->get()) return WriteResult::Unchanged;
-    if (!told) notify(*node);
-    return WriteResult::Changed;
+    WriteResult result = WriteResult::Rejected;
+    if (ok) {
+        if (!m_graveyard.empty() && !attached(*node)) result = WriteResult::Changed; // removed by its own handler: nothing to compare or tell
+        else if (node->m_compareWrites && before == node->get()) result = WriteResult::Unchanged;
+        else {
+            if (!told) notify(*node);
+            result = WriteResult::Changed;
+        }
+    }
+    if (!outer) m_graveyard.clear();
+    return result;
 }
 
 int Tree::addObserver(Observer observer)

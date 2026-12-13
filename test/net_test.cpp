@@ -3,13 +3,28 @@
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
 #include <pxs/core/net/server.h>
+#include <pxs/core/websocket/frame.h>
 #include <pxs/core/tree/tree.h>
 
 #include "check.h"
 
+#include <atomic>
 #include <barrier>
+#include <chrono>
+#include <cstring>
+#include <cerrno>
+#include <string>
+#include <vector>
 #include <random>
+#include <set>
 #include <thread>
+
+#ifdef __linux__
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 using namespace pxs::core;
 
@@ -169,6 +184,137 @@ static void destroyDuringDispatch()
     }
 }
 
+#ifdef __linux__
+// A device that stops answering: every tick asked it again for each followed value, and an unanswered request lives 5 s, so the sockets of
+// the process piled up (a few dozen followed values reach the limit of open files). The ones in flight are limited.
+static void aSilentDeviceDoesNotPileUpRequests()
+{
+    const int listener = ::socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(listener >= 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(::bind(listener, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0 && ::listen(listener, 512) == 0);
+    socklen_t length = sizeof a;
+    ::getsockname(listener, reinterpret_cast<sockaddr *>(&a), &length);
+    const std::uint16_t port = ntohs(a.sin_port);
+
+    std::atomic<int> accepted{0};
+    std::thread device([&] {
+        std::vector<int> held; // never answered, never closed until the end
+        for (;;) {
+            const int fd = ::accept(listener, nullptr, nullptr);
+            if (fd < 0) break;
+            const int n = ++accepted;
+            char request[512];
+            const long got = n <= 2 ? ::recv(fd, request, sizeof request - 1, 0) : 0; // only the two first requests are answered
+            if (n <= 2 && got > 0) {
+                request[got] = 0;
+                const std::string body = std::strstr(request, "HOST_INFO") ? R"({"NAME":"mute","OSC_PORT":9})" : R"({"FULL_PATH":"/","CONTENTS":{}})";
+                const std::string reply = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+                ::send(fd, reply.data(), reply.size(), MSG_NOSIGNAL);
+                ::close(fd);
+            } else {
+                held.push_back(fd);
+            }
+        }
+        for (int fd : held) ::close(fd);
+    });
+
+    {
+        net::Loop loop;
+        net::OscQueryClient client(loop);
+        bool ready = false;
+        client.ready = [&ready] { ready = true; };
+        client.open("127.0.0.1", port);
+        CHECK(loop.runUntil([&] { return ready; }, 5000));
+        for (int i = 0; i < 20; ++i) client.listen("/value/" + std::to_string(i));
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(2500); // ten ticks
+        loop.runUntil([&] { return std::chrono::steady_clock::now() > end; }, 4000);
+        CHECK(accepted.load() < 80); // 2 answered + the 20 asked at once + what the ticks may add; it was about 200
+    }
+    ::shutdown(listener, SHUT_RDWR);
+    ::close(listener);
+    device.join();
+}
+
+// A peer that pings and never reads what comes back: the pongs queue up on our side. It is dropped past kMaxBacklog, not fed without limit
+static void aPeerThatNeverReadsIsDropped()
+{
+    net::Loop loop;
+    tree::Tree t;
+    t.add("/probe");
+    net::OscService server(loop, t, "backlog");
+    net::ServiceOptions options;
+    options.localOnly = true;
+    CHECK(server.start(options));
+
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(fd >= 0);
+    const int small = 4096;
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof small); // before connect: the window stays small, so the server's output queues
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(server.httpPort());
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(::connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0);
+    const std::string request = "GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    CHECK(::send(fd, request.data(), request.size(), MSG_NOSIGNAL) == long(request.size()));
+    CHECK(loop.runUntil([&] { return server.webSocketCount() == 1; }, 3000));
+
+    const std::vector<std::uint8_t> payload(125, 'p');
+    const auto ping = websocket::encodeMasked(websocket::Ping, payload.data(), payload.size(), 0x01020304u);
+    bool gone = false;
+    long sent = 0;
+    CHECK(loop.runUntil(
+        [&] {
+            for (int i = 0; i < 64 && !gone; ++i) {
+                const long n = ::send(fd, ping.data(), ping.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+                if (n > 0) sent += n;
+                else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) gone = true; // reset: the server closed it
+            }
+            return gone || server.webSocketCount() == 0;
+        },
+        15000));
+    CHECK(server.webSocketCount() == 0);
+    CHECK(sent < (64l << 20)); // dropped long before 64 MiB of pings
+    ::close(fd);
+}
+#endif
+
+// Every followed value is polled, however many there are: the requests in flight are limited, not the values that are asked for
+static void everyFollowedValueIsPolled()
+{
+    constexpr int kCount = 70;
+    net::Loop loop;
+    tree::Tree t;
+    std::vector<double> values(kCount, 0.0);
+    for (int i = 0; i < kCount; ++i) {
+        tree::Node &n = t.add("/poll/v" + std::to_string(i));
+        n.type = "f";
+        n.access = 1;
+        n.get = [&values, i] { return ValueList{Value(float(values[std::size_t(i)]))}; }; // read by the server when asked: no write goes through the tree
+    }
+    net::OscService server(loop, t, "poll");
+    net::ServiceOptions options;
+    options.localOnly = true;
+    CHECK(server.start(options));
+    net::OscQueryClient client(loop);
+    bool ready = false;
+    std::set<std::string> heard;
+    client.ready = [&ready] { ready = true; };
+    client.valueChanged = [&heard](const std::string &path, const ValueList &v) {
+        if (!v.empty() && v[0].number().value_or(0) == 5.0) heard.insert(path);
+    };
+    client.open("127.0.0.1", server.httpPort());
+    CHECK(loop.runUntil([&] { return ready; }, 5000));
+    for (int i = 0; i < kCount; ++i) client.listen("/poll/v" + std::to_string(i));
+    loop.runUntil([] { return false; }, 400); // the values asked for on listen
+    std::fill(values.begin(), values.end(), 5.0);
+    loop.runUntil([&] { return heard.size() == std::size_t(kCount); }, 6000);
+    CHECK(heard.size() == std::size_t(kCount));
+}
+
 int main()
 {
     net::Loop limited(2);
@@ -185,6 +331,11 @@ int main()
     std::thread([&] { foreign = !owner.onThread(); }).join();
     CHECK(foreign && owner.onThread());
     destroyDuringDispatch();
+    everyFollowedValueIsPolled();
+#ifdef __linux__
+    aPeerThatNeverReadsIsDropped();
+    aSilentDeviceDoesNotPileUpRequests();
+#endif
     // The poster may be running as the owner closes its queue.
     std::barrier<> start(2);
     auto closing = std::make_unique<net::Loop>();

@@ -541,10 +541,90 @@ void fireIfChangedSparesTheListeners()
     CHECK(!t.fireIfChanged("/missing", {Value(1.0)}));
 }
 
+// A handler may remove its own node, or clear the tree, while it runs: the write is still reading the node (and the handler is still running)
+// when it returns. Run under AddressSanitizer this was a use after free.
+void aHandlerThatRemovesItsOwnNode()
+{
+    for (const bool clearAll : {false, true}) {
+        Tree tree;
+        int notified = 0;
+        tree.addObserver([&](const Node &, const ValueList &) { ++notified; });
+        std::string seen;
+        tree.addStructureObserver([&](const std::string &path, Tree::Change) { seen += path + ";"; });
+        float stored = 0;
+        const auto gone = [&](const char *path) {
+            if (clearAll) tree.clear();
+            else tree.remove(path);
+        };
+        Node &p = tree.add("/p/value");
+        p.type = "f";
+        p.access = 3;
+        p.get = [&stored] { return ValueList{Value(stored)}; };
+        p.set = [&](const ValueList &v) {
+            const std::string kept = "captured"; // the closure itself is being destroyed by the removal: nothing may read it afterwards
+            gone("/p/value");
+            stored = float(v[0].number().value_or(0)) + float(kept.size() - kept.size());
+            return true;
+        };
+        tree.addAction("/go", "N", [&](const ValueList &) {
+            gone("/go");
+            return true;
+        });
+        notified = 0;
+        CHECK(tree.write("/p/value", {Value(0.5f)}) == WriteResult::Changed);
+        CHECK(notified == 0 && stored == 0.5f); // a node that is gone is not told
+        CHECK(!tree.find("/p/value") || !clearAll);
+        CHECK(tree.write("/go", {}) == (clearAll ? WriteResult::Rejected : WriteResult::Changed));
+        CHECK(!tree.find("/go"));
+        CHECK(!seen.empty());
+        // and the tree goes on working
+        Node &q = tree.add("/q");
+        q.type = "f";
+        q.access = 3;
+        q.get = [&stored] { return ValueList{Value(stored)}; };
+        q.set = [&stored](const ValueList &v) {
+            stored = float(v[0].number().value_or(0));
+            return true;
+        };
+        CHECK(tree.write("/q", {Value(2.f)}) == WriteResult::Changed && stored == 2.f);
+    }
+}
+
+// The same from the network: an OSC message reaches the handler through apply(), literal or with a wildcard that lists nodes the handler removes
+void aMessageThatRemovesNodes()
+{
+    Tree tree;
+    int ran = 0;
+    for (const char *name : {"a", "b", "c"}) {
+        const std::string path = std::string("/bank/") + name;
+        tree.addAction(path, "N", [&tree, &ran, path](const ValueList &) {
+            ++ran;
+            tree.remove("/bank/b"); // a sibling still in the list of the wildcard
+            tree.remove(path);      // and its own node
+            return true;
+        });
+    }
+    osc::Message literal;
+    literal.address = "/bank/a";
+    CHECK(tree.apply(literal) == 1 && ran == 1 && !tree.find("/bank/a") && !tree.find("/bank/b") && tree.find("/bank/c"));
+    osc::Message wild;
+    wild.address = "/bank/*";
+    CHECK(tree.apply(wild) == 1 && ran == 2 && !tree.find("/bank/c"));
+    for (const char *name : {"x", "y"}) tree.addAction(std::string("/all/") + name, "N", [&tree](const ValueList &) {
+        tree.clear();
+        return true;
+    });
+    osc::Message everything;
+    everything.address = "/all/*";
+    CHECK(tree.apply(everything) == 1 && !tree.find("/all/x") && !tree.find("/all/y")); // the second one is gone: not written, not read
+}
+
 } // namespace
 
 int main()
 {
+    aHandlerThatRemovesItsOwnNode();
+    aMessageThatRemovesNodes();
     {
         Cell point{Vec2{0, 0}};
         Tree tree;

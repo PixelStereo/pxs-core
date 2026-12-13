@@ -1,6 +1,8 @@
 #include <pxs/core/device/device.h>
 #include <pxs/core/dmx/frame.h>
 
+#include "json_bounded.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -177,7 +179,7 @@ std::optional<Endpoint> endpointFrom(const Json &j)
 // A JSON text, read without an exception (a text that is not JSON: null)
 Json parse(const std::string &text)
 {
-    Json j = Json::parse(text, nullptr, false);
+    Json j = jsonbound::parseBounded(text);
     return j.is_discarded() ? Json() : j;
 }
 

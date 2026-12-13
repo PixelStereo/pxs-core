@@ -34,6 +34,20 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   start when recalled; the others go on). `capture` and `recall` take an optional `tree::AnimationStore` (the registry); without one they
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
+### Fixed
+- `OscQueryClient`: each poll tick asked a device again for every followed value, and an unanswered request lives 5 s, so a device that stopped answering
+  collected a socket per value per tick (a few dozen values reach the limit of open files). A value is not asked again while its request is in flight.
+- `HttpResponse`: a chunked answer was read again from its start at every packet (quadratic): a 7 MiB answer kept the loop busy for 1 to 5 s (tens of
+  seconds under a sanitizer). Each chunk is decoded once.
+- `Tree::apply` with a wildcard listed the nodes first and wrote them one by one: a handler that removed one of them left a dangling pointer. The paths are listed first.
+- `Tree`: a handler that removed its own node (or cleared the tree) while a write ran left the write reading a freed node, and the handler itself running in
+  a destroyed closure. A node removed during a write is kept until the outermost write returns, and a node that is gone is not told.
+- `OscService`: a WebSocket peer that pings and never reads queued its pongs without limit. A client whose output is already past `kMaxBacklog` is dropped
+  when a reply is due (what is streamed to it was already skipped); a message with nothing to answer does not drop it.
+- A JSON text nested a few hundred thousand levels deep (a device's answer to GET /, a HOST_INFO, a WebSocket command, a preset, a device) overflowed the stack of the
+  process: copying and walking a value recurse. Every reader of a text from outside now refuses a nesting past 64 (`json_bounded.h`; it was only done for the
+  interactions and animations), as it does a text that is not JSON. A new fuzz target, `remote`, covers the client's side.
+
 ## 0.26.0
 
 ### Added

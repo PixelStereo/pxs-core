@@ -2,6 +2,8 @@
 // that is not of its type gives the default, every clamp kept) and bounded (kMax… of interaction.h).
 #include "interaction_json.h"
 
+#include "json_bounded.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -213,18 +215,8 @@ bool readConsequences(const Json &a, std::vector<Consequence> *out)
 std::optional<Json> parse(std::string_view text)
 {
     if (text.size() > kMaxDocumentBytes) return std::nullopt;
-    Json v = Json::parse(text.begin(), text.end(), nullptr, false);
+    Json v = jsonbound::parseBounded(text, kMaxDepth);
     if (v.is_discarded()) return std::nullopt;
-    // Its nesting, walked with a stack of its own: a value deeper than kMaxDepth is refused before anything copies or writes it
-    std::vector<std::pair<const Json *, std::size_t>> stack{{&v, 1}};
-    while (!stack.empty()) {
-        const auto [node, depth] = stack.back();
-        stack.pop_back();
-        if (!node->is_structured()) continue;
-        if (depth > kMaxDepth) return std::nullopt;
-        for (const Json &child : *node)
-            if (child.is_structured()) stack.emplace_back(&child, depth + 1);
-    }
     return std::optional<Json>(std::move(v));
 }
 
