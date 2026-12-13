@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <utility>
 
 namespace pxs::core::dmx {
 namespace {
@@ -73,11 +74,11 @@ Bytes encode(const Frame &f)
     return d;
 }
 
-bool decode(const std::uint8_t *d, std::size_t size, bool sacn, Frame &f)
+bool decode(const std::uint8_t *d, std::size_t size, bool sacn, Frame &out)
 {
-    f = Frame{};
-    f.sacn = sacn;
     if (!d) return false;
+    Frame f; // `out` is only written when the packet is valid
+    f.sacn = sacn;
     if (!sacn) {
         if (size < 18 || std::memcmp(d, "Art-Net\0", 8) != 0 || u8(d, 8) != 0 || u8(d, 9) != 0x50 || be(d, 10) < 14)
             return false;
@@ -109,6 +110,7 @@ bool decode(const std::uint8_t *d, std::size_t size, bool sacn, Frame &f)
         f.length = n - 1;
     }
     f.values.resize(kChannelCount, 0);
+    out = std::move(f);
     return true;
 }
 

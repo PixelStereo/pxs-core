@@ -92,9 +92,10 @@ void refusedPackets()
     CHECK(!decode(Bytes{}, true, out));
 
     // every truncation of a valid packet is refused (sACN: its PDU lengths no longer match), never read out of range
+    const Frame before = out;
     for (std::size_t n = 0; n < art.size(); ++n) CHECK(!decode(art.data(), n, false, out));
     for (std::size_t n = 0; n < sacn.size(); ++n) CHECK(!decode(sacn.data(), n, true, out));
-    CHECK(out.sacn && out.universe == 0 && out.values.empty()); // a refused packet leaves a default frame of the protocol asked
+    CHECK(out.universe == before.universe && out.values == before.values); // a refused packet leaves the frame as it was
 
     // flipping any single byte of the fixed parts either keeps a valid frame or is refused, and never crashes
     for (std::size_t i = 0; i < sacn.size(); ++i) {
@@ -146,10 +147,30 @@ void nameIsCutAtFirstNul()
     CHECK_EQ(back.name, std::string("abc"));
 }
 
+
+// A decoder that fails leaves its output as it found it (design rule 2)
+void aRefusedPacketLeavesTheFrameAlone()
+{
+    Frame kept;
+    kept.universe = 7;
+    kept.length = 3;
+    kept.priority = 99;
+    kept.name = "kept";
+    kept.values = {1, 2, 3};
+    for (const bool sacn : {false, true}) {
+        Frame f = kept;
+        const Bytes junk(40, 0x55);
+        CHECK(!decode(junk, sacn, f));
+        CHECK(f.universe == 7 && f.length == 3 && f.priority == 99 && f.name == "kept" && f.values == Bytes({1, 2, 3}));
+        CHECK(!decode(nullptr, 0, sacn, f) && f.universe == 7);
+    }
+}
+
 } // namespace
 
 int main()
 {
+    aRefusedPacketLeavesTheFrameAlone();
     goldenFrames();
     goldenGroups();
     refusedPackets();
