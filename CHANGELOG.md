@@ -6,6 +6,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Breaking
+- `interaction::Runner` is not changed while it steps: from the host's callbacks, `addInteraction` answers 0 and `setInteraction`, `removeInteraction`,
+  `setInteractions`, `setGraph`, `load`, `reset` and `invalidateOutputs` answer `false`, doing nothing (`busy()` tells). The C interface answers
+  `PXS_ERR_REFUSED` for `_set`, `_remove`, `_load`, `_set_graph` and `_reset`. `setInteractions` and `reset` return `bool`.
 - An mDNS query from outside every interface's subnet is no longer answered, and a response from outside is no longer believed (RFC 6762
   section 11): `mdns::onLink()`.
 - The test `interaction_compat` and its fixture `interaction_document_qt.json` are `interaction_document` and `interaction_document.json`.
@@ -55,6 +58,10 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- A host that removed an interaction (or loaded a document) from the callback of a write the runner was making freed what the step was
+  reading (use after free). The runner now refuses changes while it steps.
+- `animation::Registry::step` read an animation the application had removed from the callback of its own write (use after free): the registry
+  holds the animations it is writing alive for the step.
 - Reading a show file with many devices took time past the square of its size (80 000 devices, a 3 MB file, over a minute): `device::Registry` keeps its ids
   in a lookup both ways. It is now linear (0.4 s for the same file).
 - C interface: declaring a node, parameter, action or signal at `"/"` (or any address with no name) turned the root of the tree into a value; it is

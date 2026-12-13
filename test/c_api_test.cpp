@@ -502,6 +502,8 @@ struct Stage {
     int writesA = 0, fires = 0, fired = 0, wrongChoice = 0;
     std::string mode;
     std::vector<std::string> osc;
+    pxs_interactions *runner = nullptr; // when set, a write asks the runner to change: the step refuses
+    std::vector<int> asked;
 };
 int stageInfo(void *, uint64_t holder, const char *path, pxs_interaction_info *out)
 {
@@ -536,6 +538,15 @@ int stageWrite(void *u, uint64_t holder, const char *path, const pxs_value *v)
 {
     Stage &s = *static_cast<Stage *>(u);
     const std::string p(path);
+    if (s.runner) {
+        char *error = nullptr;
+        s.asked.push_back(pxs_interactions_remove(s.runner, 1));
+        s.asked.push_back(pxs_interactions_set(s.runner, R"({"source": "keyboard", "key": "x"})", nullptr));
+        s.asked.push_back(pxs_interactions_load(s.runner, R"({"interactions": []})", &error));
+        s.asked.push_back(pxs_interactions_set_graph(s.runner, R"({"version": 1, "nodes": [], "edges": []})", &error));
+        s.asked.push_back(pxs_interactions_reset(s.runner));
+        pxs_free(error);
+    }
     if (holder == 1 && p == "a" && v->kind == PXS_DOUBLE) {
         s.a = v->number;
         ++s.writesA;
@@ -588,7 +599,11 @@ void interactions()
     double out = 0;
     CHECK(pxs_interactions_output(runner, id, 1, &out) == 1 && std::abs(out - 0.5) < 1e-9);
     stage.track = 0.5;
+    stage.runner = runner; // from the host's write, in the step: the runner is not changed under itself
     pxs_interactions_step(runner, 1.0 / 60);
+    stage.runner = nullptr;
+    CHECK(!stage.asked.empty() && stage.asked.size() % 5 == 0);
+    for (const int status : stage.asked) CHECK_EQ(status, PXS_ERR_REFUSED);
     CHECK(std::abs(stage.a - 1) < 1e-9 && std::abs(stage.b - 3) < 1e-9);
 
     // A key fires an action, twice for two presses in a frame; an Action sets a choice by its index and sends OSC

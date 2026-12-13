@@ -13,6 +13,7 @@
 #include <pxs/core/tree/model.h>
 
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -66,7 +67,8 @@ public:
 
 private:
     bool take(const std::string &address, Animation animation, bool rewind);
-    std::map<std::string, Animation> m_animations;
+    // Shared so that a step keeps alive the animation it is writing: the application, written to, may remove it from where it is called
+    std::map<std::string, std::shared_ptr<Animation>> m_animations;
     std::set<std::string> m_starting; // made or rewound since the last step: to start with the next one
     Player m_player;
     std::uint64_t m_nextId = 1;

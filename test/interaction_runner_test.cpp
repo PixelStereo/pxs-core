@@ -124,6 +124,49 @@ void sharedThenTarget()
     CHECK_EQ(runner.interactions().front().name, std::string("Interaction 1"));
 }
 
+// A value written reaches the application, which may ask the runner to change from where it is called (remove an interaction, load a
+// document, reset): it is refused, nothing is done, and it works once the step is over
+class ChangingHost final : public FakeHost
+{
+public:
+    Runner *runner = nullptr;
+    std::vector<std::uint64_t> ids;
+    int refused = 0, asked = 0;
+    bool write(std::uint64_t holder, const std::string &path, const Value &value) override
+    {
+        const bool wrote = FakeHost::write(holder, path, value);
+        if (runner) {
+            for (const std::uint64_t id : ids) refused += !runner->removeInteraction(id);
+            refused += !runner->load("{}") + !runner->reset() + !runner->setInteractions({}) + !runner->addInteraction(Interaction::made(Source::Internal));
+            asked += int(ids.size()) + 4;
+        }
+        return wrote;
+    }
+};
+
+void theRunnerIsNotChangedWhileItSteps()
+{
+    ChangingHost host;
+    host.add(0, track).number = 0.25;
+    for (std::uint64_t holder = 1; holder <= 3; ++holder) host.add(holder, "level", Info::Type::Float, 0, 10);
+    Runner runner(host);
+    host.runner = &runner;
+    for (std::uint64_t holder = 1; holder <= 3; ++holder) {
+        Interaction it = Interaction::made(Source::Internal);
+        it.sourcePath = track;
+        it.holder = holder;
+        it.path = "level";
+        host.ids.push_back(runner.addInteraction(it));
+    }
+    runner.step(dt);
+    runner.step(dt);
+    CHECK(host.asked > 0 && host.refused == host.asked);
+    CHECK_EQ(runner.interactions().size(), std::size_t(3));
+    host.runner = nullptr; // the step is over: the same calls work
+    for (const std::uint64_t id : host.ids) CHECK(runner.removeInteraction(id));
+    CHECK(runner.interactions().empty());
+}
+
 void fanOut()
 {
     FakeHost host;
@@ -332,6 +375,7 @@ void document()
 
 int main()
 {
+    theRunnerIsNotChangedWhileItSteps();
     sharedThenTarget();
     fanOut();
     pickUpAndJump();

@@ -80,7 +80,7 @@ bool Registry::take(const std::string &address, Animation animation, bool rewind
         track.axes[c].path = address + (c ? "/y" : "/x");
     }
     const auto previous = m_animations.find(address);
-    animation.id = previous != m_animations.end() ? previous->second.id : m_nextId++;
+    animation.id = previous != m_animations.end() ? previous->second->id : m_nextId++;
     m_player.clearHistory(0, animation.id);
     if (rewind && animation.state != timeline::State::Stopped) {
         animation.clock = 0;
@@ -89,7 +89,7 @@ bool Registry::take(const std::string &address, Animation animation, bool rewind
     }
     // One that is on starts with the next frame; one that was playing, brought back by a preset, starts again from where it was
     if (animation.state == timeline::State::Playing) m_starting.insert(address);
-    m_animations[address] = std::move(animation);
+    m_animations[address] = std::make_shared<Animation>(std::move(animation));
     return true;
 }
 
@@ -97,7 +97,7 @@ bool Registry::remove(const std::string &address)
 {
     const auto it = m_animations.find(address);
     if (it == m_animations.end()) return false;
-    m_player.clearHistory(0, it->second.id);
+    m_player.clearHistory(0, it->second->id);
     m_starting.erase(address);
     m_animations.erase(it);
     return true;
@@ -106,7 +106,7 @@ bool Registry::remove(const std::string &address)
 const Animation *Registry::find(const std::string &address) const
 {
     const auto it = m_animations.find(address);
-    return it == m_animations.end() ? nullptr : &it->second;
+    return it == m_animations.end() ? nullptr : it->second.get();
 }
 
 std::vector<std::string> Registry::addresses() const
@@ -121,30 +121,49 @@ void Registry::control(const std::string &address, timeline::Action action, doub
     const auto it = m_animations.find(address);
     if (it == m_animations.end()) return;
     m_starting.erase(address);
-    m_player.control(it->second, action, time, loop, repeat, sink);
+    const auto keep = it->second; // the sink may remove it while it is written
+    m_player.control(*keep, action, time, loop, repeat, sink);
 }
 
 void Registry::step(double dt, Sink &sink)
 {
-    for (auto it = m_starting.begin(); it != m_starting.end();) {
-        const auto found = m_animations.find(*it);
-        if (found != m_animations.end() && found->second.state == timeline::State::Playing) {
-            Animation &a = found->second;
-            m_player.capture(a, sink);
-            m_player.apply(a, 0, sink);
-            m_player.fireKeys(a, a.clock, a.clock, true, sink);
-        }
-        it = m_starting.erase(it);
+    // What is written reaches the application, which may remove or replace animations from where it is called (this one, the next, any).
+    // So the step works on its own list of what it holds alive, and an animation gone from the registry is left alone from then on
+    const auto stillThere = [this](const std::string &address, const std::shared_ptr<Animation> &a) {
+        const auto it = m_animations.find(address);
+        return it != m_animations.end() && it->second == a;
+    };
+    const auto settle = [this, &stillThere](const std::string &address, const std::shared_ptr<Animation> &a) {
+        if (!stillThere(address, a)) m_player.clearHistory(0, a->id); // what it wrote on its way out has no one to be cleared by
+    };
+    std::vector<std::pair<std::string, std::shared_ptr<Animation>>> starting;
+    for (const std::string &address : m_starting) {
+        const auto found = m_animations.find(address);
+        if (found != m_animations.end() && found->second->state == timeline::State::Playing) starting.emplace_back(address, found->second);
     }
-    for (auto &entry : m_animations)
-        if (entry.second.state == timeline::State::Playing) m_player.advance(entry.second, dt, sink);
+    m_starting.clear();
+    for (const auto &[address, a] : starting) {
+        if (!stillThere(address, a) || a->state != timeline::State::Playing) continue;
+        m_player.capture(*a, sink);
+        m_player.apply(*a, 0, sink);
+        m_player.fireKeys(*a, a->clock, a->clock, true, sink);
+        settle(address, a);
+    }
+    std::vector<std::pair<std::string, std::shared_ptr<Animation>>> playing;
+    for (const auto &[address, a] : m_animations)
+        if (a->state == timeline::State::Playing) playing.emplace_back(address, a);
+    for (const auto &[address, a] : playing) {
+        if (!stillThere(address, a)) continue;
+        m_player.advance(*a, dt, sink);
+        settle(address, a);
+    }
 }
 
 std::string Registry::toJson() const
 {
     Json animations = Json::object();
     for (const auto &entry : m_animations) {
-        const auto parsed = ij::parse(snapshotToJson(entry.second));
+        const auto parsed = ij::parse(snapshotToJson(*entry.second));
         if (parsed) animations[entry.first] = *parsed;
     }
     return ij::dump(Json{{"animations", std::move(animations)}});
@@ -172,7 +191,7 @@ std::optional<std::string> Registry::animationJson(const std::string &address) c
 {
     const auto it = m_animations.find(address);
     if (it == m_animations.end()) return std::nullopt;
-    return snapshotToJson(it->second);
+    return snapshotToJson(*it->second);
 }
 
 bool Registry::setAnimationJson(const std::string &address, const std::string &json, bool rewind)
@@ -186,7 +205,7 @@ void Registry::rewindAnimation(const std::string &address)
 {
     const auto it = m_animations.find(address);
     if (it == m_animations.end()) return;
-    Animation &a = it->second;
+    Animation &a = *it->second;
     m_player.clearHistory(0, a.id);
     a.clock = 0;
     a.oscillatorOffset = 0;

@@ -81,6 +81,35 @@ void writesIntoTheTree()
     CHECK(registry.remove("/other") && !registry.find("/other"));
 }
 
+// A value written by the registry reaches the application, which may remove animations (this one and the next) from where it is called:
+// the registry goes on with those that are left
+void anAnimationRemovedWhileItWrites()
+{
+    for (const bool starting : {true, false}) {
+        Show show;
+        Registry registry;
+        TreeSink sink(show.tree);
+        CHECK(registry.set("/level", ramp()));
+        CHECK(registry.set("/other", ramp()));
+        if (!starting) registry.step(0, sink); // both are running: the next steps advance them
+        int calls = 0;
+        auto p = std::make_unique<tree::Parameter>("level", "level", Type::Float);
+        p->range(0, 10).bind([&] { return Value(show.level); }, [&](const Value &v) {
+            show.level = v.number().value_or(0);
+            ++calls;
+            registry.remove("/level");
+            registry.remove("/other");
+        });
+        show.tree.add("/level", std::move(p));
+        CHECK(registry.set("/level", ramp())); // again, with the writing parameter
+        CHECK(registry.set("/other", ramp()));
+        registry.step(starting ? 0 : 1, sink);
+        registry.step(1, sink);
+        CHECK(calls >= 1);
+        CHECK(!registry.find("/level") && !registry.find("/other"));
+    }
+}
+
 void aFadeKeepsItsAnimationFromWriting()
 {
     Show show;
@@ -179,6 +208,7 @@ void savedWithTheProject()
 
 int main()
 {
+    anAnimationRemovedWhileItWrites();
     writesIntoTheTree();
     aFadeKeepsItsAnimationFromWriting();
     aPresetCarriesAnimations();

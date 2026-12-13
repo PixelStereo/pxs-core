@@ -7,6 +7,10 @@ namespace pxs::core::interaction {
 
 bool Runner::setGraph(const Graph &graph, std::string *error)
 {
+    if (m_stepping) {
+        if (error) *error = "The graph cannot be changed while the interactions step";
+        return false;
+    }
     if (!m_graphProcessor.configure(graph, error)) return false;
     for (auto at = m_graphTargets.begin(); at != m_graphTargets.end();) {
         const auto node = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const Graph::Node &n) { return n.id == at->first; });

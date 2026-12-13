@@ -98,13 +98,17 @@ public:
     Runner &operator=(const Runner &) = delete;
 
     // ---- the list
+    // What is held while step() runs is not changed under it: the application is called from step() (a value written reaches its own code),
+    // and what it asks of the runner from there (add, set, remove, load, reset…) is refused, `false` or 0, nothing done. It asks again after
+    // the step. (`feed`, `setLearning` and the reading calls are fine at any time.)
+    bool busy() const { return m_stepping; } // inside step(): the changes below are refused
     const std::vector<Interaction> &interactions() const { return m_interactions; }
     const std::vector<Group> &groups() const { return m_groups; }
     // The whole list (undo, a file); ids 0 are given one, names made unique; the state of those that stay is kept (a fader held is not
     // let go by an edit), unless what drives them changed. With the groups: those of an unknown parent go to the top level
-    void setInteractions(const std::vector<Interaction> &list);
-    void setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups);
-    std::uint64_t addInteraction(const Interaction &it); // its id
+    bool setInteractions(const std::vector<Interaction> &list);
+    bool setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups);
+    std::uint64_t addInteraction(const Interaction &it); // its id, 0 when refused
     bool setInteraction(const Interaction &it);          // by its id
     bool removeInteraction(std::uint64_t id);
     // Where a target is set: a point (path/x, path/y) gets its Y input, made from the X one
@@ -133,8 +137,8 @@ public:
 
     // ---- each frame: the chains step by dt seconds and their targets are written
     void step(double dt);
-    void reset(); // every chain starts again
-    void invalidateOutputs(std::string_view prefix);
+    bool reset(); // every chain starts again
+    bool invalidateOutputs(std::string_view prefix);
     void remapControlEvents(const std::function<void(std::string &)> &remap);
 
     // ---- what is shown and asked
@@ -187,6 +191,7 @@ private:
     void push(const Event &e); // m_eventsMutex held
 
     Host &m_host;
+    bool m_stepping = false; // inside step(): the list and the state are not changed
     std::vector<Interaction> m_interactions;
     std::vector<Group> m_groups;
     std::uint64_t m_nextId = 1, m_nextGroupId = 1;

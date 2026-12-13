@@ -114,6 +114,7 @@ int pxs_interactions_load(pxs_interactions *runner, const char *json, char **err
 {
     if (error) *error = nullptr;
     if (!runner || !json) return PXS_ERR_ARGUMENT;
+    if (runner->runner.busy()) return PXS_ERR_REFUSED;
     PXS_TRY(PXS_ERR_INTERNAL, {
         std::string why;
         if (runner->runner.load(json, &why)) return PXS_OK;
@@ -131,6 +132,7 @@ char *pxs_interactions_save(const pxs_interactions *runner)
 int pxs_interactions_set(pxs_interactions *runner, const char *interaction_json, uint64_t *id)
 {
     if (!runner || !interaction_json) return PXS_ERR_ARGUMENT;
+    if (runner->runner.busy()) return PXS_ERR_REFUSED;
     PXS_TRY(PXS_ERR_INTERNAL, {
         const auto it = interaction::interactionFromJson(interaction_json);
         if (!it) return PXS_ERR_MALFORMED;
@@ -144,6 +146,7 @@ int pxs_interactions_set(pxs_interactions *runner, const char *interaction_json,
 int pxs_interactions_remove(pxs_interactions *runner, uint64_t id)
 {
     if (!runner) return PXS_ERR_ARGUMENT;
+    if (runner->runner.busy()) return PXS_ERR_REFUSED;
     PXS_TRY(PXS_ERR_INTERNAL, return runner->runner.removeInteraction(id) ? PXS_OK : PXS_ERR_NOT_FOUND;)
 }
 
@@ -151,6 +154,7 @@ int pxs_interactions_set_graph(pxs_interactions *runner, const char *graph_json,
 {
     if (error) *error = nullptr;
     if (!runner || !graph_json) return PXS_ERR_ARGUMENT;
+    if (runner->runner.busy()) return PXS_ERR_REFUSED;
     PXS_TRY(PXS_ERR_INTERNAL, {
         std::string why;
         const auto graph = interaction::graphFromJson(graph_json, &why);
@@ -204,8 +208,7 @@ int pxs_interactions_reset(pxs_interactions *runner)
 {
     if (!runner) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
-        runner->runner.reset();
-        return PXS_OK;
+        return runner->runner.reset() ? PXS_OK : PXS_ERR_REFUSED;
     })
 }
 
