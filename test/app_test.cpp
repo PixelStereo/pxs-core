@@ -200,14 +200,23 @@ void isPumpedByAnotherLoop()
 {
     app::App a("Test", local());
     auto &level = a.number("/level", 0, 0, 1);
-    int period = 0;
-    a.drive([&](int ms) { period = ms; });
-    CHECK(period == app::Options{}.pumpMs);
+    int changes = 0;
+    a.onChange([&] { ++changes; });
     CHECK(a.start());
+    CHECK(changes > 0); // the sockets of the service
+    const auto sockets = a.waitingOn();
+    CHECK(sockets.size() >= 3); // the wake-up, OSC, HTTP
+    const int due = a.nextDueMs(); // the frame
+    CHECK(due >= 0 && due <= 1000 / 60 + 1);
     a.ramp("/level", 0, 1, 0.1);
-    for (int i = 0; i < 100 && level.value() < 1; ++i) a.pump(5); // what a toolkit's timer does
+    // What a toolkit does: sleeps until a socket or the clock, then pumps without waiting
+    for (int i = 0; i < 200 && level.value() < 1; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::max(0, a.nextDueMs())));
+        a.pump(0);
+    }
     CHECK(near(level.value(), 1));
     a.shutdown();
+    CHECK(a.waitingOn().size() == 1); // only the wake-up is left
 }
 
 } // namespace

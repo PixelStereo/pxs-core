@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <thread>
+#include <vector>
 
 namespace pxs::core::net {
 
@@ -41,6 +42,19 @@ public:
     Poster poster() const; // the same, safe to keep once the loop is gone (the task is then dropped)
     bool onThread() const; // this thread is the loop's
 
+    // For a host with a loop of its own (a toolkit's), which sleeps on its own and rings runOnce(0) when something is due: what this loop
+    // waits on, and until when. Owner thread only.
+    struct Interest {
+        Handle fd;
+        bool write; // also wants to know when it can be written
+    };
+    std::vector<Interest> interest() const; // the wake-up socket (posts from other threads, stop()), then each watched socket
+    int nextDueMs() const;                  // until the first timer is due (0: now); -1: no timer
+    // Told, on the owner thread, each time interest() or nextDueMs() may have changed by a call (watch, unwatch, wantWrite, after, every,
+    // cancel), possibly from inside a callback of runOnce(): note it and look again later. Not told of a timer going on after it rang:
+    // look again after each runOnce().
+    void onChange(std::function<void()> changed);
+
     void run();                      // until stop()
     void stop();                     // from any thread, or from a signal handler
     void runOnce(int maxWaitMs);     // what is ready now, waiting this long at most
@@ -63,6 +77,11 @@ private:
     std::shared_ptr<Queue> m_queue;
     std::map<Handle, Watch> m_watches;
     std::map<int, Timer> m_timers;
+    std::function<void()> m_changed;
+    void changed() const
+    {
+        if (m_changed) m_changed();
+    }
     int m_nextTimer = 1;
     std::uint64_t m_serial = 0;
     std::atomic<bool> m_stop{false};

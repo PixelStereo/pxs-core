@@ -34,7 +34,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ### Added
 - `pxs-core::app` (`app/app.h`, `examples/lights.cpp`): `app::App`, an application in a few lines. It declares parameters, actions and animations, keeps
   presets, saves and opens a project, serves the lot over OSC and OSCQuery and runs one frame loop. The same application on the pieces is
-  `examples/lights_lowlevel.cpp` (61 lines against 17).
+  `examples/lights_lowlevel.cpp` (61 lines against 17). For an application with a toolkit's loop, `start()`, `pump(0)` and `shutdown()` replace `run()`;
+  the host sleeps on what the core says (`App::waitingOn()`: the sockets, `App::nextDueMs()`: the next frame or timer, `App::onChange()`) and
+  never polls, so an idle application costs about one wake-up per frame. `net::Loop` gains `interest()`, `nextDueMs()` and `onChange()` for it.
 - `interaction_step_bench` (`bench/`, target `interaction_step_bench`): the time and the heap allocations of a `Runner::step` frame.
 - `deferred_test`: the order, the nesting and what an exception does to a `Deferred`.
 - `feed/deferred.h`: `Deferred`, the one way the structures a pass walks take the changes asked meanwhile: kept, made in order when the

@@ -29,8 +29,8 @@ application, and `pxs-headless` is one. The interface (Qt, Flutter, a web page, 
 1. **The face only shows and edits.** It reads and writes through the tree and the handles of the application. It owns no state the
    application needs to run, so removing it removes nothing but the pictures.
 2. **The network and the clock are the core's.** An application has one network stack, `pxs-core::net`, and one cadence, decided by the
-   core (`app::Options::pumpMs`, `frameRate`). A toolkit lends the core only what it must: a loop that rings (`App::drive`, `App::pump`) and
-   its widgets. It does not run its own sockets, discovery or timers for what the core already does, and it never decides a rate.
+   core (`app::Options::frameRate`). A toolkit lends the core only what it must: a wait on the sockets and the time the core says
+   (`App::waitingOn`, `App::nextDueMs`, then `App::pump`) and its widgets. It does not run its own sockets, discovery or timers for what the core already does, and it never decides a rate.
 3. **Anything an application does is reachable without its face**: over OSC and OSCQuery, from `pxs-headless`, from a test. A feature that
    only works through a widget is not finished.
 4. **The proof is a test with no UI**: the application starts, answers OSCQuery, takes a write and animates, with no widget created. Every

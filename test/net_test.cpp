@@ -28,6 +28,28 @@
 
 using namespace pxs::core;
 
+static void aHostSleepsOnWhatTheLoopWaitsOn()
+{
+    net::Loop loop;
+    int changes = 0;
+    loop.onChange([&] { ++changes; });
+    CHECK(loop.nextDueMs() == -1);
+    CHECK(loop.interest().size() == 1); // the wake-up alone
+    const int timer = loop.after(50, [] {});
+    CHECK(changes == 1);
+    const int due = loop.nextDueMs();
+    CHECK(due > 0 && due <= 50);
+    loop.cancel(timer);
+    CHECK(changes == 2 && loop.nextDueMs() == -1);
+    loop.cancel(timer); // already gone: nothing to tell
+    CHECK(changes == 2);
+    // a post from another thread makes the wake-up readable, and runOnce(0) takes it
+    bool ran = false;
+    std::thread([&] { loop.post([&] { ran = true; }); }).join();
+    loop.runOnce(0);
+    CHECK(ran);
+}
+
 static void serveAndConsume()
 {
     net::Loop loop;
@@ -358,6 +380,7 @@ int main()
     std::thread([&] { late([capture] { CHECK(false); }); }).join();
     CHECK(capture.use_count() == 1);
     queuedWritesRunOnTheOwner();
+    aHostSleepsOnWhatTheLoopWaitsOn();
     serveAndConsume();
     announceAndDiscover();
     return pxs_test::finish("net");

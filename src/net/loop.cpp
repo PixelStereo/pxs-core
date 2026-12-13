@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <mutex>
 #include <vector>
 
@@ -57,30 +58,64 @@ std::int64_t Loop::nowMs()
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
-void Loop::watch(Handle fd, std::function<void(bool, bool)> ready) { m_watches[fd] = Watch{std::move(ready), false, ++m_serial}; }
+void Loop::watch(Handle fd, std::function<void(bool, bool)> ready)
+{
+    m_watches[fd] = Watch{std::move(ready), false, ++m_serial};
+    changed();
+}
 
 void Loop::wantWrite(Handle fd, bool on)
 {
     const auto it = m_watches.find(fd);
-    if (it != m_watches.end()) it->second.write = on;
+    if (it == m_watches.end() || it->second.write == on) return;
+    it->second.write = on;
+    changed();
 }
 
-void Loop::unwatch(Handle fd) { m_watches.erase(fd); }
+void Loop::unwatch(Handle fd)
+{
+    if (m_watches.erase(fd)) changed();
+}
 
 int Loop::after(int ms, Task task)
 {
     m_timers[m_nextTimer] = Timer{nowMs() + ms, 0, std::move(task)};
-    return m_nextTimer++;
+    const int id = m_nextTimer++;
+    changed();
+    return id;
 }
 
 int Loop::every(int ms, Task task)
 {
     const int period = std::max(1, ms);
     m_timers[m_nextTimer] = Timer{nowMs() + period, period, std::move(task)};
-    return m_nextTimer++;
+    const int id = m_nextTimer++;
+    changed();
+    return id;
 }
 
-void Loop::cancel(int timer) { m_timers.erase(timer); }
+void Loop::cancel(int timer)
+{
+    if (m_timers.erase(timer)) changed();
+}
+
+std::vector<Loop::Interest> Loop::interest() const
+{
+    std::vector<Interest> all{{m_queue->waker.get(), false}};
+    for (const auto &[fd, w] : m_watches) all.push_back({fd, w.write});
+    return all;
+}
+
+int Loop::nextDueMs() const
+{
+    if (m_timers.empty()) return -1;
+    const std::int64_t now = nowMs();
+    std::int64_t soonest = std::numeric_limits<std::int64_t>::max();
+    for (const auto &[id, t] : m_timers) soonest = std::min(soonest, t.due);
+    return int(std::clamp<std::int64_t>(soonest - now, 0, std::numeric_limits<int>::max()));
+}
+
+void Loop::onChange(std::function<void()> changed) { m_changed = std::move(changed); }
 
 bool Loop::post(Task task) { return m_queue->add(std::move(task)); }
 std::size_t Loop::dropped() const { return m_queue->rejected.load(); }
