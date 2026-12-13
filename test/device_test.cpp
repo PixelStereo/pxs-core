@@ -355,12 +355,12 @@ void virtualMidi()
 {
     Endpoint own;
     own.kind = Kind::Midi;
-    own.name = "NyxMap Midi";
+    own.name = "Show Midi";
     own.midiPort = kVirtualMidiPort;
     CHECK(own.isVirtual() && own.validate().empty());
-    CHECK(virtualPortName(own, Direction::In) == "NyxMap Midi In");
-    CHECK(virtualPortName(own, Direction::Out) == "NyxMap Midi Out");
-    CHECK(own.key() == "midi:@virtual:NyxMap Midi");
+    CHECK(virtualPortName(own, Direction::In) == "Show Midi In");
+    CHECK(virtualPortName(own, Direction::Out) == "Show Midi Out");
+    CHECK(own.key() == "midi:@virtual:Show Midi");
 
     // A port of the machine is not virtual, and has no virtual name
     Endpoint port = own;
@@ -378,14 +378,14 @@ void virtualMidi()
     // Two virtual endpoints are two endpoints, each with its id
     Registry r;
     Endpoint other = own;
-    other.name = "NyxMap Midi 2";
+    other.name = "Show Midi 2";
     const auto first = r.put(own);
     const auto second = r.put(other);
     CHECK(first != second && r.endpoints().size() == 2);
     // Saved and read back: still virtual, the same id
     Registry back;
     CHECK(back.fromJson(r.toJson()));
-    CHECK(back.findEndpoint(first) && back.findEndpoint(first)->isVirtual() && back.findEndpoint(first)->name == "NyxMap Midi");
+    CHECK(back.findEndpoint(first) && back.findEndpoint(first)->isVirtual() && back.findEndpoint(first)->name == "Show Midi");
     // Allowed IN and OUT, MIDI and timecode alike
     for (Direction d : {Direction::In, Direction::Out}) CHECK(allowed(Kind::Midi, Kind::Midi, d) && allowed(Kind::Timecode, Kind::Midi, d));
 }
@@ -396,7 +396,7 @@ void restored()
     Registry r;
     Endpoint port;
     port.kind = Kind::Midi;
-    port.name = "NyxMap Midi";
+    port.name = "Show Midi";
     port.midiPort = kVirtualMidiPort;
     const auto eid = r.put(port);
     Device d = *defaultDevice(Kind::Midi);
