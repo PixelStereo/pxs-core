@@ -296,6 +296,140 @@ void action()
     CHECK(near(host.at(3, "mode").number, 0) && host.answers.back() == std::make_pair(id, false));
 }
 
+// A point: X and Y, each from its own source, are written together, in raw XY units, or not at all
+void point()
+{
+    FakeHost host;
+    host.add(0, "fx").number = 0.25;
+    host.add(0, "fy").number = 0.5;
+    Info x = host.add(2, "pos/x", Info::Type::Float, 0, 100).info;
+    x.pointComponent = 0;
+    host.at(2, "pos/x").info = x;
+    Info y = host.add(2, "pos/y", Info::Type::Float, 0, 100).info;
+    y.pointComponent = 1;
+    host.at(2, "pos/y").info = y;
+    Runner runner(host);
+    Interaction it = Interaction::made(Source::Internal);
+    it.sourcePath = "fx";
+    it.holder = 2;
+    it.path = "pos";
+    it.filters = {times(100)};
+    Interaction yin = Interaction::made(Source::Internal);
+    yin.sourcePath = "fy";
+    yin.filters = {times(100)};
+    it.xyInputs = {yin};
+    runner.addInteraction(it);
+    runner.step(dt);
+    CHECK(near(host.at(2, "pos/x").number, 25) && near(host.at(2, "pos/y").number, 50));
+    const int writes = host.at(2, "pos/x").writes;
+    runner.step(dt);
+    CHECK_EQ(host.at(2, "pos/x").writes, writes); // nothing changed: nothing written
+    host.at(0, "fy").number = 0.75;
+    runner.step(dt);
+    CHECK(near(host.at(2, "pos/x").number, 25) && near(host.at(2, "pos/y").number, 75));
+    host.slots.erase({2, "pos/y"}); // a Y that is gone: no half of a point
+    host.at(0, "fx").number = 0.5;
+    runner.step(dt);
+    CHECK(near(host.at(2, "pos/x").number, 25));
+}
+
+// A whole colour followed: each channel through the chain, written to the target's three channels
+void colour()
+{
+    FakeHost host;
+    for (const char *c : {"r", "g", "b"}) {
+        host.add(0, std::string("src/") + c);
+        host.add(4, std::string("lamp/") + c);
+    }
+    host.at(0, "src/r").number = 0.2;
+    host.at(0, "src/g").number = 0.4;
+    host.at(0, "src/b").number = 0.6;
+    Runner runner(host);
+    Interaction it = Interaction::made(Source::Internal);
+    it.sourcePath = "src";
+    it.holder = 4;
+    it.path = "lamp";
+    it.filters = {times(0.5)};
+    runner.addInteraction(it);
+    runner.step(dt);
+    CHECK(near(host.at(4, "lamp/r").number, 0.1) && near(host.at(4, "lamp/g").number, 0.2) && near(host.at(4, "lamp/b").number, 0.3));
+    host.at(0, "src/g").number = 1;
+    runner.step(dt);
+    CHECK(near(host.at(4, "lamp/g").number, 0.5) && near(host.at(4, "lamp/r").number, 0.1));
+}
+
+// What the target is decides how the number is written: a switch above a half, a choice by its index, a trigger on each rise
+void targets()
+{
+    FakeHost host;
+    host.add(0, "knob").number = 0;
+    host.add(5, "on", Info::Type::Bool);
+    host.add(5, "mode", Info::Type::Choice);
+    host.add(5, "go", Info::Type::Trigger);
+    host.add(5, "steps", Info::Type::Int, 0, 10);
+    Runner runner(host);
+    for (const char *path : {"on", "mode", "go", "steps"}) {
+        Interaction it = Interaction::made(Source::Internal);
+        it.sourcePath = "knob";
+        it.holder = 5;
+        it.path = path;
+        runner.addInteraction(it);
+    }
+    runner.step(dt);
+    host.at(0, "knob").number = 1;
+    runner.step(dt);
+    CHECK(near(host.at(5, "on").number, 1));
+    CHECK(near(host.at(5, "mode").number, 1)); // the choice of that index
+    CHECK_EQ(host.at(5, "go").fires, 1);
+    CHECK(near(host.at(5, "steps").number, 1)); // a number is written as the chain gives it, held in the range
+    host.at(0, "knob").number = 0.4;
+    runner.step(dt);
+    CHECK(near(host.at(5, "on").number, 0));
+    CHECK_EQ(host.at(5, "go").fires, 1); // a fall fires nothing
+    host.at(0, "knob").number = 1;
+    runner.step(dt);
+    CHECK_EQ(host.at(5, "go").fires, 2);
+}
+
+// An action with no condition does its "if true" each value; with several, all of them or any one
+void actionConditions()
+{
+    FakeHost host;
+    host.add(0, "a").number = 0;
+    host.add(3, "out").number = 0;
+    Runner runner(host);
+    Consequence set;
+    set.holder = 3;
+    set.path = "out";
+    set.value = 1;
+    Interaction every = Interaction::made(Source::Internal);
+    every.sourcePath = "a";
+    every.mode = Mode::Action;
+    every.onTrue = {set};
+    runner.addInteraction(every);
+    host.at(0, "a").number = 0.3;
+    runner.step(dt);
+    CHECK_EQ(host.at(3, "out").writes, 1);
+    host.at(0, "a").number = 0.4;
+    runner.step(dt);
+    CHECK_EQ(host.at(3, "out").writes, 2); // each value, not only a change of the answer
+    runner.setInteractions({});
+    host.answers.clear();
+    for (const bool all : {true, false}) {
+        Interaction it = Interaction::made(Source::Internal);
+        it.sourcePath = "a";
+        it.mode = Mode::Action;
+        it.conditionsAll = all;
+        it.conditions = {Condition{ConditionOp::Greater, 0.5, 1}, Condition{ConditionOp::Less, 0.2, 1}};
+        it.onTrue = {set};
+        runner.addInteraction(it);
+    }
+    host.at(0, "a").number = 0.9; // above 0.5, not below 0.2: any, not all
+    runner.step(dt);
+    CHECK_EQ(host.answers.size(), std::size_t(1));
+    CHECK(host.answers.front().second);
+}
+
 void queueAndLearning()
 {
     FakeHost host;
@@ -382,6 +516,10 @@ int main()
     triggerEdges();
     togglePerPress();
     action();
+    actionConditions();
+    point();
+    colour();
+    targets();
     queueAndLearning();
     document();
     return pxs_test::finish("interaction_runner");
