@@ -1,3 +1,5 @@
+#include <pxs/core/osc/codec.h>
+#include <pxs/core/tree/parameter.h>
 #include <pxs/core/tree/model.h>
 
 #include <cstdlib>

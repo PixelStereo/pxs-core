@@ -421,6 +421,19 @@ void restored()
     CHECK(lid != id && lid != eid);
 }
 
+// A number that does not fit the integer it is read as (a file or a network peer wrote it) is the default: never converted blindly
+void numbersPastTheirType()
+{
+    const auto d = fromJson(R"({"id": 1, "kind": "dmx", "name": "x",
+        "addresses": [{"path": "a", "channel": 1e300, "midi_channel": -1e300, "number": 1e40}],
+        "patches": [{"endpoint": 1, "universe": 1e30, "start": -1e30, "channel": 3e9}]})");
+    CHECK(d && d->addresses.size() == 1);
+    CHECK(d->addresses[0].channel == 1 && d->addresses[0].midiChannel == 1 && d->addresses[0].number == 0);
+    CHECK(d->patches.size() == 1 && d->patches[0].universe == 1 && d->patches[0].start == 1 && d->patches[0].channel == 1);
+    const auto e = fromJson(R"({"id": 18446744073709551615, "kind": "osc", "name": "y", "addresses": [{"path": "p", "channel": 7.9}]})");
+    CHECK(e && e->id == 18446744073709551615ull && e->addresses[0].channel == 7); // what fits is kept (a fraction is cut)
+}
+
 } // namespace
 
 int main()
@@ -438,5 +451,6 @@ int main()
     patchRules();
     virtualMidi();
     restored();
+    numbersPastTheirType();
     return pxs_test::finish("device");
 }

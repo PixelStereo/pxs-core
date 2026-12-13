@@ -34,16 +34,26 @@ include(CMakePackageConfigHelpers)
 configure_file(include/pxs/core/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h @ONLY)
 
 # Warnings and sanitizers apply to pxs-core's own targets only, never to a consumer (they are PRIVATE).
+if(PXS_CORE_BUILD_FUZZERS AND NOT MSVC)
+    # What the instrumented libraries need from any program that links them (the tools, the tests)
+    add_link_options(-fsanitize=address,undefined,float-cast-overflow)
+endif()
+
 function(pxs_core_harden target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive- $<$<BOOL:${PXS_CORE_WARNINGS_AS_ERRORS}>:/WX>)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow
                                $<$<BOOL:${PXS_CORE_WARNINGS_AS_ERRORS}>:-Werror>)
+        if(PXS_CORE_BUILD_FUZZERS)
+            # The libraries themselves are instrumented (coverage for libFuzzer, the sanitizers), not only the drivers
+            target_compile_options(${target} PRIVATE -fsanitize=fuzzer-no-link,address,undefined,float-cast-overflow
+                                   -fno-sanitize-recover=undefined,float-cast-overflow -fno-omit-frame-pointer)
+        endif()
         if(PXS_CORE_SANITIZE)
-            target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=undefined
+            target_compile_options(${target} PRIVATE -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=undefined,float-cast-overflow
                                    -fno-omit-frame-pointer)
-            target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+            target_link_options(${target} PRIVATE -fsanitize=address,undefined,float-cast-overflow)
         endif()
     endif()
 endfunction()

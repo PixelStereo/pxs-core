@@ -102,6 +102,17 @@ void alternateStrings()
     CHECK(t.find("/mode")->toParamInfo(&info) && info.type == ParamInfo::Type::Choice && info.choices.size() == 2);
 }
 
+// A device is not trusted to give an ACCESS that fits an int: it is kept within 0..3, never converted blindly (undefined past the range)
+void accessOfAnySize()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"FULL_PATH": "/", "CONTENTS": {
+      "a": {"FULL_PATH": "/a", "TYPE": "f", "ACCESS": 1e300, "VALUE": [0]},
+      "b": {"FULL_PATH": "/b", "TYPE": "f", "ACCESS": -1e300, "VALUE": [0]},
+      "c": {"FULL_PATH": "/c", "TYPE": "f", "ACCESS": 2.9, "VALUE": [0]}}})"));
+    CHECK(t.find("/a")->access == 3 && t.find("/b")->access == 0 && t.find("/c")->access == 2);
+}
+
 void valuesAreFollowed()
 {
     RemoteTree t;
@@ -138,6 +149,7 @@ void whatAServerSaysIsWhatAClientReads()
 
 int main()
 {
+    accessOfAnySize();
     Tree live;
     auto &gain = live.add("/gain");
     gain.type = "f";

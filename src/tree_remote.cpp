@@ -101,7 +101,8 @@ bool parse(const Json &o, const std::string &name, RemoteNode *out, int depth)
     out->type = text("TYPE");
     out->description = text("DESCRIPTION");
     const auto acc = o.find("ACCESS");
-    out->access = acc != o.end() && acc->is_number() ? std::clamp(acc->get<int>(), 0, 3) : 0;
+    // a number of any size or shape (3.7, 1e300): kept within 0..3, never converted blindly
+    out->access = acc != o.end() && acc->is_number() ? int(std::clamp(std::trunc(acc->get<double>()), 0.0, 3.0)) : 0;
     // A node with no value is not a parameter: one that is written is a message, one that is read is a signal
     if (!o.contains("CONTENTS") && !o.contains("VALUE") && !out->type.empty())
         out->kind = out->access == 2 ? "action" : out->access == 1 ? "signal" : "";

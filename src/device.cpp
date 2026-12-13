@@ -10,6 +10,7 @@
 #include <limits>
 #include <set>
 #include <tuple>
+#include <type_traits>
 
 namespace pxs::core::device {
 
@@ -47,15 +48,38 @@ bool isOscType(char t) { return t == 'f' || t == 'd' || t == 'i' || t == 'h' || 
 
 double finite(double v, double def) { return std::isfinite(v) ? v : def; }
 
-// Json members read with a default, whatever their type in the text: a member of another type is the default
+// Json members read with a default, whatever their type in the text: a member of another type is the default. A number that does not
+// fit the integer asked for (past its range, not finite) is the default too: it is never converted blindly (that is undefined)
 template <typename T>
 T member(const Json &j, const char *name, T def)
 {
-    if (!j.is_object() || !j.contains(name)) return def;
-    try {
-        return j.at(name).get<T>();
-    } catch (const Json::exception &) {
+    if (!j.is_object()) return def;
+    const auto it = j.find(name);
+    if (it == j.end()) return def;
+    if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+        if (it->is_number_unsigned()) {
+            const std::uint64_t u = it->get<std::uint64_t>();
+            return u <= std::uint64_t(std::numeric_limits<T>::max()) ? T(u) : def;
+        }
+        if (it->is_number_integer()) {
+            const std::int64_t i = it->get<std::int64_t>();
+            if constexpr (std::is_signed_v<T>) return i >= std::int64_t(std::numeric_limits<T>::min()) && i <= std::int64_t(std::numeric_limits<T>::max()) ? T(i) : def;
+            else return i >= 0 && std::uint64_t(i) <= std::uint64_t(std::numeric_limits<T>::max()) ? T(i) : def;
+        }
+        if (it->is_number_float()) {
+            const double d = std::trunc(it->get<double>()); // 3.7 is 3, as it always was
+            // the first value past the range is a power of two, exactly representable (max() itself may not be)
+            const double top = std::ldexp(1.0, std::numeric_limits<T>::digits);
+            const double bottom = std::is_signed_v<T> ? -top : 0.0;
+            return std::isfinite(d) && d >= bottom && d < top ? T(d) : def;
+        }
         return def;
+    } else {
+        try {
+            return it->get<T>();
+        } catch (const Json::exception &) {
+            return def;
+        }
     }
 }
 
