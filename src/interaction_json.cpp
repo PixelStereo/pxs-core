@@ -1,6 +1,7 @@
 // The interactions' JSON: the format of NyxMap's projects (Interaction::toJson / fromJson of pxs-qt), read with the same leniency (a value
 // that is not of its type gives the default, every clamp kept) and bounded (kMax… of interaction.h).
 #include "interaction_json.h"
+#include "json_read.h"
 
 #include "json_bounded.h"
 
@@ -12,40 +13,12 @@ namespace pxs::core::interaction {
 namespace json {
 namespace {
 
-// ---- reading as Qt's QJsonValue does: what is not of the type asked gives the default
+// ---- reading: what is not of the type asked gives the default (json_read.h)
+using namespace jsonread;
 
-std::string text(const Json &o, const char *k)
-{
-    const auto it = o.find(k);
-    return it != o.end() && it->is_string() ? it->get<std::string>() : std::string();
-}
 
-bool boolean(const Json &o, const char *k, bool def)
-{
-    const auto it = o.find(k);
-    return it != o.end() && it->is_boolean() ? it->get<bool>() : def;
-}
 
-double number(const Json &o, const char *k, double def)
-{
-    const auto it = o.find(k);
-    return it != o.end() && it->is_number() ? it->get<double>() : def;
-}
 
-// A whole number within int's range; else the default (QJsonValue::toInt)
-int integer(const Json &v, int def)
-{
-    if (!v.is_number()) return def;
-    const double d = v.get<double>();
-    if (!std::isfinite(d) || d != std::floor(d) || d < double(std::numeric_limits<int>::min()) || d > double(std::numeric_limits<int>::max()))
-        return def;
-    return int(d);
-}
-int integer(const Json &o, const char *k, int def)
-{
-    const auto it = o.find(k);
-    return it == o.end() ? def : integer(*it, def);
-}
 
 // An id in a file: a string of digits (QString::toULongLong: spaces around allowed, 0 when it is not one)
 std::uint64_t id(const Json &o, const char *k)
@@ -67,25 +40,8 @@ std::uint64_t id(const Json &o, const char *k)
     return value;
 }
 
-const Json &member(const Json &o, const char *k)
-{
-    static const Json null;
-    const auto it = o.find(k);
-    return it == o.end() ? null : *it;
-}
 
-const Json &arrayOf(const Json &o, const char *k)
-{
-    static const Json empty = Json::array();
-    const Json &v = member(o, k);
-    return v.is_array() ? v : empty;
-}
 
-const Json &objectOf(const Json &v)
-{
-    static const Json empty = Json::object();
-    return v.is_object() ? v : empty;
-}
 
 bool fits(const std::string &s) { return s.size() <= kMaxText; }
 

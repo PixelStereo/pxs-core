@@ -34,6 +34,10 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   start when recalled; the others go on). `capture` and `recall` take an optional `tree::AnimationStore` (the registry); without one they
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
+### Changed
+- Internal: the readers of a JSON member (`text`, `boolean`, `number`, `integer`, `arrayOf`…) existed twice, in the interactions' and the animations' JSON; they are
+  one header, `json_read.h`. No behaviour change.
+
 ### Fixed
 - `OscQueryClient`: each poll tick asked a device again for every followed value, and an unanswered request lives 5 s, so a device that stopped answering
   collected a socket per value per tick (a few dozen values reach the limit of open files). A value is not asked again while its request is in flight.
