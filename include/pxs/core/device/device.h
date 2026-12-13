@@ -225,9 +225,15 @@ public:
     bool fromJson(const std::string &json);
 
 private:
+    // The keys and their ids are kept both ways, so that finding, taking and letting go of an id costs a lookup, not a walk
+    void bind(const std::string &key, std::uint64_t id);
+    void forget(const std::string &key);
+    void keepOnly(std::uint64_t id, const std::string &key); // its other keys let go
+
     std::map<std::uint64_t, Device> m_devices;
     std::map<std::uint64_t, Endpoint> m_endpoints;
-    std::map<std::string, std::uint64_t> m_ids; // key -> id
+    std::map<std::string, std::uint64_t> m_ids;     // key -> id
+    std::multimap<std::uint64_t, std::string> m_keys; // id -> its keys (what m_ids says, the other way)
     std::uint64_t m_next = 1;
     std::map<std::pair<std::uint64_t, std::string>, double> m_last;
 };

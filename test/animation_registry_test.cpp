@@ -81,6 +81,104 @@ void writesIntoTheTree()
     CHECK(registry.remove("/other") && !registry.find("/other"));
 }
 
+// A value written by the registry reaches the application, which may remove animations (this one and the next) from where it is called:
+// the registry goes on with those that are left
+void anAnimationRemovedWhileItWrites()
+{
+    for (const bool starting : {true, false}) {
+        Show show;
+        Registry registry;
+        TreeSink sink(show.tree);
+        CHECK(registry.set("/level", ramp()));
+        CHECK(registry.set("/other", ramp()));
+        if (!starting) registry.step(0, sink); // both are running: the next steps advance them
+        int calls = 0;
+        auto p = std::make_unique<tree::Parameter>("level", "level", Type::Float);
+        p->range(0, 10).bind([&] { return Value(show.level); }, [&](const Value &v) {
+            show.level = v.number().value_or(0);
+            ++calls;
+            registry.remove("/level");
+            registry.remove("/other");
+        });
+        show.tree.add("/level", std::move(p));
+        CHECK(registry.set("/level", ramp())); // again, with the writing parameter
+        CHECK(registry.set("/other", ramp()));
+        registry.step(starting ? 0 : 1, sink);
+        registry.step(1, sink);
+        CHECK(calls >= 1);
+        CHECK(!registry.find("/level") && !registry.find("/other"));
+    }
+}
+
+// A step asked from the write of a step does nothing: the animations move once, the same writes as without it
+void aStepFromTheWriteDoesNotRecurse()
+{
+    int writes[2] = {0, 0};
+    for (const bool nested : {false, true}) {
+        Show show;
+        Registry registry;
+        TreeSink sink(show.tree);
+        CHECK(registry.set("/level", ramp()));
+        int &calls = writes[nested];
+        auto p = std::make_unique<tree::Parameter>("level", "level", Type::Float);
+        p->range(0, 10).bind([&] { return Value(show.level); }, [&](const Value &v) {
+            show.level = v.number().value_or(0);
+            ++calls;
+            if (nested) registry.step(1, sink);
+        });
+        show.tree.add("/level", std::move(p));
+        registry.step(0, sink);
+        registry.step(0.5, sink);
+    }
+    CHECK(writes[0] > 0);
+    CHECK_EQ(writes[1], writes[0]);
+}
+
+// What the application asks from the write is accepted, answered at once, and made when the step is over: the step walks what it began with
+void whatIsAskedWhileItStepsWaits()
+{
+    Show show;
+    Registry registry;
+    TreeSink sink(show.tree);
+    CHECK(registry.set("/level", ramp()));
+    Animation playing = *registry.find("/level");
+    playing.state = timeline::State::Playing;
+    CHECK(registry.set("/level", playing));
+    bool answered = false, seen = true, unknown = true, invalid = true;
+    auto p = std::make_unique<tree::Parameter>("level", "level", Type::Float);
+    p->range(0, 10).bind([&] { return Value(show.level); }, [&](const Value &v) {
+        show.level = v.number().value_or(0);
+        if (answered) return;
+        answered = registry.set("/added", ramp()) && registry.remove("/level");
+        seen = registry.find("/added") != nullptr || registry.find("/level") == nullptr; // not yet: it waits for the end
+        unknown = registry.remove("/nowhere");
+        invalid = registry.setAnimationJson("/x", "{", false);
+    });
+    show.tree.add("/level", std::move(p));
+    registry.step(0, sink);
+    registry.step(0.5, sink);
+    CHECK(answered && !seen && !unknown && !invalid);
+    CHECK(registry.find("/added") != nullptr && registry.find("/level") == nullptr); // made, in the order asked
+}
+
+// An oscillator whose numbers are finite but huge gives an infinite value: what reaches the tree stays within the range of its parameter
+void hugeNumbersStayInRange()
+{
+    Show show;
+    Registry registry;
+    TreeSink sink(show.tree);
+    CHECK(registry.setAnimationJson("/level", R"({"id": 1, "name": "x", "duration": 4, "loop": "loop", "tracks": [{"path": "level", "holder": 0,
+        "oscillator": {"wave": "sine", "period": 1, "center": 1e308, "amplitude": 1e308, "phase": 0}}]})", false));
+    CHECK(registry.find("/level") != nullptr);
+    Animation playing = *registry.find("/level");
+    playing.state = timeline::State::Playing;
+    CHECK(registry.set("/level", playing));
+    for (int i = 0; i < 8; ++i) {
+        registry.step(0.25, sink);
+        CHECK(std::isfinite(show.level) && show.level >= 0 && show.level <= 10);
+    }
+}
+
 void aFadeKeepsItsAnimationFromWriting()
 {
     Show show;
@@ -179,6 +277,10 @@ void savedWithTheProject()
 
 int main()
 {
+    hugeNumbersStayInRange();
+    anAnimationRemovedWhileItWrites();
+    whatIsAskedWhileItStepsWaits();
+    aStepFromTheWriteDoesNotRecurse();
     writesIntoTheTree();
     aFadeKeepsItsAnimationFromWriting();
     aPresetCarriesAnimations();

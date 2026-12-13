@@ -189,9 +189,10 @@ update scope, and unbind borrowed objects before destroying them.
 
 ## Delivery and restoration
 
-Construct and use a tree on its owner thread. Debug builds assert this contract
-on lookup, writes, structural edits and subscription changes. Use `onThread()`
-to check affinity and `Loop::poster()` for work from another thread. Synchronize
+Construct and use a tree on its owner thread. In every build, a lookup, write,
+structural edit or subscription change from another thread stops the program with
+a message, rather than racing silently. Use `onThread()` to check affinity and
+`Loop::poster()` for work from another thread. Synchronize
 shutdown with producers. A node pointer remains borrowed.
 
 A valued signal remembers the last delivery through either `fire` or

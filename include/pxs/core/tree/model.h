@@ -24,7 +24,6 @@
 
 #include <functional>
 #include <thread>
-#include <cassert>
 #include <map>
 #include <memory>
 #include <optional>
@@ -131,6 +130,12 @@ class Tree
 public:
     Tree() = default;
     bool onThread() const { return m_ownerThread == std::this_thread::get_id(); }
+    // A tree is used on the thread that made it. Anywhere else the program stops here, in every build, with a message: a data race
+    // on the tree would be silent and undefined.
+    void requireOwner() const
+    {
+        if (!onThread()) [[unlikely]] wrongThread();
+    }
     Tree(const Tree &) = delete;
     Tree &operator=(const Tree &) = delete;
 
@@ -177,7 +182,7 @@ public:
 
     class Update {
         friend class Tree;
-        explicit Update(Tree &tree) : m_tree(tree) { assert(tree.onThread()); ++tree.m_depth; }
+        explicit Update(Tree &tree) : m_tree(tree) { tree.requireOwner(); ++tree.m_depth; }
         Tree &m_tree;
     public:
         Update(const Update &) = delete;
@@ -243,6 +248,7 @@ private:
     };
     Subscribers<StructureObserver> m_listeners;
     Subscribers<Observer> m_observers;
+    [[noreturn]] static void wrongThread();
     unsigned m_depth = 0;
     std::map<std::string, Change> m_pending;
     void publish(const std::string &path, Change change);

@@ -239,8 +239,21 @@ void notes()
 
 } // namespace
 
+// A port out of 1 to 65535 is none, not another port it wraps to
+void portsOutOfRange()
+{
+    CHECK_EQ(pt::osc("10.0.0.1", 9000).port, std::uint16_t(9000));
+    CHECK(pt::osc("10.0.0.1", 9000).validate().empty());
+    for (const int port : {0, -1, 65536, 70000, 1 << 20}) {
+        const Endpoint e = pt::osc("10.0.0.1", port);
+        CHECK_EQ(e.port, std::uint16_t(0));
+        CHECK(!e.validate().empty());
+    }
+}
+
 int main()
 {
+    portsOutOfRange();
     store();
     connecting();
     movingAll();

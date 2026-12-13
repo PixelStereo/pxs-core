@@ -4,8 +4,11 @@
 
 #include <pxs/core/device/device.h>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <string>
 #include <variant>
 
 using namespace pxs::core;
@@ -400,7 +403,7 @@ void restored()
     port.midiPort = kVirtualMidiPort;
     const auto eid = r.put(port);
     Device d = *defaultDevice(Kind::Midi);
-    d.name = "NyxMap";
+    d.name = "Show Midi";
     d.patches = {Patch{eid, Direction::In}, Patch{eid, Direction::Out}};
     const auto id = r.put(d);
     const Device kept = *r.findDevice(id);
@@ -434,10 +437,30 @@ void numbersPastTheirType()
     CHECK(e && e->id == 18446744073709551615ull && e->addresses[0].channel == 7); // what fits is kept (a fraction is cut)
 }
 
+// A show file with many devices is read in time proportional to its size: every id it holds is kept in a lookup, not found by a walk
+// (it was a walk per device: 80 000 devices took over a minute). The test compares two sizes, not a clock
+void aBigShowFileLoadsInLinearTime()
+{
+    const auto load = [](int n) {
+        std::string doc = R"({"devices":[)";
+        for (int i = 1; i <= n; ++i)
+            doc += std::string(i > 1 ? "," : "") + R"({"kind":"osc","id":)" + std::to_string(i) + R"(,"name":"d)" + std::to_string(i) + R"("})";
+        doc += R"(],"endpoints":[],"ids":{}})";
+        Registry r;
+        const auto start = std::chrono::steady_clock::now();
+        CHECK(r.fromJson(doc));
+        CHECK(r.devices().size() == std::size_t(n));
+        return std::max(1.0, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    };
+    const double small = load(4000), big = load(16000); // four times the devices: about four times the time (a walk each gives sixteen)
+    CHECK(big < small * 10);
+}
+
 } // namespace
 
 int main()
 {
+    aBigShowFileLoadsInLinearTime();
     kinds();
     parameterPaths();
     oscOut();

@@ -30,7 +30,7 @@ void names()
         CHECK(g == "Smoothing" || g == "Shape" || g == "Timing" || g == "Trigger");
         CHECK(std::strlen(about(k)) > 0);
     }
-    CHECK(std::string(key(Kind::AutoReturn)) == "return"); // as NyxMap saved it
+    CHECK(std::string(key(Kind::AutoReturn)) == "return"); // the key in saved documents
     CHECK(std::string(key(Kind::WeightedAverage)) == "weighted_average");
     CHECK(!kindFromKey("nothing"));
     for (int i = 0; i < kMathOpCount; ++i) CHECK(mathOpFromKey(key(MathOp(i))) == MathOp(i));

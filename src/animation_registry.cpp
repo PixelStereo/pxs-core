@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace pxs::core::animation {
 
@@ -66,12 +67,26 @@ bool TreeSink::currentNumber(std::uint64_t, const std::string &path, double *val
 
 // ---- Registry
 
+// What is asked while a step runs is kept and made when it ends (Deferred), so that the step walks the animations as they are and nothing
+// is copied to keep them alive. The calls answer what they can know now.
+
 bool Registry::set(const std::string &address, Animation animation) { return take(address, std::move(animation), false); }
+
+bool Registry::acceptable(const std::string &address, const Animation &animation) const
+{
+    if (animation.tracks.size() != 1 || address.empty() || address.size() > interaction::kMaxText) return false;
+    return m_animations.count(address) || m_animations.size() < kMaxAnimations;
+}
 
 bool Registry::take(const std::string &address, Animation animation, bool rewind)
 {
-    if (animation.tracks.size() != 1 || address.empty() || address.size() > interaction::kMaxText) return false;
-    if (!m_animations.count(address) && m_animations.size() >= kMaxAnimations) return false;
+    if (!acceptable(address, animation)) return false;
+    m_deferred.later([this, address, animation = std::move(animation), rewind]() mutable { put(address, std::move(animation), rewind); });
+    return true;
+}
+
+void Registry::put(const std::string &address, Animation animation, bool rewind)
+{
     Track &track = animation.tracks.front();
     track.holder = 0;
     track.path = address;
@@ -90,16 +105,18 @@ bool Registry::take(const std::string &address, Animation animation, bool rewind
     // One that is on starts with the next frame; one that was playing, brought back by a preset, starts again from where it was
     if (animation.state == timeline::State::Playing) m_starting.insert(address);
     m_animations[address] = std::move(animation);
-    return true;
 }
 
 bool Registry::remove(const std::string &address)
 {
-    const auto it = m_animations.find(address);
-    if (it == m_animations.end()) return false;
-    m_player.clearHistory(0, it->second.id);
-    m_starting.erase(address);
-    m_animations.erase(it);
+    if (!m_animations.count(address)) return false;
+    m_deferred.later([this, address] {
+        const auto it = m_animations.find(address);
+        if (it == m_animations.end()) return; // removed by what was asked before
+        m_player.clearHistory(0, it->second.id);
+        m_starting.erase(address);
+        m_animations.erase(it);
+    });
     return true;
 }
 
@@ -121,23 +138,26 @@ void Registry::control(const std::string &address, timeline::Action action, doub
     const auto it = m_animations.find(address);
     if (it == m_animations.end()) return;
     m_starting.erase(address);
-    m_player.control(it->second, action, time, loop, repeat, sink);
+    m_player.control(it->second, action, time, loop, repeat, sink); // at once: the sink is the caller's, and the map does not change meanwhile
 }
 
 void Registry::step(double dt, Sink &sink)
 {
-    for (auto it = m_starting.begin(); it != m_starting.end();) {
-        const auto found = m_animations.find(*it);
-        if (found != m_animations.end() && found->second.state == timeline::State::Playing) {
-            Animation &a = found->second;
-            m_player.capture(a, sink);
-            m_player.apply(a, 0, sink);
-            m_player.fireKeys(a, a.clock, a.clock, true, sink);
-        }
-        it = m_starting.erase(it);
+    // What is written reaches the application, which may add, replace or remove animations from where it is called: those changes wait for
+    // the end of this step, so the animations walked here stay where they are
+    if (m_deferred.running()) return; // asked from a callback of this very step: the animations move once
+    const Deferred::Pass pass(m_deferred);
+    const std::set<std::string> starting = std::exchange(m_starting, {});
+    for (const std::string &address : starting) {
+        const auto found = m_animations.find(address);
+        if (found == m_animations.end() || found->second.state != timeline::State::Playing) continue;
+        Animation &a = found->second;
+        m_player.capture(a, sink);
+        m_player.apply(a, 0, sink);
+        m_player.fireKeys(a, a.clock, a.clock, true, sink);
     }
-    for (auto &entry : m_animations)
-        if (entry.second.state == timeline::State::Playing) m_player.advance(entry.second, dt, sink);
+    for (auto &[address, a] : m_animations)
+        if (a.state == timeline::State::Playing) m_player.advance(a, dt, sink);
 }
 
 std::string Registry::toJson() const
@@ -156,15 +176,17 @@ bool Registry::load(std::string_view json)
     if (!v || !v->is_object()) return false;
     const auto it = v->find("animations");
     if (it == v->end() || !it->is_object() || it->size() > kMaxAnimations) return false;
-    Registry loaded;
+    Registry loaded; // built apart: all or nothing
     for (auto e = it->begin(); e != it->end(); ++e) {
         const auto a = animationSnapshotFromJson(ij::dump(e.value()));
         if (!a || !loaded.take(e.key(), *a, false)) return false;
     }
-    m_animations = std::move(loaded.m_animations);
-    m_starting = std::move(loaded.m_starting);
-    m_nextId = loaded.m_nextId;
-    m_player.clear();
+    m_deferred.later([this, animations = std::move(loaded.m_animations), starting = std::move(loaded.m_starting), next = loaded.m_nextId]() mutable {
+        m_animations = std::move(animations);
+        m_starting = std::move(starting);
+        m_nextId = next;
+        m_player.clear();
+    });
     return true;
 }
 
@@ -184,14 +206,16 @@ bool Registry::setAnimationJson(const std::string &address, const std::string &j
 
 void Registry::rewindAnimation(const std::string &address)
 {
-    const auto it = m_animations.find(address);
-    if (it == m_animations.end()) return;
-    Animation &a = it->second;
-    m_player.clearHistory(0, a.id);
-    a.clock = 0;
-    a.oscillatorOffset = 0;
-    a.reversed = false;
-    if (a.state == timeline::State::Playing) m_starting.insert(address);
+    m_deferred.later([this, address] {
+        const auto it = m_animations.find(address);
+        if (it == m_animations.end()) return;
+        Animation &a = it->second;
+        m_player.clearHistory(0, a.id);
+        a.clock = 0;
+        a.oscillatorOffset = 0;
+        a.reversed = false;
+        if (a.state == timeline::State::Playing) m_starting.insert(address);
+    });
 }
 
 } // namespace pxs::core::animation

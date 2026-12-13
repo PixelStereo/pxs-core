@@ -6,6 +6,18 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Breaking
+- What the application asks of `interaction::Runner` or `animation::Registry` from a callback of a step (a value written reaches its own
+  code) is no longer refused: it is answered with what is known at once (an id for an add; whether the id or the address exists for a set or
+  a remove; whether a document, a graph or an animation is valid) and **made when the step ends, in the order asked** (`feed/deferred.h`).
+  `Runner::busy()` is gone, `setInteractions`, `reset` and `invalidateOutputs` return `void`, and the C interface never answers
+  `PXS_ERR_REFUSED` for `_set`, `_remove`, `_load`, `_set_graph` or `_reset`. What the reading calls show is the list as it is: the change is
+  not there until the step is over. `animation::Registry` holds its animations by value (no `shared_ptr`, no copy of the playing ones in each
+  step).
+- An mDNS query from outside every interface's subnet is no longer answered, and a response from outside is no longer believed (RFC 6762
+  section 11): `mdns::onLink()`.
+- The test `interaction_compat` and its fixture `interaction_document_qt.json` are `interaction_document` and `interaction_document.json`.
+- A `Tree` used from a thread other than its owner's now stops the program with a message in every build (it was an `assert`, gone in Release,
+  and the race then silent). `Tree::requireOwner()` is the check.
 - OSCQuery lives in one place. `tree/oscquery.h`, `tree/oscquery_server.h` and `tree/remote.h` moved to `oscquery/description.h`, `oscquery/answer.h`
   and `oscquery/remote.h`, their symbols from `core::tree` to `core::oscquery` (`describeJson`, `attributeJson`, `valueJson`, `valuesJson`,
   `answerRequest`, `splitTarget`, `originAllowed`, `parseCommand`, `RemoteTree`, `RemoteNode`, `valueAnswer`, `remoteNodeJson`,
@@ -16,6 +28,12 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
 
 ### Added
+- `interaction_step_bench` (`bench/`, target `interaction_step_bench`): the time and the heap allocations of a `Runner::step` frame.
+- `deferred_test`: the order, the nesting and what an exception does to a `Deferred`.
+- `feed/deferred.h`: `Deferred`, the one way the structures a pass walks take the changes asked meanwhile: kept, made in order when the
+  outermost pass ends. `interaction::Runner` and `animation::Registry` use it, in place of a refusing flag and of a copy of what plays.
+- `interaction_property_test`: random documents and events (`PXS_PROPERTY_SEEDS`, 80 by default) checked for determinism, a lossless
+  `load`/`toJson` round trip, and finite writes held in their declared range.
 - Sound cards (`pxs-core::audio`, `PXS_CORE_BUILD_AUDIO`, off by default; from pxs-av): `devices`, `openInput`, `openOutput` and `Ring`,
   through `third_party/miniaudio`. `StreamOptions::channels` may be 0 (the device's own), and callbacks get the channel count.
 - Timecode (`pxs-core::timecode`, from pxs-qt): `Timecode` and its rates (drop frame), LTC and MTC both ways, `MtcSender`, `TcClock` (made here
@@ -45,11 +63,28 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ### Changed
+- `Runner::step` allocates nothing in a steady frame: the addresses under a target (a point's axes, a colour's channels) are made once, and a
+  whole colour's channels run through `Processor::stepChannel` instead of a copy of the interaction each frame. `interaction_step_bench`
+  (300 interactions, long addresses): 600 allocations a frame (point and colour mappings still) and 843 (sources moving) became 0.
 - The C interface is built from one file per module (`src/c/`) instead of the single 1 079-line `c_api.cpp`. Same 82 exported functions, same ABI.
 - Internal: the readers of a JSON member (`text`, `boolean`, `number`, `integer`, `arrayOf`…) existed twice, in the interactions' and the animations' JSON; they are
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- `pxs_tree_free` and `pxs_interactions_free` called from a callback of the object (a parameter's setter, an action, a host's write) freed it
+  under the running call: it is now released when that call returns (`capi::Call`).
+- `interaction::Runner` wrote the chain's result as it was, outside the range the target declared (a filter can overshoot, `-0.03` for 0..1) and
+  left the clamp to the host: the number is held in the range, by the runner, before it is written. A point's X and Y stay in raw XY units.
+- `patching::osc()` wrapped a port outside 1 to 65535 into another port (70000 became 4464) and named it with the original: it is now port 0,
+  which `Endpoint::validate()` refuses.
+- Dart: `PxsInteractions.dispose()` and `PxsTree.dispose()` called from inside a host callback or a handler freed the native object under the
+  call that was running (use after free, found with ASan). The release now waits for the outermost call to return.
+- A host that removed an interaction (or loaded a document) from the callback of a write the runner was making freed what the step was
+  reading (use after free). The runner and the registry now make the changes asked meanwhile when the step ends.
+- `animation::Registry::step` read an animation the application had removed from the callback of its own write (use after free): the registry
+  holds the animations it is writing alive for the step.
+- Reading a show file with many devices took time past the square of its size (80 000 devices, a 3 MB file, over a minute): `device::Registry` keeps its ids
+  in a lookup both ways. It is now linear (0.4 s for the same file).
 - C interface: declaring a node, parameter, action or signal at `"/"` (or any address with no name) turned the root of the tree into a value; it is
   now `PXS_ERR_ARGUMENT`, as is an `access` outside 0 to 3.
 - `Transport::control` ignores a seek or a speed that is not a number (NaN stayed in the clock for good).

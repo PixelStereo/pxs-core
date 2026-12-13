@@ -58,6 +58,19 @@ class PxsTree {
     if (_disposed) throw StateError('the tree was disposed');
   }
 
+  // A call into the native tree, during which a handler of the application may be called (a write reaches its own code). A [dispose] asked
+  // from there waits for the outermost call to return: the tree is not freed under itself.
+  int _calls = 0;
+  bool _releaseAfter = false;
+  T _inside<T>(T Function() call) {
+    _calls++;
+    try {
+      return call();
+    } finally {
+      if (--_calls == 0 && _releaseAfter) _release();
+    }
+  }
+
   static void _check(int status, String what) {
     if (status != 0) throw PxsException(status, what);
   }
@@ -298,7 +311,7 @@ class PxsTree {
   /// True when there was a node at [path].
   bool remove(String path) {
     _alive();
-    final removed = using((arena) => _b.pxs_tree_remove(_tree, path.toNativeUtf8(allocator: arena).cast()) == 0);
+    final removed = _inside(() => using((arena) => _b.pxs_tree_remove(_tree, path.toNativeUtf8(allocator: arena).cast()) == 0));
     if (removed) {
       // what the removed nodes called back into is freed with them (a namespace that is rebuilt does not grow)
       final prefix = path.endsWith('/') ? path : '$path/';
@@ -335,31 +348,31 @@ class PxsTree {
   /// Applies the messages of an OSC packet from the network; how many nodes took one. Throws for a packet that is malformed.
   int applyPacket(Uint8List packet) {
     _alive();
-    return using((arena) {
+    return _inside(() => using((arena) {
       final data = arena<ffi.Uint8>(packet.isEmpty ? 1 : packet.length);
       data.asTypedList(packet.length).setAll(0, packet);
       final accepted = _b.pxs_tree_apply_packet(_tree, data, packet.length);
       if (accepted < 0) throw PxsException(accepted, 'cannot apply the OSC packet');
       return accepted;
-    });
+    }));
   }
 
   /// Says that a parameter now holds another value (its message goes to the output). False: no such parameter.
   bool changed(String path) {
     _alive();
-    return using((arena) => _b.pxs_tree_changed(_tree, path.toNativeUtf8(allocator: arena).cast()) == 0);
+    return _inside(() => using((arena) => _b.pxs_tree_changed(_tree, path.toNativeUtf8(allocator: arena).cast()) == 0));
   }
 
   /// Fires a signal with these values (to the output). False: not a signal.
   bool fire(String path, [List<Object?> args = const []]) {
     _alive();
-    return using((arena) {
+    return _inside(() => using((arena) {
       final values = arena<pxs_value>(args.isEmpty ? 1 : args.length);
       for (var i = 0; i < args.length; i++) {
         writeValue(values + i, args[i], arena);
       }
       return _b.pxs_tree_fire(_tree, path.toNativeUtf8(allocator: arena).cast(), values, args.length) == 0;
-    });
+    }));
   }
 
   /// A locked node refuses every write from outside. False: no such node.
@@ -405,17 +418,26 @@ class PxsTree {
   /// Puts back a preset (JSON text); how many values were written.
   int presetRecall(String json) {
     _alive();
-    return using((arena) {
+    return _inside(() => using((arena) {
       final applied = _b.pxs_preset_recall(_tree, json.toNativeUtf8(allocator: arena).cast());
       if (applied < 0) throw PxsException(applied, 'cannot recall the preset');
       return applied;
-    });
+    }));
   }
 
-  /// Frees the native tree and the callbacks. The tree cannot be used afterwards.
+  /// Frees the native tree and the callbacks (once the call a handler is in, if it asks from there, has returned). The tree cannot be used
+  /// afterwards.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    if (_calls > 0) {
+      _releaseAfter = true;
+      return;
+    }
+    _release();
+  }
+
+  void _release() {
     _b.pxs_tree_set_output(_tree, ffi.nullptr, ffi.nullptr);
     _output?.close();
     _b.pxs_tree_free(_tree);

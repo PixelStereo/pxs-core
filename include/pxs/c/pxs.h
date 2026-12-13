@@ -5,6 +5,8 @@
  * Rules, the same for every function:
  *  - Nothing throws and nothing aborts: a failure is a status (a negative number or NULL, and `status` when there is one).
  *  - Nothing is thread safe: use one object from one thread at a time (an isolate's, a UI's); callbacks run on the thread that called.
+ *  - A callback may free the object it was called from (a parameter's setter, an action: the tree; a host's: the runner): it is released
+ *    when the call returns. It must not use it afterwards.
  *  - What a function returns that you own (a buffer, a string) is freed with pxs_free; an object with pxs_<name>_free. What you hand
  *    to a function is copied before it returns: it need not outlive the call. A pointer inside a result is valid until the object that
  *    holds it is freed, or the next call that changes it (said where it matters).
@@ -284,8 +286,10 @@ PXS_API int pxs_filter_chain_curve_input(const pxs_filter_chain *chain, double *
  * a project file ({"interactions": […], "interaction_groups": […], "interaction_graph": {…}}). The application answers a host: what is
  * at an address of a holder (an id: a layer, a device…; 0 is its own), its value now, how a value is written there.
  *
- * The host's callbacks run only inside a call of this interface (pxs_interactions_step, _set, _load…), synchronously, on the thread that
- * made it; pxs_interactions_feed never calls them. */
+ * The host's callbacks run only inside pxs_interactions_step, synchronously, on the thread that made it (and, as everywhere here, one
+ * thread at a time per runner: the C++ Runner takes feed() from any thread, this interface does not promise it). What a callback asks of the runner while pxs_interactions_step runs (_set, _remove, _load,
+ * _set_graph, _reset) is answered as usual (an invalid document or graph is refused at once) and made when the step ends, in the order it was
+ * asked; what _save shows is still the list as it was. A callback that frees the runner does not free it under the call: it is released when that returns. */
 
 /* What is at an address: `type` a pxs_param_type, `access` 1 read, 2 write, 3 both, its range and step, a CHOICE's keys (they need only
  * stay valid until the callback returns: they are copied), the colour (r, g, b, a: 0..3) or point (x, y: 0..1) it is a component of, -1. */

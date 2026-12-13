@@ -1,5 +1,4 @@
-// Interactions: the model, its JSON, the chain of one interaction, the graph (the same numbers as pxs-qt's tests, where they were
-// written first)
+// Interactions: the model, its JSON, the chain of one interaction, the graph
 #include <pxs/core/interaction/graph.h>
 #include <pxs/core/interaction/interaction.h>
 
@@ -176,7 +175,7 @@ void json()
     const auto b = interactionFromJson(toJson(xy));
     CHECK(b && b->xyInputs.size() == 1 && b->xyInputs[0].oscArgument == 1 && !b->isAction());
 
-    // Read as NyxMap reads: ids are strings, a wrong type gives the default, every clamp
+    // Read leniently: ids are strings, a wrong type gives the default, every clamp
     const auto lenient = interactionFromJson(R"({"id": 5, "layer": "x12", "source": "midi", "channel": 40, "number": -3,
         "argument": -1, "audio_low": 30000, "audio_high": 10, "audio_feature": 9, "audio_gap": 9, "master": 3,
         "takeover": 1, "enabled": "no", "filters": [3, {"type": "nope"}], "if_true": [{"param": "", "time": 1000}]})");
@@ -208,7 +207,7 @@ void json()
     CHECK(!interactionFromJson(R"({"junk": [)" + nested + "]}"));
 }
 
-// The graph: pxs-qt's interaction_graph_test, the same numbers
+// The graph
 void graph()
 {
     Graph graph;

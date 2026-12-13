@@ -502,6 +502,9 @@ struct Stage {
     int writesA = 0, fires = 0, fired = 0, wrongChoice = 0;
     std::string mode;
     std::vector<std::string> osc;
+    pxs_interactions *runner = nullptr; // when set, a write asks the runner to change: made when the step is over
+    std::vector<int> asked;
+    uint64_t added = 0;
 };
 int stageInfo(void *, uint64_t holder, const char *path, pxs_interaction_info *out)
 {
@@ -536,6 +539,16 @@ int stageWrite(void *u, uint64_t holder, const char *path, const pxs_value *v)
 {
     Stage &s = *static_cast<Stage *>(u);
     const std::string p(path);
+    if (s.runner && s.asked.empty()) {
+        char *error = nullptr;
+        s.asked.push_back(pxs_interactions_set(s.runner, R"({"source": "keyboard", "key": "x"})", &s.added)); // joins when the step is over
+        s.asked.push_back(pxs_interactions_load(s.runner, "{", &error)); // not a document: answered now
+        pxs_free(error);
+        error = nullptr;
+        s.asked.push_back(pxs_interactions_set_graph(s.runner, "{", &error));
+        pxs_free(error);
+        s.asked.push_back(pxs_interactions_remove(s.runner, 999999)); // unknown
+    }
     if (holder == 1 && p == "a" && v->kind == PXS_DOUBLE) {
         s.a = v->number;
         ++s.writesA;
@@ -588,7 +601,16 @@ void interactions()
     double out = 0;
     CHECK(pxs_interactions_output(runner, id, 1, &out) == 1 && std::abs(out - 0.5) < 1e-9);
     stage.track = 0.5;
+    stage.runner = runner; // from the host's write, in the step: answered now, made when the step is over
     pxs_interactions_step(runner, 1.0 / 60);
+    stage.runner = nullptr;
+    CHECK_EQ(stage.asked.size(), std::size_t(4));
+    CHECK_EQ(stage.asked[0], PXS_OK);
+    CHECK_EQ(stage.asked[1], PXS_ERR_MALFORMED);
+    CHECK_EQ(stage.asked[2], PXS_ERR_MALFORMED);
+    CHECK_EQ(stage.asked[3], PXS_ERR_NOT_FOUND);
+    CHECK(stage.added != 0);
+    CHECK_EQ(pxs_interactions_remove(runner, stage.added), PXS_OK); // it joined the list
     CHECK(std::abs(stage.a - 1) < 1e-9 && std::abs(stage.b - 3) < 1e-9);
 
     // A key fires an action, twice for two presses in a frame; an Action sets a choice by its index and sends OSC
@@ -651,10 +673,71 @@ void interactions()
     pxs_interactions_free(runner);
 }
 
+// A callback frees the object it was called from: it is released when the call returns, and the call goes on to its end (ASan: no use after
+// free; the tests run under it)
+struct Reentrant {
+    pxs_tree *tree = nullptr;
+    pxs_interactions *runner = nullptr;
+    int calls = 0;
+};
+int freeTheTree(void *u, const pxs_value *, size_t)
+{
+    auto &r = *static_cast<Reentrant *>(u);
+    ++r.calls;
+    pxs_tree_free(r.tree); // from inside pxs_tree_apply_packet
+    return 0;                // an action answers 0 when it took the message
+}
+int reentrantInfo(void *, uint64_t, const char *path, pxs_interaction_info *out)
+{
+    if (std::string(path) != "track" && std::string(path) != "level") return 0;
+    out->type = PXS_PARAM_FLOAT;
+    out->max = 10;
+    out->access = 3;
+    out->step = 0.001;
+    return 1;
+}
+int reentrantRead(void *, uint64_t, const char *, double *out)
+{
+    *out = 0.5;
+    return 1;
+}
+int freeTheRunner(void *u, uint64_t, const char *path, const pxs_value *)
+{
+    auto &r = *static_cast<Reentrant *>(u);
+    if (std::string(path) != "level") return 0;
+    ++r.calls;
+    pxs_interactions_free(r.runner); // from inside pxs_interactions_step
+    return 1;
+}
+
+void freedFromACallback()
+{
+    Reentrant state;
+    state.tree = pxs_tree_new();
+    CHECK_EQ(pxs_tree_add_action(state.tree, "/go", "i", freeTheTree, &state), PXS_OK);
+    const std::vector<uint8_t> packet = {'/', 'g', 'o', 0, ',', 'i', 0, 0, 0, 0, 0, 1};
+    CHECK_EQ(pxs_tree_apply_packet(state.tree, packet.data(), packet.size()), 1); // the packet went to its end
+    CHECK_EQ(state.calls, 1);
+
+    pxs_interaction_host host{};
+    host.size = sizeof host;
+    host.user = &state;
+    host.info = reentrantInfo;
+    host.read = reentrantRead;
+    host.write = freeTheRunner;
+    state.runner = pxs_interactions_new(&host);
+    CHECK(state.runner != nullptr);
+    if (!state.runner) return;
+    CHECK_EQ(pxs_interactions_set(state.runner, R"({"source": "internal", "source_param": "track", "holder": "0", "layer": "1", "param": "level"})", nullptr), PXS_OK);
+    CHECK_EQ(pxs_interactions_step(state.runner, 1.0 / 60), PXS_OK);
+    CHECK_EQ(state.calls, 2);
+}
+
 } // namespace
 
 int main()
 {
+    freedFromACallback();
     general();
     oscRoundTrip();
     theAddressSpace();

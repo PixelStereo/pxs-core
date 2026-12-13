@@ -91,6 +91,7 @@ extern "C" {
 struct pxs_interactions {
     CInteractionHost host;
     interaction::Runner runner{host};
+    capi::Lifetime life;
 };
 
 pxs_interactions *pxs_interactions_new(const pxs_interaction_host *host)
@@ -108,7 +109,7 @@ pxs_interactions *pxs_interactions_new(const pxs_interaction_host *host)
     })
 }
 
-void pxs_interactions_free(pxs_interactions *runner) { delete runner; }
+void pxs_interactions_free(pxs_interactions *runner) { capi::release(runner); }
 
 int pxs_interactions_load(pxs_interactions *runner, const char *json, char **error)
 {
@@ -193,6 +194,7 @@ int pxs_interactions_feed_control(pxs_interactions *runner, const char *path, do
 
 int pxs_interactions_step(pxs_interactions *runner, double dt)
 {
+    const capi::Call call(runner);
     if (!runner || !std::isfinite(dt) || dt < 0) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         runner->runner.step(dt);

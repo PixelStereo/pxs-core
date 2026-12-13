@@ -191,6 +191,9 @@ public:
     void input(const Interaction &it, double raw); // a value from the source (in its units)
     // One frame of dt seconds: the result after the filters and the master (none: nothing came in yet)
     std::optional<double> step(const Interaction &it, double dt);
+    // One channel of a whole colour: the shared filters then the interaction's own, but a Toggle (a channel is not pressed), and `master`
+    // (the alpha is not under the master). Nothing is copied
+    std::optional<double> stepChannel(const Interaction &it, double master, double dt);
     std::optional<double> level() const { return m_chain.level(); }           // the source's last value
     std::optional<double> output() const { return m_out; }                    // the last result of step
     std::optional<double> curveInput() const { return m_chain.curveInput(); } // what entered the first curve on

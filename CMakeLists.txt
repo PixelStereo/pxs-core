@@ -155,7 +155,8 @@ pxs_core_module(physics
 # The sockets, the outputs and the ports are the platform's. Patching (where a device is connected, endpoints made and let go for it) and
 # routing (where a value goes, what is muted) are decided here too, over a Store the platform implements
 pxs_core_module(device
-    SOURCES src/device.cpp src/device_store.cpp src/device_patching.cpp src/device_routing.cpp
+    SOURCES src/device.cpp src/device_wire.cpp src/device_json.cpp src/device_registry.cpp src/device_store.cpp
+            src/device_patching.cpp src/device_routing.cpp
     HEADERS include/pxs/core/device/device.h include/pxs/core/device/store.h include/pxs/core/device/patching.h
             include/pxs/core/device/routing.h)
 target_include_directories(pxs_core_device SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)

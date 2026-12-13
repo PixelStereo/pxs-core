@@ -7,6 +7,16 @@ namespace pxs::core::interaction {
 
 bool Runner::setGraph(const Graph &graph, std::string *error)
 {
+    if (!m_deferred.running()) return applyGraph(graph, error);
+    // Compiled on a processor of its own to answer now; the one that runs takes it when the step is over
+    GraphProcessor probe;
+    if (!probe.configure(graph, error)) return false;
+    m_deferred.later([this, graph] { applyGraph(graph, nullptr); });
+    return true;
+}
+
+bool Runner::applyGraph(const Graph &graph, std::string *error)
+{
     if (!m_graphProcessor.configure(graph, error)) return false;
     for (auto at = m_graphTargets.begin(); at != m_graphTargets.end();) {
         const auto node = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const Graph::Node &n) { return n.id == at->first; });
@@ -77,7 +87,7 @@ void Runner::stepGraph(double dt, const std::vector<Event> &events, Audio &audio
             m_host.read(target.holder, target.path, &current);
             bool wrote = false;
             if (info.isNumber()) {
-                if (const auto wanted = state.numberToWrite(target, *value, current, tolerance(info)))
+                if (const auto wanted = state.numberToWrite(target, info.within(*value), current, tolerance(info)))
                     wrote = m_host.write(target.holder, target.path, Value(*wanted));
             } else if (info.type == Info::Type::Bool) {
                 if ((current >= .5) != (*value >= .5)) wrote = m_host.write(target.holder, target.path, Value(*value >= .5));

@@ -15,6 +15,7 @@
 // What stays the application's, around the runner: its journal of the events, its own output buffers (cleared before step() when it
 // rebuilds them each frame), what follows an edit of the list or the graph (the setters only change the runner: the application updates
 // its MIDI inputs with wantsMidi() and tells its views).
+#include <pxs/core/feed/deferred.h>
 #include <pxs/core/interaction/graph.h>
 #include <pxs/core/interaction/interaction.h>
 #include <pxs/core/value.h>
@@ -25,9 +26,11 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,6 +49,8 @@ struct Info {
     int colorComponent = -1; // explicit RGB(A) member at <colour path>/r,g,b,a
     int pointComponent = -1; // explicit XY member at <point path>/x,y
     bool isNumber() const { return type == Type::Float || type == Type::Int; }
+    // A number held within the range (a range that is not one, max not above min, holds nothing)
+    double within(double v) const { return max > min ? std::clamp(v, min, max) : v; }
 };
 
 class Host
@@ -59,7 +64,8 @@ public:
     virtual bool info(std::uint64_t holder, const std::string &path, Info *out) const = 0;
     // Its value now as a number: a number, a switch 0 / 1, a choice's index (what an Internal source follows, what a pick-up compares)
     virtual bool read(std::uint64_t holder, const std::string &path, double *value) const = 0;
-    // Writes a value there: a number (a double), a switch (a bool), a choice's key (a string); Nil fires an action. False: not written
+    // Writes a value there: a number (a double, within the range the target declared), a switch (a bool), a choice's key (a string); Nil
+    // fires an action. False: not written (a point's X and Y are the exception: raw XY units, the host holds them)
     virtual bool write(std::uint64_t holder, const std::string &path, const Value &value) = 0;
 
     // ---- hooks (by default: nothing)
@@ -98,13 +104,18 @@ public:
     Runner &operator=(const Runner &) = delete;
 
     // ---- the list
+    // What step() walks is not changed under it: the application is called from step() (a value written reaches its own code), and what it
+    // asks of the runner from there (add, set, remove, load, reset…) is accepted and made when the step ends, in the order it was asked. The
+    // answer is the one the call has now: an id for an add (known at once), whether the id exists for a set or a remove, whether a document
+    // or a graph is valid for a load or a graph. The reading calls show the list as it is, so not yet the change. (`feed` and `setLearning`
+    // are fine at any time, from any thread.)
     const std::vector<Interaction> &interactions() const { return m_interactions; }
     const std::vector<Group> &groups() const { return m_groups; }
     // The whole list (undo, a file); ids 0 are given one, names made unique; the state of those that stay is kept (a fader held is not
     // let go by an edit), unless what drives them changed. With the groups: those of an unknown parent go to the top level
     void setInteractions(const std::vector<Interaction> &list);
     void setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups);
-    std::uint64_t addInteraction(const Interaction &it); // its id
+    std::uint64_t addInteraction(const Interaction &it); // its id, 0 when refused
     bool setInteraction(const Interaction &it);          // by its id
     bool removeInteraction(std::uint64_t id);
     // Where a target is set: a point (path/x, path/y) gets its Y input, made from the X one
@@ -156,6 +167,11 @@ private:
         bool lastColorValid = false;
         std::string colorPathsFor; // the source address the four channel addresses below are made for
         std::array<std::string, 4> colorPaths;
+        // The addresses under its target (a point's two axes, a colour's channels), made once for the target they were made for: a frame
+        // allocates nothing for them
+        std::string targetFor;
+        std::array<std::string, 2> axisPaths;
+        std::array<std::string, 4> channelTargets;
         bool choiceSet = false;
         int lastChoice = -1;
         std::array<double, 4> color{{0, 0, 0, 1}};
@@ -175,6 +191,7 @@ private:
         unsigned rises = 0;  // a Trigger target: the edges up to fire
     };
 
+    static void pathsUnder(const Interaction &it, Run &run); // run.axisPaths and run.channelTargets, for it.path
     void followAdsrControls();
     void actionValues(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, std::vector<double> &values);
     void stepAction(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, std::vector<double> &values);
@@ -185,8 +202,17 @@ private:
     void writeTarget(const Interaction &it, Run &run, const Info &target, double out, unsigned rises);
     void stepGraph(double dt, const std::vector<Event> &events, Audio &audio);
     void push(const Event &e); // m_eventsMutex held
+    // What the calls above make, now or when the step ends
+    void assign(const std::vector<Interaction> &list);
+    void assignGroups(const std::vector<Group> &groups);
+    void replace(const Interaction &it);
+    bool exists(std::uint64_t id) const;
+    bool applyGraph(const Graph &graph, std::string *error);
+    void forgetOutputs(std::string_view prefix);
 
     Host &m_host;
+    Deferred m_deferred; // inside step(): the changes asked are kept until it ends
+    std::set<std::uint64_t> m_pending; // ids given to what waits to join the list
     std::vector<Interaction> m_interactions;
     std::vector<Group> m_groups;
     std::uint64_t m_nextId = 1, m_nextGroupId = 1;

@@ -24,8 +24,8 @@ Endpoint osc(const std::string &host, int port)
     Endpoint e;
     e.kind = Kind::Osc;
     e.host = trimmed(host);
-    e.port = static_cast<std::uint16_t>(port);
-    e.name = e.host + ":" + std::to_string(port);
+    e.port = port >= 1 && port <= 65535 ? static_cast<std::uint16_t>(port) : 0; // past a port: none, which validate() refuses (it wrapped)
+    e.name = e.host + ":" + std::to_string(e.port);
     return e;
 }
 
