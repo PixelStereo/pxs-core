@@ -182,7 +182,7 @@ Binding Declaration::mount(Tree &tree) &&
             }
         } else if (e.limits) {
             const auto [low, high] = *e.limits;
-            node.range = {ArgRange{Value(low), Value(high), {}, {}}};
+            node.range.assign(e.type.size(), ArgRange{Value(low), Value(high), {}, {}});
             if (node.set) {
                 node.clip = "both";
                 node.set = [set = std::move(node.set), low, high](const ValueList &args) {
