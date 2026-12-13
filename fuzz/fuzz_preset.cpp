@@ -29,8 +29,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
     if (const auto *d = cell.value.get<double>(); d && !(*d >= -1.0 && *d <= 1.0)) std::abort();
 
     std::string out;
-    attributeJson(tree, "/x", "PXS_A", out);
-    (void)describeJson(tree, "/");
-    (void)hostInfoJson(text, 1, text, text);
+    oscquery::attributeJson(tree, "/x", "PXS_A", out);
+    (void)oscquery::describeJson(tree, "/");
+    (void)oscquery::hostInfoJson(text, 1, text, text);
     return 0;
 }

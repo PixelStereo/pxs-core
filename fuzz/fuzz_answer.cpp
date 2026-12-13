@@ -6,6 +6,7 @@
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size)
 {
     using namespace pxs::core;
+    using namespace pxs::core::oscquery;
     using namespace pxs::core::tree;
     static Tree tree;
     static const bool built = [] {
