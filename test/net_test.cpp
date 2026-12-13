@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include <random>
+#include <set>
 #include <thread>
 
 #ifdef __linux__
@@ -281,6 +282,39 @@ static void aPeerThatNeverReadsIsDropped()
 }
 #endif
 
+// Every followed value is polled, however many there are: the requests in flight are limited, not the values that are asked for
+static void everyFollowedValueIsPolled()
+{
+    constexpr int kCount = 70;
+    net::Loop loop;
+    tree::Tree t;
+    std::vector<double> values(kCount, 0.0);
+    for (int i = 0; i < kCount; ++i) {
+        tree::Node &n = t.add("/poll/v" + std::to_string(i));
+        n.type = "f";
+        n.access = 1;
+        n.get = [&values, i] { return ValueList{Value(float(values[std::size_t(i)]))}; }; // read by the server when asked: no write goes through the tree
+    }
+    net::OscService server(loop, t, "poll");
+    net::ServiceOptions options;
+    options.localOnly = true;
+    CHECK(server.start(options));
+    net::OscQueryClient client(loop);
+    bool ready = false;
+    std::set<std::string> heard;
+    client.ready = [&ready] { ready = true; };
+    client.valueChanged = [&heard](const std::string &path, const ValueList &v) {
+        if (!v.empty() && v[0].number().value_or(0) == 5.0) heard.insert(path);
+    };
+    client.open("127.0.0.1", server.httpPort());
+    CHECK(loop.runUntil([&] { return ready; }, 5000));
+    for (int i = 0; i < kCount; ++i) client.listen("/poll/v" + std::to_string(i));
+    loop.runUntil([] { return false; }, 400); // the values asked for on listen
+    std::fill(values.begin(), values.end(), 5.0);
+    loop.runUntil([&] { return heard.size() == std::size_t(kCount); }, 6000);
+    CHECK(heard.size() == std::size_t(kCount));
+}
+
 int main()
 {
     net::Loop limited(2);
@@ -297,6 +331,7 @@ int main()
     std::thread([&] { foreign = !owner.onThread(); }).join();
     CHECK(foreign && owner.onThread());
     destroyDuringDispatch();
+    everyFollowedValueIsPolled();
 #ifdef __linux__
     aPeerThatNeverReadsIsDropped();
     aSilentDeviceDoesNotPileUpRequests();

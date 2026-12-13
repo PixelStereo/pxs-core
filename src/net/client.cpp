@@ -5,6 +5,7 @@
 #include <pxs/core/websocket/frame.h>
 
 #include <map>
+#include <set>
 #include <random>
 #include <thread>
 
@@ -15,7 +16,6 @@ namespace {
 constexpr int kRequestMs = 5000;
 constexpr int kLookupMs = 4000;
 constexpr std::size_t kMaxBacklog = 1 << 20;
-constexpr std::size_t kMaxInFlight = 32; // requests of the poll left unanswered: a device that stops answering must not collect a socket per value per tick
 
 // A path and its query as a request line writes them
 std::string encodeTarget(const std::string &path, const std::string &query)
@@ -90,6 +90,7 @@ struct OscQueryClient::Impl {
     bool pushes = false, refreshing = false;
     std::shared_ptr<int> open; // reset by close(): answers of an earlier open() are dropped
     std::map<int, std::unique_ptr<Request>> requests;
+    std::set<std::string> polling; // the values a poll is waiting for: not asked again until it has answered (or the client failed)
     int nextRequest = 1;
     std::unique_ptr<Socket> socket;
     Fd udp;
@@ -103,6 +104,7 @@ struct OscQueryClient::Impl {
         loop.cancel(lookup);
         poll = lookup = 0;
         while (!requests.empty()) endRequest(requests.begin()->first);
+        polling.clear();
         closeSocket();
         udp.reset();
         follow.clear();
@@ -341,11 +343,12 @@ struct OscQueryClient::Impl {
     void askValue(const std::string &path, bool onlyChanges)
     {
         get(path, "VALUE", [this, path, onlyChanges](const std::string &body) {
+            polling.erase(path);
             const auto value = tree::valueAnswer(body);
             const tree::RemoteNode *n = tree.find(path);
             if (!value || !n || (onlyChanges && n->value == *value)) return;
             tell(path, *value);
-        }, [] {});
+        }, [this, path] { polling.erase(path); });
     }
 
     void refresh()
@@ -366,10 +369,9 @@ struct OscQueryClient::Impl {
     {
         const auto t = follow.tick(pushes);
         if (t.refresh) refresh();
-        for (const std::string &path : t.values) {
-            if (requests.size() >= kMaxInFlight) break; // the next tick asks again, once some have answered or timed out
-            askValue(path, true);
-        }
+        // A device that stops answering would otherwise collect a socket per value per tick, for the 5 s an unanswered request lives
+        for (const std::string &path : t.values)
+            if (polling.insert(path).second) askValue(path, true);
     }
 };
 
