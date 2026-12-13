@@ -27,6 +27,7 @@ struct ParamInfo {
         Choice,  // one key among `choices`
         Text,    // a string
         Trigger, // an action without a value
+        Vec2, Vec3, Vec4,
     };
     // How it goes from one value to another in a fade
     enum class Ramp {
@@ -37,6 +38,10 @@ struct ParamInfo {
     };
     enum Access { Read = 1, Write = 2, ReadWrite = 3 };
 
+    std::vector<ComponentDomain> domains;
+    size_t components() const {
+        return type == Type::Vec2 ? 2 : type == Type::Vec3 ? 3 : type == Type::Vec4 ? 4 : 0;
+    }
     std::string path;  // its address in its holder ("opacity", "spatial/rotation", "fx/<fx>/param/<name>/x"…)
     std::string label; // "Spatial › Rotation (°)": the category, then its name
     Type type = Type::Float;
@@ -78,6 +83,7 @@ public:
     // Its declaration, set fluently where it is made
     Parameter &range(double min, double max);  // shown; also the limits unless limits() says otherwise
     Parameter &limits(double lo, double hi);
+    Parameter &domains(std::vector<ComponentDomain> domains);
     Parameter &step(double s);
     Parameter &ramp(Ramp r);
     Parameter &readOnly();

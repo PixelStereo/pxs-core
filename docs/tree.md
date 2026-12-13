@@ -105,8 +105,34 @@ the registration. A queued write captured before removal is rejected even if a r
 Use `b.child("transport", &Layer::transport)` to nest descriptors, `b.template base<Base>()` to compose at the same
 level, and `b.action("go", &Layer::go)` for a method taking a const ValueList reference and returning bool.
 `b.property(name, getter, setter)` accepts a getter on the object and a setter taking the object and typed value,
-returning whether it accepted the write. Fields support bool, int, float, double and std::string. Numeric ranges clamp
+returning whether it accepted the write. Fields support bool, int, float, double, std::string and Vec2. Numeric ranges clamp
 before the setter. Defaults describe reset values and do not initialize the object. Set `capture = false` for telemetry.
+
+A 2D position uses one address with two OSC floats in x, y order.
+
+```cpp
+struct Cursor {
+    float angle{};
+    pxs::core::Vec2 position{};
+    static void describe(pxs::core::tree::Builder<Cursor> &b)
+    {
+        b.field("angle", &Cursor::angle);
+        b.field("position", &Cursor::position).byDefault(pxs::core::Vec2{0, 0});
+    }
+};
+
+Cursor cursor;
+auto registration = pxs::core::tree::bind(t, "/cursor", cursor);
+t.write("/cursor/angle", {90.f});
+t.write("/cursor/position", {pxs::core::Vec2{640.f, -120.f}});
+```
+
+Both `field` and `property` expose `Vec2` as `ff`. The bound setter receives both coordinates together.
+A local write or OSCQuery client write accepts a single Vec2 or two floats. Values keep their native scale.
+For different axes, use `.domains({{0, 1920, "px"}, {0, 1080, "px"}})` on the field or Parameter.
+Provide one domain per component. Vec3 and Vec4 use the same convention with `fff` and `ffff`.
+An optional `range(low, high)` clamps each axis independently to the same bounds. The unit applies to both axes.
+
 For runtime declarations use `Declaration d("/fx/7")`, fill entries from `d.add("/fx/7/mix", Kind::Parameter, "f")`
 (including get and optionally set), then call `std::move(d).mount(t)`. The builder and runtime descriptors use the same
 validation. Mount roots must be new, absolute and nonempty. Duplicate addresses and characters that would require OSC

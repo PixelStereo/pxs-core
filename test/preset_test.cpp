@@ -82,6 +82,28 @@ struct Effect {
     }
 };
 
+struct Position {
+    Vec2 value{};
+    static void describe(auto &b) { b.field("xy", &Position::value); }
+};
+
+void delayedPosition()
+{
+    Tree tree;
+    Position position{{-100, 720}};
+    auto handle = tree::bind(tree, "/position", position);
+    auto preset = capture(tree);
+    preset.fade = 2;
+    preset.delays["/position/xy"] = 1;
+    PresetPlayback playback;
+    playback.start(tree, preset);
+    position.value = {100, 0};
+    playback.advance(tree, 2);
+    CHECK(position.value == Vec2({0, 360}));
+    playback.finish(tree);
+    CHECK(position.value == Vec2({-100, 720}));
+}
+
 void boundValuesRoundTrip()
 {
     Tree t;
@@ -263,6 +285,7 @@ void presetsWithBadTextDoNotThrow()
 int main()
 {
     captureHoldsWhatIsStored();
+    delayedPosition();
     boundValuesRoundTrip();
     recallPutsTheValuesBack();
     scopedParametersCanBeRemoved();

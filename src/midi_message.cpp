@@ -62,16 +62,28 @@ bool parse(const std::uint8_t *m, std::size_t n, Message &out)
 
 Bytes controlChange(int channel, int controller, double value)
 {
-    return {static_cast<std::uint8_t>(0xB0 | channelByte(channel)), number7(controller), data7(value)};
+    return native::controlChange(channel, controller, data7(value));
+}
+Bytes native::controlChange(int channel, int controller, int value)
+{
+    return {static_cast<std::uint8_t>(0xB0 | channelByte(channel)), number7(controller), number7(value)};
 }
 Bytes noteOn(int channel, int note, double velocity)
 {
-    return {static_cast<std::uint8_t>(0x90 | channelByte(channel)), number7(note), data7(velocity)};
+    return native::noteOn(channel, note, data7(velocity));
+}
+Bytes native::noteOn(int channel, int note, int velocity)
+{
+    return {static_cast<std::uint8_t>(0x90 | channelByte(channel)), number7(note), number7(velocity)};
 }
 Bytes noteOff(int channel, int note) { return {static_cast<std::uint8_t>(0x80 | channelByte(channel)), number7(note), 0}; }
 Bytes pitchBend(int channel, double value)
 {
-    const int v = data14(value);
+    return native::pitchBend(channel, data14(value));
+}
+Bytes native::pitchBend(int channel, int value)
+{
+    const int v = std::clamp(value, 0, 16383);
     return {static_cast<std::uint8_t>(0xE0 | channelByte(channel)), static_cast<std::uint8_t>(v & 0x7F),
             static_cast<std::uint8_t>(v >> 7)};
 }

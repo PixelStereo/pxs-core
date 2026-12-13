@@ -13,6 +13,8 @@
 // around silently. (QVariant's, which the first tree used, wrap an out-of-range double to an int and treat "0.4" as true: those
 // accidents are not kept.)
 #include <array>
+#include <limits>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -22,6 +24,12 @@
 #include <vector>
 
 namespace pxs::core {
+
+struct ComponentDomain {
+    float minimum, maximum;
+    std::string unit;
+    bool valid() const { return std::isfinite(minimum) && std::isfinite(maximum) && minimum <= maximum; }
+};
 
 struct Nil {
     friend constexpr bool operator==(Nil, Nil) { return true; }
@@ -90,6 +98,39 @@ private:
 };
 
 using ValueList = std::vector<Value>; // the arguments of an OSC message, one per type tag
+
+// A single native vector or exactly one numeric OSC argument per component.
+template<class V>
+std::optional<V> readComponents(const ValueList &args)
+{
+    static_assert(std::is_same_v<V, Vec2> || std::is_same_v<V, Vec3> || std::is_same_v<V, Vec4>);
+    if (args.size() == 1) {
+        const auto *v = args.front().get<V>();
+        if (!v) return {};
+        for (float x : *v)
+            if (!std::isfinite(x)) return {};
+        return *v;
+    }
+    V result{};
+    if (args.size() != result.size()) return {};
+    for (size_t i = 0; i < result.size(); ++i) {
+        if (args[i].is<bool>() || args[i].is<std::string>()) return {};
+        const auto x = args[i].number();
+        if (!x || !std::isfinite(*x) || std::abs(*x) > std::numeric_limits<float>::max()) return {};
+        result[i] = static_cast<float>(*x);
+    }
+    return result;
+}
+
+// Expand only vectors, preserving the OSC type of every scalar component.
+inline ValueList argumentsOf(const Value &value)
+{
+    if (auto v = value.get<Vec2>()) return ValueList(v->begin(), v->end());
+    if (auto v = value.get<Vec3>()) return ValueList(v->begin(), v->end());
+    if (auto v = value.get<Vec4>()) return ValueList(v->begin(), v->end());
+    return {value};
+}
+
 
 // The shortest decimal text that reads back as the same double, independent of the locale ("0.1", "1e+20", "-0", "inf", "nan").
 std::string formatDouble(double value);

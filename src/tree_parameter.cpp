@@ -1,3 +1,4 @@
+#include <stdexcept>
 #include <pxs/core/tree/parameter.h>
 
 #include <algorithm>
@@ -178,10 +179,35 @@ bool Parameter::setValue(const Value &v)
     return written;
 }
 
+Parameter &Parameter::domains(std::vector<ComponentDomain> domains)
+{
+    if (!m_info.components() || domains.size() != m_info.components()
+        || !std::ranges::all_of(domains, &ComponentDomain::valid))
+        throw std::invalid_argument("Invalid component domains for " + m_info.path);
+    m_info.domains = std::move(domains);
+    return *this;
+}
+
 bool Parameter::writeValue(const Value &v)
 {
     if (!(m_info.access & ParamInfo::Write) || !m_set) return false;
+    auto writeVector = [&]<class V>(const V *source) {
+        if (!source) return false;
+        V result = *source;
+        for (size_t i = 0; i < result.size(); ++i) {
+            if (!std::isfinite(result[i])) return false;
+            if (!m_info.domains.empty()) {
+                const auto &axis = m_info.domains[i];
+                result[i] = std::clamp(result[i], axis.minimum, axis.maximum);
+            }
+        }
+        m_set(Value(result));
+        return true;
+    };
     switch (m_info.type) {
+    case Type::Vec2: return writeVector(v.get<Vec2>());
+    case Type::Vec3: return writeVector(v.get<Vec3>());
+    case Type::Vec4: return writeVector(v.get<Vec4>());
     case Type::Float: {
         const auto x = v.number();
         if (!x || !std::isfinite(*x)) return false;
@@ -230,6 +256,7 @@ Value Parameter::stored() const
 {
     const Value v = value();
     switch (m_info.type) {
+    case Type::Vec2: case Type::Vec3: case Type::Vec4: return v;
     case Type::Float: return Value(v.number().value_or(0.0));
     case Type::Int: return Value(toInt(v.number().value_or(0.0)));
     case Type::Bool: return Value(v.truthy());

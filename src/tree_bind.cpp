@@ -70,14 +70,31 @@ Binding Declaration::mount(Tree &tree) &&
         const auto &e = *entry;
         if (!m_error.empty()) break;
         const bool numeric = e.type == "i" || e.type == "f" || e.type == "d";
+        const bool vector = e.type == "ff" || e.type == "fff" || e.type == "ffff";
+        if (!e.axes.empty() && (e.kind != Kind::Parameter || !vector || e.axes.size() != e.type.size()
+            || e.limits || !e.unit.empty() || !std::ranges::all_of(e.axes, &ComponentDomain::valid))) {
+            m_error = "Invalid domains: " + e.path;
+            break;
+        }
         if (e.initial) {
             const auto &v = *e.initial;
+            bool validVector = false;
+            if (vector) {
+                const auto values = argumentsOf(v);
+                validVector = values.size() == e.type.size();
+                for (size_t i = 0; validVector && i < values.size(); ++i) {
+                    const auto x = values[i].number();
+                    validVector = x && std::isfinite(*x)
+                        && (!e.limits || (*x >= e.limits->first && *x <= e.limits->second))
+                        && (e.axes.empty() || (*x >= e.axes[i].minimum && *x <= e.axes[i].maximum));
+                }
+            }
             const auto n = v.number();
             const bool validNumber = numeric && n && !v.is<bool>() && !v.is<std::string>() && std::isfinite(*n)
                 && (e.type != "i" || (std::trunc(*n) == *n && *n >= INT32_MIN && *n <= INT32_MAX))
                 && (e.type != "f" || std::abs(*n) <= std::numeric_limits<float>::max())
                 && (!e.limits || (*n >= e.limits->first && *n <= e.limits->second));
-            if (e.kind != Kind::Parameter || !(validNumber || (e.type == "s" && v.is<std::string>())
+            if (e.kind != Kind::Parameter || !(validVector || validNumber || (e.type == "s" && v.is<std::string>())
                 || ((e.type == "T" || e.type == "F") && v.is<bool>()))) {
                 m_error = "Invalid default: " + e.path;
                 break;
@@ -95,7 +112,9 @@ Binding Declaration::mount(Tree &tree) &&
             (e.kind == Kind::Action && !e.set) ||
             (e.increment && (!numeric || e.kind != Kind::Parameter || !std::isfinite(*e.increment) || *e.increment <= 0)) ||
             (e.limits && (e.limits->first > e.limits->second || !std::isfinite(e.limits->first)
-                          || !std::isfinite(e.limits->second) || !numeric || e.kind != Kind::Parameter)))
+                          || (vector && (std::abs(e.limits->first) > std::numeric_limits<float>::max()
+                                      || std::abs(e.limits->second) > std::numeric_limits<float>::max()))
+                          || !std::isfinite(e.limits->second) || (!numeric && !vector) || e.kind != Kind::Parameter)))
             m_error = "Invalid descriptor: " + e.path;
     }
     if (!m_error.empty()) {
@@ -116,7 +135,7 @@ Binding Declaration::mount(Tree &tree) &&
         if (e.kind == Kind::Signal) tree.addSignal(e.path, e.type);
         node.description = std::move(e.description);
         if (!e.label.empty()) node.label = std::move(e.label);
-        if (!e.unit.empty()) node.unit = {e.unit};
+        if (!e.unit.empty()) node.unit.assign(e.type.find_first_not_of('f') == std::string::npos ? e.type.size() : 1, e.unit);
         if (e.kind != Kind::Parameter) continue;
         node.type = e.type;
         node.access = e.set ? 3 : 1;
@@ -136,7 +155,32 @@ Binding Declaration::mount(Tree &tree) &&
                 };
             }
         }
-        if (e.limits) {
+        if (e.limits && e.type.size() > 1) {
+            e.axes.assign(e.type.size(), ComponentDomain{static_cast<float>(e.limits->first),
+                                                       static_cast<float>(e.limits->second), e.unit});
+        }
+        if (!e.axes.empty()) {
+            node.unit.clear();
+            const bool hasUnits = std::ranges::any_of(e.axes, [](const auto &axis) { return !axis.unit.empty(); });
+            for (const auto &axis : e.axes) {
+                node.range.push_back({Value(axis.minimum), Value(axis.maximum), {}, {}});
+                if (hasUnits) node.unit.push_back(axis.unit);
+            }
+            if (node.set) {
+                node.clip = "both";
+                node.set = [set = std::move(node.set), axes = std::move(e.axes)](const ValueList &args) {
+                    ValueList values = args.size() == 1 ? argumentsOf(args.front()) : args;
+                    if (values.size() != axes.size()) return false;
+                    for (size_t i = 0; i < axes.size(); ++i) {
+                        if (values[i].is<bool>() || values[i].is<std::string>()) return false;
+                        const auto x = binding_detail::convert<float>(values[i]);
+                        if (!x) return false;
+                        values[i] = Value(std::clamp(*x, axes[i].minimum, axes[i].maximum));
+                    }
+                    return set(values);
+                };
+            }
+        } else if (e.limits) {
             const auto [low, high] = *e.limits;
             node.range = {ArgRange{Value(low), Value(high), {}, {}}};
             if (node.set) {
@@ -149,7 +193,7 @@ Binding Declaration::mount(Tree &tree) &&
             }
         }
         if (e.initial) {
-            node.defaultValue = [v = *e.initial] { return ValueList{v}; };
+            node.defaultValue = [v = *e.initial] { return argumentsOf(v); };
             if (node.set) node.reset = [&node] { return node.set(node.defaultValue()); };
         }
     }

@@ -38,13 +38,15 @@ void flatten(const Json &v, ValueList &out)
     }
 }
 
-ValueList arguments(const std::string &arrayJson)
+ValueList arguments(const std::string &arrayJson, std::vector<double> *numbers = nullptr)
 {
     ValueList out;
     if (arrayJson.empty()) return out;
     const Json a = Json::parse(arrayJson, nullptr, false);
     if (!a.is_array()) return out; // anything but an array is no arguments
     for (const Json &v : a) flatten(v, out);
+    if (numbers && std::all_of(a.begin(), a.end(), [](const Json &v) { return v.is_number(); }))
+        for (const Json &v : a) numbers->push_back(v.get<double>());
     return out;
 }
 
@@ -286,7 +288,19 @@ void PresetPlayback::start(Tree &tree, const Preset &preset, AnimationStore *ani
         if (!node || node->locked || !isPresetParameter(*node)) continue;
         const double delay = preset.delayAt(path), time = preset.timeAt(path);
         if (delay + time <= 0) immediate.values[path] = value;
-        else m_jobs[path] = {delay == 0 ? nodeValueJson(*node) : std::string{}, value, delay, time, preset.curveAt(path)};
+        else {
+            Job job{};
+            job.delay = delay;
+            job.time = time;
+            job.curve = preset.curveAt(path);
+            job.target = arguments(value, &job.to);
+            job.current.resize(job.to.size());
+            if (delay == 0) {
+                arguments(nodeValueJson(*node), &job.from);
+                job.started = true;
+            }
+            m_jobs.emplace(path, std::move(job));
+        }
     }
     recall(tree, immediate, animations);
 }
@@ -302,23 +316,22 @@ void PresetPlayback::advance(Tree &tree, double seconds)
             continue;
         }
         if (job.elapsed >= job.delay + job.time) {
-            tree.write(path, arguments(job.to));
+            tree.write(path, job.target);
             it = m_jobs.erase(it);
             continue;
         }
         if (job.elapsed >= job.delay) {
-            if (job.from.empty()) job.from = nodeValueJson(*node);
-            auto from = arguments(job.from);
-            const auto to = arguments(job.to);
-            const double fraction = timeline::ease((job.elapsed - job.delay) / job.time, job.curve);
-            const auto a = Json::parse(job.from, nullptr, false), b = Json::parse(job.to, nullptr, false);
-            bool numeric = !from.empty() && from.size() == to.size();
-            for (size_t i = 0; numeric && i < from.size(); ++i) {
-                numeric = a.is_array() && b.is_array() && a.size() == from.size() && b.size() == to.size()
-                    && a[i].is_number() && b[i].is_number();
-                if (numeric) from[i] = Value(a[i].get<double>() + (b[i].get<double>() - a[i].get<double>()) * fraction);
+            // Sample delayed cues once when the delay expires, not when scheduled.
+            if (!job.started) {
+                arguments(nodeValueJson(*node), &job.from);
+                job.started = true;
             }
-            if (numeric) tree.write(path, from);
+            if (!job.to.empty() && job.from.size() == job.to.size()) {
+                const double fraction = timeline::ease((job.elapsed - job.delay) / job.time, job.curve);
+                for (size_t i = 0; i < job.to.size(); ++i)
+                    job.current[i] = Value(job.from[i] + (job.to[i] - job.from[i]) * fraction);
+                tree.write(path, job.current);
+            }
         }
         ++it;
     }

@@ -25,6 +25,13 @@ struct Message {
 // SysEx, aftertouch, system messages, a data byte first) or for a message cut short; `message` is then not touched.
 bool parse(const std::uint8_t *data, std::size_t size, Message &message);
 
+// Wire units: channels 1..16, data 0..127, bend 0..16383 (centre 8192).
+namespace native {
+Bytes controlChange(int channel, int controller, int value);
+Bytes noteOn(int channel, int note, int velocity);
+Bytes pitchBend(int channel, int value);
+}
+
 // The bytes of a message. The channel (1..16), the number (0..127) and the value (0..1) are held within their ranges; a
 // value that is not a number is 0.
 Bytes controlChange(int channel, int controller, double value);

@@ -5,6 +5,13 @@
 
 namespace pxs::core::tree {
 namespace {
+template<class V>
+bool writeComponents(Parameter &parameter, const ValueList &args)
+{
+    const auto value = readComponents<V>(args);
+    return value && parameter.setValue(*value);
+}
+
 std::string lowerAscii(std::string s)
 {
     for (char &c : s)
@@ -38,6 +45,9 @@ Value fromArgument(const ParamInfo &info, const Value &arg, bool &fits)
         }
         break;
     case ParamInfo::Type::Text: return Value(arg.text());
+    case ParamInfo::Type::Vec2:
+    case ParamInfo::Type::Vec3:
+    case ParamInfo::Type::Vec4: break; // handled as a whole
     case ParamInfo::Type::Trigger: return Value(true);
     }
     fits = false;
@@ -54,6 +64,9 @@ std::string oscType(const ParamInfo &info)
     case ParamInfo::Type::Bool: return "T";
     case ParamInfo::Type::Choice:
     case ParamInfo::Type::Text: return "s";
+    case ParamInfo::Type::Vec2:
+    case ParamInfo::Type::Vec3:
+    case ParamInfo::Type::Vec4: return std::string(info.components(), 'f');
     case ParamInfo::Type::Trigger: return "N";
     }
     return {};
@@ -85,14 +98,23 @@ Node &Tree::add(const std::string &path, std::unique_ptr<Parameter> parameter)
     if (extended.empty() && info.colorComponent >= 0 && info.colorComponent < 4) extended = std::string("color.rgb.") + "rgba"[info.colorComponent];
     if (extended.empty() && info.pointComponent >= 0 && info.pointComponent < 2) extended = std::string("position.cartesian.") + "xy"[info.pointComponent];
     if (!extended.empty()) node.extendedType = {extended};
-    if (!info.unit.empty()) node.unit = {info.unit};
-    if (readable && !info.defaultValue.isNil()) node.defaultValue = [p] { return ValueList{p->info().defaultValue}; };
+    if (!info.domains.empty()) {
+        for (const auto &axis : info.domains) {
+            node.range.push_back({Value(axis.minimum), Value(axis.maximum), {}, {}});
+            node.unit.push_back(axis.unit);
+        }
+        if (info.access & ParamInfo::Write) node.clip = "both";
+    } else if (!info.unit.empty()) node.unit.assign(std::max<size_t>(1, info.components()), info.unit);
+    if (readable && !info.defaultValue.isNil()) node.defaultValue = [p] { return argumentsOf(p->info().defaultValue); };
     if (info.type == ParamInfo::Type::Choice) node.setChoices(info.choices);
     if (info.isNumber() && info.step > 0) node.step = info.step;
     if (!readable) node.get = nullptr;
-    else node.get = [p] { return ValueList{p->value()}; };
+    else node.get = [p] { return argumentsOf(p->value()); };
     node.set = [p](const ValueList &args) {
         const ParamInfo now = p->info();
+        if (now.type == ParamInfo::Type::Vec2) return writeComponents<Vec2>(*p, args);
+        if (now.type == ParamInfo::Type::Vec3) return writeComponents<Vec3>(*p, args);
+        if (now.type == ParamInfo::Type::Vec4) return writeComponents<Vec4>(*p, args);
         bool fits = false;
         const Value v = fromArgument(now, args.empty() ? Value() : args.front(), fits);
         if (!fits) return false;
