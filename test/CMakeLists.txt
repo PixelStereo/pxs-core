@@ -44,6 +44,7 @@ pxs_core_test(animation_registry pxs-core::animation)
 pxs_core_test(device pxs-core::device)
 pxs_core_test(device_patching pxs-core::device)
 pxs_core_test(change_feed pxs-core::feed)
+pxs_core_test(deferred pxs-core::feed)
 pxs_core_test(detail pxs-core::websocket)
 target_include_directories(detail_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
@@ -112,6 +113,8 @@ endif()
 
 add_executable(tree_dispatch_bench EXCLUDE_FROM_ALL ../bench/tree_dispatch.cpp)
 target_link_libraries(tree_dispatch_bench PRIVATE pxs-core::tree_osc)
+add_executable(interaction_step_bench EXCLUDE_FROM_ALL ../bench/interaction_step.cpp)
+target_link_libraries(interaction_step_bench PRIVATE pxs-core::interaction)
 
 if(TARGET pxs-core::net)
     add_executable(tree_endurance EXCLUDE_FROM_ALL endurance.cpp)

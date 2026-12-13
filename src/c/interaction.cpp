@@ -113,7 +113,6 @@ void pxs_interactions_free(pxs_interactions *runner) { capi::release(runner); }
 
 int pxs_interactions_load(pxs_interactions *runner, const char *json, char **error)
 {
-    const capi::Call call(runner);
     if (error) *error = nullptr;
     if (!runner || !json) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
@@ -126,14 +125,12 @@ int pxs_interactions_load(pxs_interactions *runner, const char *json, char **err
 
 char *pxs_interactions_save(const pxs_interactions *runner)
 {
-    const capi::Call call(runner);
     if (!runner) return nullptr;
     PXS_TRY(nullptr, return duplicate(runner->runner.toJson());)
 }
 
 int pxs_interactions_set(pxs_interactions *runner, const char *interaction_json, uint64_t *id)
 {
-    const capi::Call call(runner);
     if (!runner || !interaction_json) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         const auto it = interaction::interactionFromJson(interaction_json);
@@ -147,14 +144,12 @@ int pxs_interactions_set(pxs_interactions *runner, const char *interaction_json,
 
 int pxs_interactions_remove(pxs_interactions *runner, uint64_t id)
 {
-    const capi::Call call(runner);
     if (!runner) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, return runner->runner.removeInteraction(id) ? PXS_OK : PXS_ERR_NOT_FOUND;)
 }
 
 int pxs_interactions_set_graph(pxs_interactions *runner, const char *graph_json, char **error)
 {
-    const capi::Call call(runner);
     if (error) *error = nullptr;
     if (!runner || !graph_json) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
@@ -168,7 +163,6 @@ int pxs_interactions_set_graph(pxs_interactions *runner, const char *graph_json,
 
 int pxs_interactions_feed(pxs_interactions *runner, const pxs_interaction_event *event)
 {
-    const capi::Call call(runner);
     if (!runner || !event || event->source < 0 || event->source >= interaction::kSourceCount || event->message < 0 || event->message > 3)
         return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
@@ -191,7 +185,6 @@ int pxs_interactions_feed(pxs_interactions *runner, const pxs_interaction_event 
 
 int pxs_interactions_feed_control(pxs_interactions *runner, const char *path, double value)
 {
-    const capi::Call call(runner);
     if (!runner || !path) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         runner->runner.feedControlAction(path, value);
@@ -211,7 +204,6 @@ int pxs_interactions_step(pxs_interactions *runner, double dt)
 
 int pxs_interactions_reset(pxs_interactions *runner)
 {
-    const capi::Call call(runner);
     if (!runner) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         runner->runner.reset();
@@ -221,7 +213,6 @@ int pxs_interactions_reset(pxs_interactions *runner)
 
 int pxs_interactions_set_learning(pxs_interactions *runner, int32_t on, int32_t source)
 {
-    const capi::Call call(runner);
     if (!runner || source < -1 || source >= interaction::kSourceCount) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         runner->runner.setLearning(on != 0, source < 0 ? std::nullopt : std::optional<interaction::Source>(interaction::Source(source)));
@@ -231,7 +222,6 @@ int pxs_interactions_set_learning(pxs_interactions *runner, int32_t on, int32_t 
 
 char *pxs_interactions_take_learned(pxs_interactions *runner, double settle_seconds)
 {
-    const capi::Call call(runner);
     if (!runner) return nullptr;
     PXS_TRY(nullptr, {
         nlohmann::json list = nlohmann::json::array();
@@ -244,7 +234,6 @@ char *pxs_interactions_take_learned(pxs_interactions *runner, double settle_seco
 
 char *pxs_interactions_levels(const pxs_interactions *runner)
 {
-    const capi::Call call(runner);
     if (!runner) return nullptr;
     PXS_TRY(nullptr, {
         std::vector<interaction::Telemetry> levels;
@@ -267,7 +256,6 @@ char *pxs_interactions_levels(const pxs_interactions *runner)
 
 int pxs_interactions_output(const pxs_interactions *runner, uint64_t id, int32_t shared, double *out)
 {
-    const capi::Call call(runner);
     if (!runner || !out) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         const auto v = shared ? runner->runner.sharedOutput(id) : runner->runner.lastOutput(id);
@@ -279,14 +267,12 @@ int pxs_interactions_output(const pxs_interactions *runner, uint64_t id, int32_t
 
 int pxs_interactions_osc_claimed(const pxs_interactions *runner, const char *address)
 {
-    const capi::Call call(runner);
     if (!runner || !address) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, return runner->runner.oscAddressClaimed(address) ? 1 : 0;)
 }
 
 int pxs_interactions_wants_midi(const pxs_interactions *runner)
 {
-    const capi::Call call(runner);
     if (!runner) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, return runner->runner.wantsMidi() ? 1 : 0;)
 }

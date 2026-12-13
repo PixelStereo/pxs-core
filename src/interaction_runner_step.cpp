@@ -113,13 +113,22 @@ void Runner::stepAction(const Interaction &it, Run &run, const std::vector<Event
 
 // ---- a point: X and Y, each from its own source, written together or not at all
 
+void Runner::pathsUnder(const Interaction &it, Run &run)
+{
+    if (run.targetFor == it.path) return;
+    run.targetFor = it.path;
+    run.axisPaths = {it.path + "/x", it.path + "/y"};
+    for (std::size_t c = 0; c < 4; ++c) run.channelTargets[c] = channelPath(it.path, c);
+}
+
 void Runner::stepPoint(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt)
 {
+    pathsUnder(it, run);
     std::array<Info, 2> axes{};
     bool valid = true;
     for (std::size_t axis = 0; axis < 2; ++axis) {
         Info &info = axes[axis];
-        valid = valid && m_host.info(it.holder, it.path + (axis ? "/y" : "/x"), &info) && info.pointComponent == int(axis) && info.isNumber() &&
+        valid = valid && m_host.info(it.holder, run.axisPaths[axis], &info) && info.pointComponent == int(axis) && info.isNumber() &&
                 (info.access & Info::Write);
     }
     if (!valid) return; // no partial write to a replaced source or FX
@@ -149,7 +158,7 @@ void Runner::stepPoint(const Interaction &it, Run &run, const std::vector<Event>
         lastOut = output;
         if (!changed) return std::nullopt;
         double current = 0;
-        m_host.read(it.holder, it.path + (axis ? "/y" : "/x"), &current);
+        m_host.read(it.holder, run.axisPaths[axis], &current);
         return targetState.numberToWrite(input, *output, current, tolerance(axes[axis]));
     };
     const auto x = evaluate(it, run.proc, run.target, run.lastOut, run.lastInternal, 0);
@@ -157,22 +166,12 @@ void Runner::stepPoint(const Interaction &it, Run &run, const std::vector<Event>
     if (it.holder && !m_host.writable(it.holder)) return;
     for (std::size_t axis = 0; axis < 2; ++axis) {
         const auto &value = axis ? y : x;
-        const std::string path = it.path + (axis ? "/y" : "/x");
+        const std::string &path = run.axisPaths[axis];
         if (value && std::isfinite(*value) && m_host.write(it.holder, path, Value(*value)) && it.holder) m_host.written(it.holder, path);
     }
 }
 
 // ---- a Mapping: its source's values through the chain to its target
-
-// A whole colour: each channel through the chain, but a Toggle (a channel is not pressed)
-static Interaction colorChain(const Interaction &from)
-{
-    Interaction chain = from;
-    chain.filters.insert(chain.filters.begin(), from.sharedFilters.begin(), from.sharedFilters.end());
-    chain.filters.erase(std::remove_if(chain.filters.begin(), chain.filters.end(), [](const Stage &f) { return f.kind == filter::Kind::Toggle; }),
-                        chain.filters.end());
-    return chain;
-}
 
 // What the source gave this frame: into the chain, and whether anything came (fresh), and the rising edges of a Trigger target
 Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, const Info *target)
@@ -227,8 +226,7 @@ Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::v
                     feedValue(now[0]); // what the scalar chain shows, as an OSC colour gives its first channel
                     run.color = now;
                     run.colorComponents = n;
-                    const Interaction chain = colorChain(it);
-                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(chain, now[c]);
+                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(it, now[c]);
                     got.fresh = true;
                 }
             }
@@ -248,8 +246,7 @@ Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::v
                 run.color = e.color;
                 run.colorComponents = e.colorComponents;
                 if (e.colorComponents >= 3) { // a whole colour: each channel through its own chain (no toggle)
-                    const Interaction chain = colorChain(it);
-                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(chain, e.color[c]);
+                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(it, e.color[c]);
                 }
                 got.fresh = true;
             }
@@ -262,9 +259,10 @@ Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::v
 // A colour has four scalar entries, but OSC and the colour pickers expose the group's address: the group is resolved here
 void Runner::writeColor(const Interaction &it, Run &run, const std::optional<double> &out)
 {
+    pathsUnder(it, run);
     std::array<Info, 4> channels{};
     std::array<bool, 4> present{};
-    for (std::size_t c = 0; c < 4; ++c) present[c] = m_host.info(it.holder, channelPath(it.path, c), &channels[c]);
+    for (std::size_t c = 0; c < 4; ++c) present[c] = m_host.info(it.holder, run.channelTargets[c], &channels[c]);
     bool valid = true;
     for (std::size_t c = 0; c < 3; ++c) valid = valid && present[c] && (channels[c].access & Info::Write) && channels[c].isNumber();
     if (!valid) return;
@@ -279,13 +277,13 @@ void Runner::writeColor(const Interaction &it, Run &run, const std::optional<dou
         const std::optional<double> o = whole ? run.channelOut[c] : out;
         if (!o) ready = false;
         want[c] = std::clamp(o.value_or(0), 0.0, 1.0);
-        m_host.read(it.holder, channelPath(it.path, c), &current[c]);
+        m_host.read(it.holder, run.channelTargets[c], &current[c]);
     }
     if (!ready) return;
     const std::optional<std::array<double, 4>> w = run.colorTarget.toWrite(it, want, current, n, 0.004);
     if (!w) return;
     for (std::size_t c = 0; c < std::size_t(n); ++c) {
-        const std::string path = channelPath(it.path, c);
+        const std::string &path = run.channelTargets[c];
         if (std::abs(current[c] - (*w)[c]) > 1e-6 && m_host.write(it.holder, path, Value((*w)[c])) && it.holder) m_host.written(it.holder, path);
     }
 }
@@ -342,10 +340,8 @@ void Runner::stepMapping(const Interaction &it, Run &run, const std::vector<Even
     // A whole colour: its channels move on too (a filter keeps moving them after the last message); the alpha without the master
     bool colorMoved = false;
     if (run.colorComponents >= 3) {
-        Interaction chain = colorChain(it);
         for (std::size_t c = 0; c < 4; ++c) {
-            if (c == 3) chain.master = 1;
-            const std::optional<double> o = run.channels[c].step(chain, dt);
+            const std::optional<double> o = run.channels[c].stepChannel(it, c == 3 ? 1.0 : it.master, dt);
             if (o && (!run.channelOut[c] || std::abs(*run.channelOut[c] - *o) > 1e-9)) colorMoved = true;
             run.channelOut[c] = o;
         }

@@ -145,6 +145,7 @@ void Registry::step(double dt, Sink &sink)
 {
     // What is written reaches the application, which may add, replace or remove animations from where it is called: those changes wait for
     // the end of this step, so the animations walked here stay where they are
+    if (m_deferred.running()) return; // asked from a callback of this very step: the animations move once
     const Deferred::Pass pass(m_deferred);
     const std::set<std::string> starting = std::exchange(m_starting, {});
     for (const std::string &address : starting) {

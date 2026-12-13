@@ -286,8 +286,8 @@ PXS_API int pxs_filter_chain_curve_input(const pxs_filter_chain *chain, double *
  * a project file ({"interactions": […], "interaction_groups": […], "interaction_graph": {…}}). The application answers a host: what is
  * at an address of a holder (an id: a layer, a device…; 0 is its own), its value now, how a value is written there.
  *
- * The host's callbacks run only inside a call of this interface (pxs_interactions_step, _set, _load…), synchronously, on the thread that
- * made it; pxs_interactions_feed never calls them. What a callback asks of the runner while pxs_interactions_step runs (_set, _remove, _load,
+ * The host's callbacks run only inside pxs_interactions_step, synchronously, on the thread that made it (and, as everywhere here, one
+ * thread at a time per runner: the C++ Runner takes feed() from any thread, this interface does not promise it). What a callback asks of the runner while pxs_interactions_step runs (_set, _remove, _load,
  * _set_graph, _reset) is answered as usual (an invalid document or graph is refused at once) and made when the step ends, in the order it was
  * asked; what _save shows is still the list as it was. A callback that frees the runner does not free it under the call: it is released when that returns. */
 

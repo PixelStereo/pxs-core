@@ -28,6 +28,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
 
 ### Added
+- `interaction_step_bench` (`bench/`, target `interaction_step_bench`): the time and the heap allocations of a `Runner::step` frame.
+- `deferred_test`: the order, the nesting and what an exception does to a `Deferred`.
 - `feed/deferred.h`: `Deferred`, the one way the structures a pass walks take the changes asked meanwhile: kept, made in order when the
   outermost pass ends. `interaction::Runner` and `animation::Registry` use it, in place of a refusing flag and of a copy of what plays.
 - `interaction_property_test`: random documents and events (`PXS_PROPERTY_SEEDS`, 80 by default) checked for determinism, a lossless
@@ -61,6 +63,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ### Changed
+- `Runner::step` allocates nothing in a steady frame: the addresses under a target (a point's axes, a colour's channels) are made once, and a
+  whole colour's channels run through `Processor::stepChannel` instead of a copy of the interaction each frame. `interaction_step_bench`
+  (300 interactions, long addresses): 600 allocations a frame (point and colour mappings still) and 843 (sources moving) became 0.
 - The C interface is built from one file per module (`src/c/`) instead of the single 1 079-line `c_api.cpp`. Same 82 exported functions, same ABI.
 - Internal: the readers of a JSON member (`text`, `boolean`, `number`, `integer`, `arrayOf`…) existed twice, in the interactions' and the animations' JSON; they are
   one header, `json_read.h`. No behaviour change.

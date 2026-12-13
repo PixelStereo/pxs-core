@@ -110,6 +110,30 @@ void anAnimationRemovedWhileItWrites()
     }
 }
 
+// A step asked from the write of a step does nothing: the animations move once, the same writes as without it
+void aStepFromTheWriteDoesNotRecurse()
+{
+    int writes[2] = {0, 0};
+    for (const bool nested : {false, true}) {
+        Show show;
+        Registry registry;
+        TreeSink sink(show.tree);
+        CHECK(registry.set("/level", ramp()));
+        int &calls = writes[nested];
+        auto p = std::make_unique<tree::Parameter>("level", "level", Type::Float);
+        p->range(0, 10).bind([&] { return Value(show.level); }, [&](const Value &v) {
+            show.level = v.number().value_or(0);
+            ++calls;
+            if (nested) registry.step(1, sink);
+        });
+        show.tree.add("/level", std::move(p));
+        registry.step(0, sink);
+        registry.step(0.5, sink);
+    }
+    CHECK(writes[0] > 0);
+    CHECK_EQ(writes[1], writes[0]);
+}
+
 // What the application asks from the write is accepted, answered at once, and made when the step is over: the step walks what it began with
 void whatIsAskedWhileItStepsWaits()
 {
@@ -256,6 +280,7 @@ int main()
     hugeNumbersStayInRange();
     anAnimationRemovedWhileItWrites();
     whatIsAskedWhileItStepsWaits();
+    aStepFromTheWriteDoesNotRecurse();
     writesIntoTheTree();
     aFadeKeepsItsAnimationFromWriting();
     aPresetCarriesAnimations();

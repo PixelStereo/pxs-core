@@ -178,6 +178,18 @@ std::optional<double> Processor::step(const Interaction &it, double dt)
     return m_out;
 }
 
+std::optional<double> Processor::stepChannel(const Interaction &it, double master, double dt)
+{
+    m_views.clear();
+    for (const std::vector<Stage> *list : {&it.sharedFilters, &it.filters})
+        for (const Stage &stage : *list)
+            if (stage.kind != filter::Kind::Toggle) m_views.push_back(filter::StageView::of(stage));
+    const std::optional<double> y = m_chain.step(m_views, dt);
+    if (!y) return std::nullopt;
+    m_out = *y * std::clamp(master, 0.0, 1.0);
+    return m_out;
+}
+
 std::optional<double> SharedChain::input(const Interaction &settings, double value)
 {
     m_processor.input(settings, value);

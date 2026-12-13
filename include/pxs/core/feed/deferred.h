@@ -5,9 +5,13 @@
 // to change the very structure being walked. Refusing it loses the application's intent, and walking a copy makes every pass pay for
 // the copy. Here the change is kept and made, in the order it was asked, once the pass is over: what a pass sees never changes under it.
 //
+// A pass that ends because an exception leaves it drops what was kept (the work it belonged to did not finish); a change that throws while
+// they are made stops the rest, and the exception goes on to the one who ended the pass.
+//
 // Header-only, no dependency beyond the C++20 standard library. One thread: the one that runs the passes (what is asked from another
 // thread goes through the owner's own queue, as `Runner::feed` does).
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -37,19 +41,24 @@ public:
     class Pass
     {
     public:
-        explicit Pass(Deferred &d) noexcept : m_d(d) { ++m_d.m_depth; }
+        explicit Pass(Deferred &d) noexcept : m_d(d), m_unwinding(std::uncaught_exceptions()) { ++m_d.m_depth; }
         Pass(const Pass &) = delete;
         Pass &operator=(const Pass &) = delete;
-        ~Pass() { m_d.finish(); }
+        ~Pass() noexcept(false) { m_d.finish(std::uncaught_exceptions() > m_unwinding); }
 
     private:
         Deferred &m_d;
+        int m_unwinding;
     };
 
 private:
-    void finish()
+    void finish(bool abandoned)
     {
         if (--m_depth > 0 || m_making) return;
+        if (abandoned) {
+            m_changes.clear();
+            return;
+        }
         struct Making { // whatever happens, the next pass starts clean
             Deferred &d;
             explicit Making(Deferred &x) noexcept : d(x) { d.m_making = true; }

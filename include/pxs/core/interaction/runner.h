@@ -167,6 +167,11 @@ private:
         bool lastColorValid = false;
         std::string colorPathsFor; // the source address the four channel addresses below are made for
         std::array<std::string, 4> colorPaths;
+        // The addresses under its target (a point's two axes, a colour's channels), made once for the target they were made for: a frame
+        // allocates nothing for them
+        std::string targetFor;
+        std::array<std::string, 2> axisPaths;
+        std::array<std::string, 4> channelTargets;
         bool choiceSet = false;
         int lastChoice = -1;
         std::array<double, 4> color{{0, 0, 0, 1}};
@@ -186,6 +191,7 @@ private:
         unsigned rises = 0;  // a Trigger target: the edges up to fire
     };
 
+    static void pathsUnder(const Interaction &it, Run &run); // run.axisPaths and run.channelTargets, for it.path
     void followAdsrControls();
     void actionValues(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, std::vector<double> &values);
     void stepAction(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, std::vector<double> &values);
