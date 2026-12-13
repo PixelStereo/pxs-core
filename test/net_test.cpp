@@ -260,6 +260,47 @@ static void aSilentDeviceDoesNotPileUpRequests()
     device.join();
 }
 
+// What an application with its own HOST_INFO and its own interface asks of the service
+static void theServiceHonoursItsOptions()
+{
+    net::Loop loop;
+    tree::Tree t;
+    t.add("/probe");
+    net::OscService bad(loop, t, "bad");
+    net::ServiceOptions options;
+    options.bindAddress = "not an address";
+    CHECK(!bad.start(options)); // not a fallback to another interface
+
+    net::OscService server(loop, t, "options");
+    options.bindAddress = "127.0.0.1";
+    options.announce = false;
+    options.extensionsJson = R"({"VALUE":true})";
+    options.moreJson = R"({"WS_PORT":0,"X_APP":"yes"})";
+    CHECK(server.start(options));
+
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(fd >= 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(server.httpPort());
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(::connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0);
+    const std::string request = "GET /?HOST_INFO HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+    CHECK(::send(fd, request.data(), request.size(), MSG_NOSIGNAL) == long(request.size()));
+    std::string answer;
+    CHECK(loop.runUntil(
+        [&] {
+            char buffer[2048];
+            const long n = ::recv(fd, buffer, sizeof buffer, MSG_DONTWAIT);
+            if (n > 0) answer.append(buffer, std::size_t(n));
+            return answer.find("X_APP") != std::string::npos;
+        },
+        3000));
+    CHECK(answer.find(R"("EXTENSIONS":{"VALUE":true})") != std::string::npos);
+    CHECK(answer.find(R"("X_APP":"yes")") != std::string::npos);
+    ::close(fd);
+}
+
 // A peer that pings and never reads what comes back: the pongs queue up on our side. It is dropped past kMaxBacklog, not fed without limit
 static void aPeerThatNeverReadsIsDropped()
 {
@@ -381,6 +422,9 @@ int main()
     CHECK(capture.use_count() == 1);
     queuedWritesRunOnTheOwner();
     aHostSleepsOnWhatTheLoopWaitsOn();
+#ifdef __linux__
+    theServiceHonoursItsOptions();
+#endif
     serveAndConsume();
     announceAndDiscover();
     return pxs_test::finish("net");

@@ -37,6 +37,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `examples/lights_lowlevel.cpp` (61 lines against 17). For an application with a toolkit's loop, `start()`, `pump(0)` and `shutdown()` replace `run()`;
   the host sleeps on what the core says (`App::waitingOn()`: the sockets, `App::nextDueMs()`: the next frame or timer, `App::onChange()`) and
   never polls, so an idle application costs about one wake-up per frame. `net::Loop` gains `interest()`, `nextDueMs()` and `onChange()` for it.
+- `net::ServiceOptions::bindAddress`, `extensionsJson` and `moreJson`: the interface the service listens on, and the EXTENSIONS and extra members of HOST_INFO, for an
+  application that had them on a toolkit's own server (an address that is not IPv4 fails to start, it does not fall back).
 - `interaction_step_bench` (`bench/`, target `interaction_step_bench`): the time and the heap allocations of a `Runner::step` frame.
 - `deferred_test`: the order, the nesting and what an exception does to a `Deferred`.
 - `feed/deferred.h`: `Deferred`, the one way the structures a pass walks take the changes asked meanwhile: kept, made in order when the
