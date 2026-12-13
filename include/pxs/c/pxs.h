@@ -280,7 +280,7 @@ PXS_API int pxs_filter_chain_curve_input(const pxs_filter_chain *chain, double *
 
 /* A value driven from outside (a key, MIDI, OSC, the sound) or by another value of the application, through shared filters, then to one
  * target or (the graph) to several: pxs/core/interaction/runner.h. The interactions, their groups and the graph are JSON, the format of
- * NyxMap's projects ({"interactions": […], "interaction_groups": […], "interaction_graph": {…}}). The application answers a host: what is
+ * a project file ({"interactions": […], "interaction_groups": […], "interaction_graph": {…}}). The application answers a host: what is
  * at an address of a holder (an id: a layer, a device…; 0 is its own), its value now, how a value is written there.
  *
  * The host's callbacks run only inside a call of this interface (pxs_interactions_step, _set, _load…), synchronously, on the thread that

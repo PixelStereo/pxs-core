@@ -2,7 +2,7 @@
 // Filters: a value taken through a chain of stages, one after the other, each on or off, stepped frame by frame. The logic only, with no
 // toolkit: what each filter does, its settings (names, ranges, defaults), the keys it is saved under and the state it keeps between
 // frames. Where the value comes from (a key, MIDI, OSC, a control on a page, another value) and where the result goes is the
-// application's, and so are the JSON and the editor (pxs-qt has the Qt face). From NyxMap's interactions, where it was written first.
+// application's, and so are the JSON and the editor.
 //
 // The filters, by group:
 //     smoothing — Average (the mean over a window of time), Weighted Average (follows with a soft lag), Attack Release (rises and

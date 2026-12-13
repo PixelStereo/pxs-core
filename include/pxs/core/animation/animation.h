@@ -1,8 +1,8 @@
 #pragma once
 // Animations: numbers drawn over time and written into the application's parameters. The logic only, with no toolkit: the model (what a
 // track drives, its keys or its oscillator, its filters), its JSON, and the player that moves the clock and hands the values to the
-// application. Where the numbers are and how they are written is the application's (Sink); the editors are pxs-qt's and pxs-flutter's.
-// From NyxMap's animations (Layer::anims and the timelines of the show), where it was written first, and from pxs-qt's AnimPlayer.
+// application. Where the numbers are and how they are written is the application's (Sink).
+//
 //
 // An animation has the transport of timeline.h (a duration, a loop mode, a speed, a clock) and tracks, each driving one address: a holder
 // (a layer's id; 0: the application's own) and a path in it. A track is one of

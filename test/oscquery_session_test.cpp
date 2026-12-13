@@ -1,6 +1,6 @@
 #include <pxs/core/oscquery/client.h>
 #include <pxs/core/oscquery/server.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #include "check.h"
 

@@ -1,7 +1,7 @@
 #pragma once
-// The interactions run, one implementation for every application (NyxMap, OSCQlock, OSCQontrol…): the list of interactions
+// The interactions run, one implementation for every application: the list of interactions
 // (interaction.h) and the graph (graph.h), the events their sources give, and the chains stepped each frame, their results written to
-// their targets. From NyxMap's engine, where it was written first.
+// their targets.
 //
 // The application gives a Host: what is at an address of a holder (its declaration, its value now) and how a value is written there. A
 // holder is a layer, a device…, by its id; 0 is the application's own. Everything else an application does around a write (a locked
@@ -115,7 +115,7 @@ public:
     bool setGraph(const Graph &graph, std::string *error = nullptr);
 
     // ---- a document: the list, its groups and the graph as JSON ({"interactions": […], "interaction_groups": […],
-    // "interaction_graph": {…}}, the keys of a NyxMap project). All or nothing: a document that is not one, past a limit, or whose graph
+    // "interaction_graph": {…}}, the keys of a project file). All or nothing: a document that is not one, past a limit, or whose graph
     // does not compile changes nothing
     std::string toJson() const;
     bool load(std::string_view json, std::string *error = nullptr);

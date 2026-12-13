@@ -1,7 +1,7 @@
 // The client side of the tree: what a device answers to GET / read as a tree, with the server's own rule for a node with a value.
 #include <pxs/core/tree/oscquery.h>
 #include <pxs/core/tree/remote.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #include "check.h"
 #include "golden.h"

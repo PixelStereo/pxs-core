@@ -1,5 +1,5 @@
-// The interactions' JSON: the format of NyxMap's projects (Interaction::toJson / fromJson of pxs-qt), read with the same leniency (a value
-// that is not of its type gives the default, every clamp kept) and bounded (kMax… of interaction.h).
+// The interactions' JSON (the format of a project file), read with leniency: a value that is not of its type gives the default, every
+// clamp is kept and bounded (kMax… of interaction.h).
 #include "interaction_json.h"
 #include "json_read.h"
 
@@ -20,7 +20,7 @@ using namespace jsonread;
 
 
 
-// An id in a file: a string of digits (QString::toULongLong: spaces around allowed, 0 when it is not one)
+// An id in a file: a string of digits (spaces around allowed, 0 when it is not one)
 std::uint64_t id(const Json &o, const char *k)
 {
     const std::string s = text(o, k);

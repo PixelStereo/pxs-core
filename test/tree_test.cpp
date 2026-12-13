@@ -1,7 +1,8 @@
+#include <pxs/core/tree/parameter.h>
 #include <pxs/core/tree/bind.h>
 #include <pxs/core/tree/oscquery.h>
 #include <pxs/core/tree/osc_bridge.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #include "check.h"
 

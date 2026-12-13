@@ -1,9 +1,9 @@
 #pragma once
 // What an OSCQuery client is told about a tree, as JSON text. (The HTTP server, the announcement over mDNS and the push to
 // listeners belong to the layer that has sockets; this is what they say.) The JSON is returned as text so that nothing of the
-// library that writes it is in a header, and so that every binding (Qt, a C ABI) can read it with its own parser. Keys come in
+// library that writes it is in a header, and so that every binding (a C ABI included) can read it with its own parser. Keys come in
 // alphabetical order, numbers in their shortest form.
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #include <string>
 #include <vector>

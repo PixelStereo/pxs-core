@@ -4,11 +4,11 @@
 // that only holds others" is decided for what a client reads, with the same rule as the server's (Node::hasValue): a node with a TYPE or
 // an ACCESS has a value, whether it holds other nodes or not; one with neither is only a container.
 //
-// No sockets here (the HTTP, the WebSocket LISTEN and the UDP writes are the application layer's: Qt, dart:io): this takes the JSON text a
+// No sockets here (the HTTP, the WebSocket LISTEN and the UDP writes are the application layer's): this takes the JSON text a
 // device answered and the values it told, and says what they mean. A node that holds one argument can be seen as a ParamInfo, which is how
 // a control becomes a view of a remote parameter.
 #include <pxs/core/tree/parameter.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 #include <pxs/core/value.h>
 
 #include <map>

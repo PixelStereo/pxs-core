@@ -5,6 +5,10 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+### Breaking
+- `pxs/core/tree/tree.h`, the compatibility umbrella, is gone: include `tree/model.h` (Tree, Node), `tree/parameter.h` (Parameter, ParamInfo) and
+  `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
+
 ### Added
 - Sound cards (`pxs-core::audio`, `PXS_CORE_BUILD_AUDIO`, off by default; from pxs-av): `devices`, `openInput`, `openOutput` and `Ring`,
   through `third_party/miniaudio`. `StreamOptions::channels` may be 0 (the device's own), and callbacks get the channel count.

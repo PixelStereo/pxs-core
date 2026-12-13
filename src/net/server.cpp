@@ -1,5 +1,7 @@
 #include <pxs/core/net/server.h>
 
+#include <pxs/core/osc/codec.h>
+
 #include "socket.h"
 
 #include <map>

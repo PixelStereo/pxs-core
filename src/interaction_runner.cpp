@@ -1,5 +1,4 @@
-// The interactions run (pxs/core/interaction/runner.h): their list, their sources' events, and the chains run each frame. From NyxMap's
-// engine, where it was written first; the application's own parts are behind Host.
+// The interactions run (pxs/core/interaction/runner.h): their list, their sources' events, and the chains run each frame; the application's own parts are behind Host.
 #include <pxs/core/interaction/runner.h>
 
 #include "interaction_json.h"

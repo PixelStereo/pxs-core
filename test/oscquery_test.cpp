@@ -1,3 +1,4 @@
+#include <pxs/core/tree/parameter.h>
 #include <pxs/core/tree/oscquery.h>
 
 #include "check.h"

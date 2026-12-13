@@ -85,7 +85,7 @@ std::vector<Record> parseResponse(const std::uint8_t *packet, std::size_t size);
 Bytes buildQuery(const std::string &serviceType, std::uint16_t id = 0);
 
 struct Device {
-    std::string name;          // the instance: "NyxMap (studio-mac)"
+    std::string name;          // the instance: "Show control (studio-mac)"
     std::string host;          // its host name ("studio-mac.local")
     std::uint32_t address = 0; // where to reach it
     std::uint16_t port = 0;

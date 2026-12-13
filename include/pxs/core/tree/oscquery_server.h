@@ -1,6 +1,6 @@
 #pragma once
 // What an OSCQuery server answers to an HTTP request, without the HTTP: the request line's method and target in, a status and a JSON
-// body out. The server (Qt's QTcpServer, Dart's HttpServer, a socket of its own) reads the request and writes the answer; what the
+// body out. The server (a socket library of the application's choice) reads the request and writes the answer; what the
 // answer is, is decided here, the same on every platform.
 //
 //   GET <osc path>                the description of the node and of everything below it (404: no such node)

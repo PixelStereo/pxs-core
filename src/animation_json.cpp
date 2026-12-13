@@ -1,4 +1,4 @@
-// The animations' JSON: the format of NyxMap's projects for the tracks (pxs-qt's animTrackToJson), read with the same leniency (a value that
+// The animations' JSON (the tracks of a project), read with the interactions' leniency (a value that
 // is not of its type gives the default, every clamp kept) and bounded (kMax… of animation.h and interaction.h). A track that is not
 // interpolated says so ("interpolate": false) and keeps its keys as any track does.
 #include "interaction_json.h"

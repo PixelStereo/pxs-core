@@ -4,7 +4,7 @@
 #include <pxs/core/net/discovery.h>
 #include <pxs/core/net/server.h>
 #include <pxs/core/websocket/frame.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #include "check.h"
 

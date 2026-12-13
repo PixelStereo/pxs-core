@@ -23,7 +23,7 @@ Json write(const Interaction &it);
 Json write(const Stage &s);
 Json write(const Group &g);
 Json write(const Graph &g);
-// Read as NyxMap reads them (what a value that is not of its type gives, every clamp); false only past a limit (kMax… of interaction.h),
+// Read leniently (a value that is not of its type gives the default, every clamp is kept); false only past a limit (kMax… of interaction.h),
 // leaving `out` as it was
 bool read(const Json &o, Interaction *out, int depth = 0);
 bool read(const Json &o, Stage *out);

@@ -1,5 +1,5 @@
 // miniaudio is compiled here and nowhere else, every function of it static: an application that compiles its own copy
-// (NyxMap does) links both without duplicate symbols.
+// (a host application may) links both without duplicate symbols.
 #if defined(_WIN32)
 #define NOMINMAX  // miniaudio includes windows.h
 #define WIN32_LEAN_AND_MEAN

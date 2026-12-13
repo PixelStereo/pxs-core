@@ -2,7 +2,7 @@
 // The interaction graph: sources, filters and destinations wired by cables, edited off the hot path. A source fans out to as many
 // destinations as it is wired to, each with filters of its own: what drives several targets from one value (a timeline's track, a
 // fader) after shared filters. Only explicit combiners (Add, Maximum, Multiply, Minimum, Mix, Select) take more than one input. Stable
-// node ids identify their state whatever the layout. From NyxMap's interactions, where it was written first.
+// node ids identify their state whatever the layout.
 //
 // A Source node reads its value from its settings' source (an event, Internal, Audio), or reuses a Mapping of the list (`mapping`: its
 // result, or its result after its shared filters when its source path is "shared"). A Filter node runs its settings' filters; a

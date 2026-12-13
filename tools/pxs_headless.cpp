@@ -13,7 +13,7 @@
 #include <pxs/core/net/server.h>
 #include <pxs/core/timecode/clock.h>
 #include <pxs/core/timecode/router.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #ifdef PXS_HEADLESS_MIDI
 #include <RtMidi.h>

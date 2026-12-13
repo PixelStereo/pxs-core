@@ -2,9 +2,9 @@
 // An OSCQuery server without its sockets: what it reads from a TCP connection and writes back (HTTP, then the WebSocket of the
 // same port: LISTEN / IGNORE, binary OSC packets both ways), what its clients are told when the address space changes
 // (PATH_ADDED, PATH_REMOVED, PATH_CHANGED), and where the OSC feedback goes. The transport is the application's: pxs-core::net
-// (POSIX sockets) or a toolkit's (pxs-qt). What the HTTP answers say is core::tree::answerRequest's.
+// (POSIX sockets) or the application's own. What the HTTP answers say is core::tree::answerRequest's.
 #include <pxs/core/tree/oscquery_server.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 #include <pxs/core/websocket/frame.h>
 
 #include <functional>

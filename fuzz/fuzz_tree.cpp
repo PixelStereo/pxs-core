@@ -1,4 +1,4 @@
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #include <cstdlib>
 

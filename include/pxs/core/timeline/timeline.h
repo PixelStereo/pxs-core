@@ -1,8 +1,7 @@
 #pragma once
 // Timelines: numbers drawn over time, played on their own clock. The logic only, with no toolkit: the keys of a curve and the
 // way it goes from one to the next, the waves of an oscillator, and the transport (one pass of a duration, once, in a loop or
-// back and forth, at a speed). What a timeline drives and how it is saved and edited is the application's (pxs-qt has the Qt
-// face and the editor). From NyxMap's timelines, where it was written first.
+// back and forth, at a speed). What a timeline drives and how it is saved and edited is the application's.
 //
 // A curve is keys over the duration of a pass, each eased towards the next one (the pattern repeats when the timeline loops).
 // An oscillator is a wave of its own period, on the time played, so that it goes on without a jump across the loops. Values

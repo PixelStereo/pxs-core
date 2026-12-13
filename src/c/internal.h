@@ -13,7 +13,7 @@
 #include <pxs/core/tree/osc_bridge.h>
 #include <pxs/core/tree/preset.h>
 #include <pxs/core/tree/remote.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 #include <pxs/core/version.h>
 #include <pxs/core/websocket/frame.h>
 
