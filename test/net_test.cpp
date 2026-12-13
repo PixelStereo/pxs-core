@@ -301,6 +301,100 @@ static void theServiceHonoursItsOptions()
     ::close(fd);
 }
 
+// Who hears what over UDP, and who may read the answers from a page of another site
+static void feedbackGoesToTheSenderAndSignalsToTheTargets()
+{
+    net::Loop loop;
+    tree::Tree t;
+    double level = 0.5;
+    tree::Node &n = t.add("/level");
+    n.type = "f";
+    n.access = 3;
+    n.get = [&level] { return ValueList{Value(float(level))}; };
+    n.set = [&level](const ValueList &v) {
+        level = v.empty() ? 0 : v[0].number().value_or(0);
+        return true;
+    };
+    t.addSignal("/peak", "f");
+    net::OscService server(loop, t, "routing");
+    net::ServiceOptions options;
+    options.bindAddress = "127.0.0.1";
+    options.announce = false;
+    CHECK(server.start(options));
+
+    const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    CHECK(fd >= 0);
+    sockaddr_in me{};
+    me.sin_family = AF_INET;
+    me.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(::bind(fd, reinterpret_cast<sockaddr *>(&me), sizeof me) == 0);
+    socklen_t length = sizeof me;
+    ::getsockname(fd, reinterpret_cast<sockaddr *>(&me), &length);
+    sockaddr_in app = me;
+    app.sin_port = htons(server.oscPort());
+
+    std::vector<osc::Message> heard;
+    const auto listen = [&] {
+        std::uint8_t buffer[2048];
+        const long got = ::recv(fd, buffer, sizeof buffer, MSG_DONTWAIT);
+        if (got > 0) osc::decode(buffer, std::size_t(got), heard);
+    };
+    const osc::Bytes write = osc::encode(osc::Message{"/level", "f", {0.25f}});
+    CHECK(::sendto(fd, write.data(), write.size(), 0, reinterpret_cast<sockaddr *>(&app), sizeof app) == long(write.size()));
+    CHECK(loop.runUntil([&] { return level == 0.25; }, 3000));
+
+    t.changed("/level");
+    t.fire("/peak", {Value(0.9)}); // a signal does not go to someone who only wrote a parameter
+    CHECK(loop.runUntil([&] { listen(); return !heard.empty(); }, 3000));
+    loop.runUntil([&] { listen(); return false; }, 150);
+    CHECK(heard.size() == 1 && heard[0].address == "/level");
+
+    CHECK(server.addTarget("127.0.0.1", ntohs(me.sin_port))); // a destination of the application gets the signals
+    t.fire("/peak", {Value(0.9)});
+    CHECK(loop.runUntil([&] { listen(); return heard.size() >= 2; }, 3000));
+    CHECK(heard.size() == 2 && heard[1].address == "/peak");
+    ::close(fd);
+}
+
+static std::string hostInfoOf(net::Loop &loop, std::uint16_t port)
+{
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    std::string answer;
+    if (::connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0) return answer;
+    const std::string request = "GET /?HOST_INFO HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+    ::send(fd, request.data(), request.size(), MSG_NOSIGNAL);
+    loop.runUntil(
+        [&] {
+            char buffer[2048];
+            const long n = ::recv(fd, buffer, sizeof buffer, MSG_DONTWAIT);
+            if (n > 0) answer.append(buffer, std::size_t(n));
+            return answer.find('}') != std::string::npos && answer.find("\r\n\r\n") != std::string::npos;
+        },
+        3000);
+    ::close(fd);
+    return answer;
+}
+
+// A page of another site may read the answers, unless the application is for this computer only
+static void aPageOfAnotherSiteReadsUnlessLocalOnly()
+{
+    net::Loop loop;
+    tree::Tree t, quiet;
+    net::OscService open(loop, t, "open"), local(loop, quiet, "local");
+    net::ServiceOptions options;
+    options.announce = false;
+    CHECK(open.start(options));
+    options.localOnly = true;
+    CHECK(local.start(options));
+    const std::string a = hostInfoOf(loop, open.httpPort()), b = hostInfoOf(loop, local.httpPort());
+    CHECK(a.find("200 OK") != std::string::npos && a.find("Access-Control-Allow-Origin: *") != std::string::npos);
+    CHECK(b.find("200 OK") != std::string::npos && b.find("Access-Control-Allow-Origin") == std::string::npos);
+}
+
 // A peer that pings and never reads what comes back: the pongs queue up on our side. It is dropped past kMaxBacklog, not fed without limit
 static void aPeerThatNeverReadsIsDropped()
 {
@@ -424,6 +518,8 @@ int main()
     aHostSleepsOnWhatTheLoopWaitsOn();
 #ifdef __linux__
     theServiceHonoursItsOptions();
+    feedbackGoesToTheSenderAndSignalsToTheTargets();
+    aPageOfAnotherSiteReadsUnlessLocalOnly();
 #endif
     serveAndConsume();
     announceAndDiscover();
