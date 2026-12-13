@@ -35,6 +35,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ### Changed
+- The C interface is built from one file per module (`src/c/`) instead of the single 1 079-line `c_api.cpp`. Same 82 exported functions, same ABI.
 - Internal: the readers of a JSON member (`text`, `boolean`, `number`, `integer`, `arrayOf`…) existed twice, in the interactions' and the animations' JSON; they are
   one header, `json_read.h`. No behaviour change.
 
