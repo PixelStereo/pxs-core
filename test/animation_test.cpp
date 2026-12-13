@@ -318,10 +318,10 @@ void filtered()
     CHECK(sink.numbers.size() == 1 && near(sink.numbers[0].value, 0.5));
     double input = 0;
     std::vector<double> stages;
-    CHECK(player.signal(3, a.id, Player::filterKey(0), &input, &stages));
+    CHECK(player.signal(Player::filterKey(3, a.id, 0), &input, &stages));
     CHECK(near(input, 1) && stages.size() == 1 && near(stages[0], 0.5));
     player.clearHistory(0, a.id);
-    CHECK(!player.signal(3, a.id, Player::filterKey(0), &input, &stages));
+    CHECK(!player.signal(Player::filterKey(3, a.id, 0), &input, &stages));
 }
 
 void colorsAndPoints()
