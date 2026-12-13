@@ -35,6 +35,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ### Fixed
+- `OscQueryClient`: each poll tick asked a device again for every followed value, and an unanswered request lives 5 s, so a device that stopped answering
+  collected a socket per value per tick (a few dozen values reach the limit of open files). At most 32 requests of the poll are in flight.
 - `HttpResponse`: a chunked answer was read again from its start at every packet (quadratic): a 7 MiB answer kept the loop busy for 1 to 5 s (tens of
   seconds under a sanitizer). Each chunk is decoded once.
 - `Tree`: a handler that removed its own node (or cleared the tree) while a write ran left the write reading a freed node, and the handler itself running in

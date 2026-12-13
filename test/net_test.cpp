@@ -8,7 +8,10 @@
 
 #include "check.h"
 
+#include <atomic>
 #include <barrier>
+#include <chrono>
+#include <cstring>
 #include <cerrno>
 #include <string>
 #include <vector>
@@ -181,6 +184,59 @@ static void destroyDuringDispatch()
 }
 
 #ifdef __linux__
+// A device that stops answering: every tick asked it again for each followed value, and an unanswered request lives 5 s, so the sockets of
+// the process piled up (a few dozen followed values reach the limit of open files). The ones in flight are limited.
+static void aSilentDeviceDoesNotPileUpRequests()
+{
+    const int listener = ::socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(listener >= 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(::bind(listener, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0 && ::listen(listener, 512) == 0);
+    socklen_t length = sizeof a;
+    ::getsockname(listener, reinterpret_cast<sockaddr *>(&a), &length);
+    const std::uint16_t port = ntohs(a.sin_port);
+
+    std::atomic<int> accepted{0};
+    std::thread device([&] {
+        std::vector<int> held; // never answered, never closed until the end
+        for (;;) {
+            const int fd = ::accept(listener, nullptr, nullptr);
+            if (fd < 0) break;
+            const int n = ++accepted;
+            char request[512];
+            const long got = n <= 2 ? ::recv(fd, request, sizeof request - 1, 0) : 0; // only the two first requests are answered
+            if (n <= 2 && got > 0) {
+                request[got] = 0;
+                const std::string body = std::strstr(request, "HOST_INFO") ? R"({"NAME":"mute","OSC_PORT":9})" : R"({"FULL_PATH":"/","CONTENTS":{}})";
+                const std::string reply = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+                ::send(fd, reply.data(), reply.size(), MSG_NOSIGNAL);
+                ::close(fd);
+            } else {
+                held.push_back(fd);
+            }
+        }
+        for (int fd : held) ::close(fd);
+    });
+
+    {
+        net::Loop loop;
+        net::OscQueryClient client(loop);
+        bool ready = false;
+        client.ready = [&ready] { ready = true; };
+        client.open("127.0.0.1", port);
+        CHECK(loop.runUntil([&] { return ready; }, 5000));
+        for (int i = 0; i < 20; ++i) client.listen("/value/" + std::to_string(i));
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(2500); // ten ticks
+        loop.runUntil([&] { return std::chrono::steady_clock::now() > end; }, 4000);
+        CHECK(accepted.load() < 80); // 2 answered + the 20 asked at once + what the ticks may add; it was about 200
+    }
+    ::shutdown(listener, SHUT_RDWR);
+    ::close(listener);
+    device.join();
+}
+
 // A peer that pings and never reads what comes back: the pongs queue up on our side. It is dropped past kMaxBacklog, not fed without limit
 static void aPeerThatNeverReadsIsDropped()
 {
@@ -243,6 +299,7 @@ int main()
     destroyDuringDispatch();
 #ifdef __linux__
     aPeerThatNeverReadsIsDropped();
+    aSilentDeviceDoesNotPileUpRequests();
 #endif
     // The poster may be running as the owner closes its queue.
     std::barrier<> start(2);

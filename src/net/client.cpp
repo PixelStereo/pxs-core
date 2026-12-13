@@ -15,6 +15,7 @@ namespace {
 constexpr int kRequestMs = 5000;
 constexpr int kLookupMs = 4000;
 constexpr std::size_t kMaxBacklog = 1 << 20;
+constexpr std::size_t kMaxInFlight = 32; // requests of the poll left unanswered: a device that stops answering must not collect a socket per value per tick
 
 // A path and its query as a request line writes them
 std::string encodeTarget(const std::string &path, const std::string &query)
@@ -365,7 +366,10 @@ struct OscQueryClient::Impl {
     {
         const auto t = follow.tick(pushes);
         if (t.refresh) refresh();
-        for (const std::string &path : t.values) askValue(path, true);
+        for (const std::string &path : t.values) {
+            if (requests.size() >= kMaxInFlight) break; // the next tick asks again, once some have answered or timed out
+            askValue(path, true);
+        }
     }
 };
 
