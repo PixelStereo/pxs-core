@@ -3,9 +3,9 @@
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "PXS_CORE_BUILD_FUZZERS needs clang (libFuzzer)")
 endif()
-foreach(target osc dmx websocket midi value tree preset answer interaction animation remote)
+foreach(target osc dmx websocket midi value tree preset answer interaction animation remote mdns http device)
     set(module ${target})
-    if(target STREQUAL "preset" OR target STREQUAL "answer" OR target STREQUAL "remote")
+    if(target STREQUAL "preset" OR target STREQUAL "answer" OR target STREQUAL "remote" OR target STREQUAL "http")
         set(module tree) # the presets and the OSCQuery answers are a part of the tree module
     endif()
     add_executable(fuzz_${target} fuzz_${target}.cpp)
@@ -15,3 +15,6 @@ foreach(target osc dmx websocket midi value tree preset answer interaction anima
 endforeach()
 target_link_libraries(fuzz_osc PRIVATE pxs-core::osc)
 target_link_libraries(fuzz_remote PRIVATE pxs-core::oscquery)
+target_link_libraries(fuzz_http PRIVATE pxs-core::oscquery)
+target_link_libraries(fuzz_mdns PRIVATE pxs-core::mdns)
+target_link_libraries(fuzz_device PRIVATE pxs-core::device pxs-core::timecode)
