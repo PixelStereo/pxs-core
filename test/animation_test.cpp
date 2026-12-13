@@ -132,7 +132,7 @@ void roundTripKinds()
     Track events;
     events.holder = 1;
     events.path = "show/go";
-    events.interpolate = false;
+    events.mode = Mode::Events;
     timeline::Key a = key(1, 0);
     a.args = {Value(Nil{}), Value(true), Value(std::int32_t(7)), Value(std::int64_t(1) << 40), Value(1.5f), Value(2.25),
               Value(std::string("hi")), Value(Blob{1, 2, 3, 4, 5})};
@@ -170,11 +170,11 @@ void roundTripKinds()
     CHECK(back.has_value());
     if (!back) return;
     CHECK(toJson(*back) == text);
-    CHECK(!back->tracks[0].interpolate);
+    CHECK(back->tracks[0].mode == Mode::Events);
     CHECK(back->tracks[0].keys[0].args == a.args);
     CHECK(back->tracks[1].oscillating && back->tracks[1].oscillator.wave == timeline::Wave::Triangle);
     CHECK_EQ(back->tracks[1].oscillator.seed, std::uint32_t(9));
-    CHECK(back->tracks[2].color && back->tracks[2].interpolate);
+    CHECK(back->tracks[2].color && back->tracks[2].mode == Mode::Interpolated);
     CHECK(near(back->tracks[2].keys[1].rgb[2], 1));
     CHECK(back->tracks[3].isPoint() && !back->tracks[3].axes[1].enabled);
     CHECK(back->tracks[3].axes[1].path == "pos/y");
@@ -255,7 +255,7 @@ void notInterpolated()
     Track t;
     t.holder = 2;
     t.path = "show/go";
-    t.interpolate = false;
+    t.mode = Mode::Events;
     t.keys = {key(1, 0), key(2.5, 1)};
     t.keys[1].args = {Value(std::string("cue"))};
     Animation a = oneTrack(t);
@@ -276,11 +276,50 @@ void notInterpolated()
     CHECK(sink.events.size() == 3 && sink.numbers.empty());
 }
 
+void steps()
+{
+    Track t;
+    t.holder = 3;
+    t.path = "x";
+    t.mode = Mode::Steps;
+    t.keys = {key(0, 1), key(2, 5), key(3, 3)};
+    Animation a = oneTrack(t);
+    Recorder sink;
+    Player player;
+    player.control(a, timeline::Action::Play, 0, timeline::Loop::Loop, 0, sink);
+    CHECK(sink.numbers.size() == 1 && near(sink.numbers.back().value, 1));
+    CHECK(sink.events.empty()); // steps are written as a value, not fired
+    player.advance(a, 1, sink);
+    CHECK(near(sink.numbers.back().value, 1)); // no glide towards the next key
+    player.advance(a, 1.5, sink);               // at 2.5
+    CHECK(near(sink.numbers.back().value, 5));
+    player.advance(a, 0.75, sink);              // at 3.25
+    CHECK(near(sink.numbers.back().value, 3));
+    // a colour holds its key too
+    Track c;
+    c.path = "tint";
+    c.color = true;
+    c.mode = Mode::Steps;
+    timeline::Key red = key(0, 0), blue = key(2, 0);
+    red.rgb = {1, 0, 0};
+    blue.rgb = {0, 0, 1};
+    c.keys = {red, blue};
+    CHECK(near(c.colorAt(1.9)[0], 1) && near(c.colorAt(2.1)[2], 1));
+    // saved: "interpolate": false holds, with "hold": false it fires; a track that glides writes neither
+    for (Mode mode : {Mode::Interpolated, Mode::Steps, Mode::Events}) {
+        Track one = t;
+        one.mode = mode;
+        const auto back = animationFromJson(toJson(oneTrack(one)));
+        CHECK(back && back->tracks[0].mode == mode);
+    }
+    CHECK(toJson(oneTrack(curve())).find("\"interpolate\"") == std::string::npos);
+}
+
 void keyAtTheStart()
 {
     Track t;
     t.path = "x";
-    t.interpolate = false;
+    t.mode = Mode::Events;
     t.keys = {key(0, 1)};
     Animation a = oneTrack(t);
     Recorder sink;
@@ -366,6 +405,7 @@ int main()
     playsACurve();
     oncePlaysItsLastValue();
     notInterpolated();
+    steps();
     keyAtTheStart();
     currentValue();
     filtered();

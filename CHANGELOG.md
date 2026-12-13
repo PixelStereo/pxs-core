@@ -6,6 +6,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Breaking
+- `animation::Track::interpolate` (a bool) is `Track::mode`: `Mode::Interpolated`, `Mode::Steps` (the value of the last key reached, for a number, a
+  colour or an axis) or `Mode::Events` (each key applied once; what `interpolate = false` was). The JSON is unchanged: `"interpolate": false` is steps,
+  with `"hold": false` it is events. A colour or an axis read as events holds its key.
 - What the application asks of `interaction::Runner` or `animation::Registry` from a callback of a step (a value written reaches its own
   code) is no longer refused: it is answered with what is known at once (an id for an add; whether the id or the address exists for a set or
   a remove; whether a document, a graph or an animation is valid) and **made when the step ends, in the order asked** (`feed/deferred.h`).

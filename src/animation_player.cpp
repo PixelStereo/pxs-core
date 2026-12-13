@@ -79,8 +79,7 @@ void Player::apply(const Animation &a, double dt, Sink &sink, std::vector<double
     if (values) values->assign(a.tracks.size(), kNoValueD);
     for (std::size_t index = 0; index < a.tracks.size(); ++index) {
         const Track &t = a.tracks[index];
-        const bool stepped = !t.interpolate && !t.color && !t.isPoint();
-        if (!t.enabled || stepped) continue;
+        if (!t.enabled || t.isEvents()) continue;
         // Its value is computed whether or not it has a destination: it is also at its own address, where interactions read it
         const bool destination = !t.path.empty();
         if (t.isPoint()) {
@@ -114,9 +113,9 @@ void Player::fireKeys(const Animation &a, double from, double to, bool fromInclu
     const double passes = a.loop == timeline::Loop::Once ? 1 : a.repeat > 0 ? a.repeat : std::numeric_limits<double>::infinity();
     const double first = std::min(std::floor(from / d), passes - 1), last = std::min(std::floor(end / d), passes - 1);
     for (const Track &t : a.tracks) {
-        // A track that is not interpolated applies its keys whatever its target is: the sink takes the key where it goes (no target:
-        // nowhere, and that is fine)
-        if (t.interpolate || t.color || t.isPoint() || !t.enabled || t.keys.empty()) continue;
+        // A track of events applies its keys whatever its target is: the sink takes the key where it goes (no target: nowhere, and that is
+        // fine)
+        if (!t.isEvents() || !t.enabled || t.keys.empty()) continue;
         std::vector<double> fired(t.keys.size(), -1); // a ping-pong's turn: the same key ends one pass and starts the next
         std::vector<std::pair<double, std::size_t>> due; // the keys reached in this step, in the order of the clock
         for (double pass = first; pass <= last && pass - first < 1000; ++pass) {

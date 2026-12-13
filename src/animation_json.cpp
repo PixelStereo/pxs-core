@@ -190,7 +190,10 @@ void writeTrack(const Track &t, Json &o)
         return;
     }
     if (t.color) o["type"] = "color";
-    else if (!t.interpolate) o["interpolate"] = false;
+    if (t.mode != Mode::Interpolated) {
+        o["interpolate"] = false;
+        if (t.mode == Mode::Events) o["hold"] = false;
+    }
     if (!t.enabled) o["enable"] = false;
     if (t.oscillating) {
         const timeline::Oscillator &w = t.oscillator;
@@ -234,7 +237,9 @@ bool readTrack(const Json &o, Track *out, double duration, bool axis = false)
         return true;
     }
     t.color = type == "color" && !axis;
-    t.interpolate = t.color || boolean(o, "interpolate", true);
+    // "interpolate": false is steps, and events with "hold": false. A colour and an axis do not fire events: they hold their key
+    if (boolean(o, "interpolate", true)) t.mode = Mode::Interpolated;
+    else t.mode = boolean(o, "hold", true) || t.color || axis ? Mode::Steps : Mode::Events;
     if (o.contains("oscillator")) {
         const Json &w = objectOf(member(o, "oscillator"));
         t.oscillating = true;
