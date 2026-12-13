@@ -54,8 +54,7 @@ struct Track {
     std::uint64_t holder = 0; // the holder driven (a layer's id; 0: the application's own)
     std::string path;  // the number (an event track: the action or the switch) at that holder; empty: none, the value is only computed
     bool enabled = true;
-    // What is written between the keys (see the top of this file). A colour and an axis of a point are Interpolated or Steps: Events is
-    // for a track of its own
+    // What is written between the keys (see the top of this file). An oscillator writes its wave whatever its mode (the keys are kept)
     Mode mode = Mode::Interpolated;
     bool oscillating = false; // an oscillator instead of keys (the keys are kept, should it go back to them)
     timeline::Oscillator oscillator;
@@ -89,8 +88,8 @@ struct Track {
     {
         return steps() ? timeline::keyColor(keys, stepAt(position), capturedRgb) : timeline::colorAt(keys, position, capturedRgb);
     }
-    // Its keys are applied one by one, not written as a value
-    bool isEvents() const { return mode == Mode::Events && !color && !isPoint(); }
+    // Its keys are applied one by one, not written as a value (a point's own mode is its axes')
+    bool isEvents() const { return mode == Mode::Events && !oscillating && !isPoint(); }
     // The addresses it writes: path; path/r, path/g, path/b; path/x, path/y (an axis that is on)
     std::vector<std::string> drivenPaths() const;
     bool drives(const std::string &p) const;

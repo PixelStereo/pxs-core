@@ -315,6 +315,59 @@ void steps()
     CHECK(toJson(oneTrack(curve())).find("\"interpolate\"") == std::string::npos);
 }
 
+void eventsOfEveryKind()
+{
+    Recorder sink;
+    Player player;
+    // an oscillator keeps writing its wave, whatever mode its keys were left in
+    Track wave;
+    wave.path = "w";
+    wave.mode = Mode::Events;
+    wave.oscillating = true;
+    wave.oscillator.period = 1;
+    wave.keys = {key(1, 0)};
+    CHECK(!wave.isEvents());
+    Animation a = oneTrack(wave);
+    player.control(a, timeline::Action::Play, 0, timeline::Loop::Loop, 0, sink);
+    sink.clear();
+    player.advance(a, 0.25, sink);
+    CHECK(sink.numbers.size() == 1 && sink.events.empty());
+    // a colour fires its keys' colours
+    Track c;
+    c.path = "tint";
+    c.color = true;
+    c.mode = Mode::Events;
+    timeline::Key red = key(1, 0);
+    red.rgb = {1, 0, 0};
+    c.keys = {red};
+    Animation ac = oneTrack(c);
+    Recorder cs;
+    Player cp;
+    cp.control(ac, timeline::Action::Play, 0, timeline::Loop::Loop, 0, cs);
+    cs.clear();
+    cp.advance(ac, 1.5, cs);
+    CHECK(cs.colors.size() == 1 && near(cs.colors[0][0], 1) && cs.numbers.empty());
+    // an axis of a point: its keys set that axis, the other one is left alone (not a number)
+    Track p;
+    p.path = "pos";
+    p.axes.resize(2);
+    p.axes[0].path = "pos/x";
+    p.axes[1].path = "pos/y";
+    p.axes[0].mode = Mode::Events;
+    p.axes[0].keys = {key(1, 0.5)};
+    p.axes[1].keys = {key(0, 0.25), key(4, 0.25)};
+    Animation ap = oneTrack(p);
+    Recorder ps;
+    Player pp;
+    pp.control(ap, timeline::Action::Play, 0, timeline::Loop::Loop, 0, ps);
+    ps.clear();
+    pp.advance(ap, 1.5, ps);
+    bool fired = false;
+    for (const auto &pt : ps.points)
+        if (near(pt[0], 0.5) && std::isnan(pt[1])) fired = true;
+    CHECK(fired);
+}
+
 void keyAtTheStart()
 {
     Track t;
@@ -406,6 +459,7 @@ int main()
     oncePlaysItsLastValue();
     notInterpolated();
     steps();
+    eventsOfEveryKind();
     keyAtTheStart();
     currentValue();
     filtered();

@@ -237,9 +237,9 @@ bool readTrack(const Json &o, Track *out, double duration, bool axis = false)
         return true;
     }
     t.color = type == "color" && !axis;
-    // "interpolate": false is steps, and events with "hold": false. A colour and an axis do not fire events: they hold their key
+    // "interpolate": false is steps, and events with "hold": false
     if (boolean(o, "interpolate", true)) t.mode = Mode::Interpolated;
-    else t.mode = boolean(o, "hold", true) || t.color || axis ? Mode::Steps : Mode::Events;
+    else t.mode = boolean(o, "hold", true) ? Mode::Steps : Mode::Events;
     if (o.contains("oscillator")) {
         const Json &w = objectOf(member(o, "oscillator"));
         t.oscillating = true;

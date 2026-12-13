@@ -8,7 +8,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ### Breaking
 - `animation::Track::interpolate` (a bool) is `Track::mode`: `Mode::Interpolated`, `Mode::Steps` (the value of the last key reached, for a number, a
   colour or an axis) or `Mode::Events` (each key applied once; what `interpolate = false` was). The JSON is unchanged: `"interpolate": false` is steps,
-  with `"hold": false` it is events. A colour or an axis read as events holds its key.
+  with `"hold": false` it is events, for a number, a colour and each axis of a point alike. An oscillator writes its wave whatever its mode.
 - What the application asks of `interaction::Runner` or `animation::Registry` from a callback of a step (a value written reaches its own
   code) is no longer refused: it is answered with what is known at once (an id for an add; whether the id or the address exists for a set or
   a remove; whether a document, a graph or an animation is valid) and **made when the step ends, in the order asked** (`feed/deferred.h`).
@@ -24,8 +24,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - OSCQuery lives in one place. `tree/oscquery.h`, `tree/oscquery_server.h` and `tree/remote.h` moved to `oscquery/description.h`, `oscquery/answer.h`
   and `oscquery/remote.h`, their symbols from `core::tree` to `core::oscquery` (`describeJson`, `attributeJson`, `valueJson`, `valuesJson`,
   `answerRequest`, `splitTarget`, `originAllowed`, `parseCommand`, `RemoteTree`, `RemoteNode`, `valueAnswer`, `remoteNodeJson`,
-  `isMomentaryAction`; `OscQueryAttribute` and `oscQueryAttributes()` are now `Attribute` and `attributes()`), and into the `pxs-core::oscquery`
+  `isMomentaryAction`, `HttpAnswer`, `defaultExtensionsJson`; `OscQueryAttribute` and `oscQueryAttributes()` are now `Attribute` and `attributes()`), and into the `pxs-core::oscquery`
   target, which now also links `pxs-core::tree`; `pxs-core::tree_osc` keeps the OSC dispatch and `osc_bridge.h`.
+- pxs-core is C++20 (`cxx_std_20` is a public compile feature of every module): a consumer that sets C++17 is raised to 20 by linking it.
 - `animation::Player::filterKey` and `signal` take a `Player::Key` (holder, animation, track, part) instead of a string.
 - `pxs/core/tree/tree.h`, the compatibility umbrella, is gone: include `tree/model.h` (Tree, Node), `tree/parameter.h` (Parameter, ParamInfo) and
   `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
