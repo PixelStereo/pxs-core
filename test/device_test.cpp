@@ -400,7 +400,7 @@ void restored()
     port.midiPort = kVirtualMidiPort;
     const auto eid = r.put(port);
     Device d = *defaultDevice(Kind::Midi);
-    d.name = "NyxMap";
+    d.name = "Show Midi";
     d.patches = {Patch{eid, Direction::In}, Patch{eid, Direction::Out}};
     const auto id = r.put(d);
     const Device kept = *r.findDevice(id);

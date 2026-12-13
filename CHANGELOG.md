@@ -6,6 +6,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Breaking
+- An mDNS query from outside every interface's subnet is no longer answered, and a response from outside is no longer believed (RFC 6762
+  section 11): `mdns::onLink()`.
+- The test `interaction_compat` and its fixture `interaction_document_qt.json` are `interaction_document` and `interaction_document.json`.
 - A `Tree` used from a thread other than its owner's now stops the program with a message in every build (it was an `assert`, gone in Release,
   and the race then silent). `Tree::requireOwner()` is the check.
 - OSCQuery lives in one place. `tree/oscquery.h`, `tree/oscquery_server.h` and `tree/remote.h` moved to `oscquery/description.h`, `oscquery/answer.h`

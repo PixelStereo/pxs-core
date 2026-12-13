@@ -112,7 +112,7 @@ class InteractionEvent {
 
 /// The interactions of an application, run by pxs-core: a value driven from outside (a key, MIDI, OSC, the sound) or by another value
 /// (a timeline's track), through shared filters, then to one target or (the graph) to several. The interactions, their groups and the
-/// graph are JSON, the format of NyxMap's projects. Not thread safe: one isolate. Call [dispose] when done.
+/// graph are JSON. Not thread safe: one isolate. Call [dispose] when done.
 ///
 /// ```dart
 /// final interactions = PxsInteractions(myHost);

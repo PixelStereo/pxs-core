@@ -1,5 +1,4 @@
 // The interactions run, against a host of their own: what an application gives (its values, their declarations) and what it is written
-// (the scenarios of pxs-qt's runner test, the same numbers)
 #include <pxs/core/interaction/runner.h>
 
 #include "check.h"
