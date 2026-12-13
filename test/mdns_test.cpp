@@ -27,6 +27,12 @@ static void exchange()
     CHECK(parseQuestions(multicast->packet).empty());
     const Bytes other = buildQuery("_http._tcp");
     CHECK(!responder.answer(other.data(), other.size(), kPort, addresses, 9000));
+    CHECK(responder.asks(query.data(), query.size()) && !responder.asks(other.data(), other.size()));
+    // legacy unicast answers are spaced: a flood of small queries (from a spoofed address) is not reflected as larger answers
+    int answered = 0;
+    for (int i = 0; i < 1000; ++i) answered += responder.answer(legacyQuery.data(), legacyQuery.size(), 40000, addresses, 5000 + i % 50).has_value();
+    CHECK(answered <= 1);
+    CHECK(responder.answer(legacyQuery.data(), legacyQuery.size(), 40000, addresses, 5000 + 49 + Responder::kLegacyIntervalMs));
 
     for (const Bytes *packet : {&multicast->packet, &legacy->packet}) {
         browser.clear();

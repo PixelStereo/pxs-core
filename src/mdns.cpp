@@ -173,22 +173,34 @@ std::string hostLabel(std::string_view localHostName)
     return "pxs-" + h.substr(0, 40);
 }
 
+bool Responder::asked(const std::uint8_t *packet, std::size_t size, std::size_t *questionEnd) const
+{
+    *questionEnd = 12;
+    const std::string host = lower(m_host) + ".local";
+    for (const std::string &name : parseQuestions(packet, size, questionEnd)) {
+        if (name == host) return true;
+        for (const Service &s : m_services) {
+            const std::string type = lower(s.type) + ".local";
+            if (name == type || name == lower(m_instance) + '.' + type) return true;
+        }
+    }
+    return false;
+}
+
+bool Responder::asks(const std::uint8_t *packet, std::size_t size) const
+{
+    std::size_t end = 0;
+    return asked(packet, size, &end);
+}
+
 std::optional<Responder::Answer> Responder::answer(const std::uint8_t *packet, std::size_t size, std::uint16_t senderPort,
                                                    const std::vector<std::uint32_t> &addresses, std::int64_t nowMs)
 {
     std::size_t questionEnd = 12;
-    const std::vector<std::string> asked = parseQuestions(packet, size, &questionEnd);
-    const std::string host = lower(m_host) + ".local";
-    bool relevant = false;
-    for (const std::string &name : asked) {
-        relevant = relevant || name == host;
-        for (const Service &s : m_services) {
-            const std::string type = lower(s.type) + ".local";
-            relevant = relevant || name == type || name == lower(m_instance) + '.' + type;
-        }
-    }
-    if (!relevant) return std::nullopt;
+    if (!asked(packet, size, &questionEnd)) return std::nullopt;
     if (senderPort != kPort) {
+        if (m_lastLegacyMs && nowMs - *m_lastLegacyMs < kLegacyIntervalMs) return std::nullopt;
+        m_lastLegacyMs = nowMs;
         // A legacy unicast reply repeats the transaction ID and the question
         const Bytes response = announcement(addresses, 10);
         Answer a;

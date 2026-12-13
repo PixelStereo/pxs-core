@@ -159,6 +159,7 @@ bool Announcer::start(const std::string &instance, const std::vector<mdns::Servi
         if (!readable) return;
         State &state = *m_state;
         readDatagrams(state.fd.get(), [this, &state](const std::uint8_t *data, std::size_t size, const sockaddr_in &from) {
+            if (!state.responder.asks(data, size)) return; // most of what is said on the network is not for us: no interface to look up for it
             const auto a = state.responder.answer(data, size, ntohs(from.sin_port), localAddresses(), Loop::nowMs());
             if (!a) return;
             if (a->unicast) sendDatagram(state.fd.get(), a->packet.data(), a->packet.size(), from);

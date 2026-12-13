@@ -39,6 +39,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- mDNS `Responder`: legacy unicast answers (a query from a port other than 5353, whose source may be spoofed) are at least `kLegacyIntervalMs` apart; they could reflect a flood
+  of small queries as larger answers. `Responder::asks` says whether a packet concerns the host: `Announcer` looked up the network interfaces for every datagram on the group.
 - `Tree`: a handler that declared its own path again (`addAction`, `addSignal`) destroyed the closure it was running in. The replaced handler is kept until the outermost write returns.
 - `dmx::decode` reset its output frame before reading the packet; a refused packet now leaves the frame as it was (all or nothing, design rule 2).
 - `OscQueryClient`: each poll tick asked a device again for every followed value, and an unanswered request lives 5 s, so a device that stopped answering
