@@ -39,6 +39,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- `Tree`: a handler that declared its own path again (`addAction`, `addSignal`) destroyed the closure it was running in. The replaced handler is kept until the outermost write returns.
 - `dmx::decode` reset its output frame before reading the packet; a refused packet now leaves the frame as it was (all or nothing, design rule 2).
 - `OscQueryClient`: each poll tick asked a device again for every followed value, and an unanswered request lives 5 s, so a device that stopped answering
   collected a socket per value per tick (a few dozen values reach the limit of open files). A value is not asked again while its request is in flight.
