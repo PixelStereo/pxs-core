@@ -35,6 +35,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ### Fixed
+- `Tree`: a handler that removed its own node (or cleared the tree) while a write ran left the write reading a freed node, and the handler itself running in
+  a destroyed closure. A node removed during a write is kept until the outermost write returns, and a node that is gone is not told.
 - `OscService`: a WebSocket peer that pings and never reads queued its pongs without limit. A client whose output is already past `kMaxBacklog` is dropped
   when a reply is due (what is streamed to it was already skipped).
 - A JSON text nested a few hundred thousand levels deep (a device's answer to GET /, a HOST_INFO, a WebSocket command, a preset, a device) overflowed the stack of the

@@ -250,6 +250,11 @@ private:
     int m_nextObserver = 1;
     mutable const Node *m_applying = nullptr; // the node apply() is writing
     mutable bool m_applyNotified = false;
+    // A node removed while a write runs (its own handler may remove it) is kept until the outermost write returns: the handler is still running
+    // inside it, and the write reads the node once more
+    mutable std::vector<std::unique_ptr<Node>> m_graveyard;
+    void retire(std::unique_ptr<Node> node);
+    bool attached(const Node &node) const;
 };
 
 // The OSC type tag of a parameter ("f", "i", "T" for a switch, "s", "N" for an action)
