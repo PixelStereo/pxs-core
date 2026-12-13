@@ -2,7 +2,7 @@
 // Interactions: a value driven from outside (a key, a MIDI controller, an OSC message, the sound) or by another value of the
 // application (Internal), through a chain of filters, to a target. The logic only, with no toolkit: the model, its JSON, the chain of
 // one interaction and the pick-up of its target. Where the values are and how they are written is the application's (runner.h's Host);
-// the editor is the application's too (pxs-qt and pxs-flutter have their faces). From NyxMap's interactions, where it was written first.
+// the editor is the application's too.
 //
 // An interaction takes its source's value, as the source gives it (a key 1 / 0, MIDI 0..1, OSC as sent, Internal in the value's own
 // units), through its shared filters, then its own filters, one after the other in their order, each on or off (filter.h); then the
@@ -175,7 +175,7 @@ struct Interaction {
     static Interaction made(Source s);
 };
 
-// ---- JSON (the files of NyxMap and OSCQlock, OSCQontrol's through its migration): one format for every application
+// ---- JSON: one format for every application
 
 // An interaction as a JSON object; nothing for a text that is not one, or past a limit
 std::string toJson(const Interaction &it);

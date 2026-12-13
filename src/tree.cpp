@@ -96,6 +96,7 @@ Node &Tree::addAction(const std::string &path, const std::string &type, std::fun
     auto update = beginUpdate();
     Node &node = add(path);
     metadataChanged(node.path());
+    retireHandler(node);
     node.clearBinding();
     node.m_kind = Kind::Action;
     if (node.label.empty()) node.label = node.name();
@@ -112,6 +113,7 @@ Node &Tree::addSignal(const std::string &path, const std::string &type, const st
     auto update = beginUpdate();
     Node &node = add(path);
     metadataChanged(node.path());
+    retireHandler(node);
     node.clearBinding();
     node.m_kind = Kind::Signal;
     if (node.label.empty()) node.label = node.name();
@@ -181,6 +183,11 @@ void Tree::retire(std::unique_ptr<Node> node)
     if (m_applying) m_graveyard.push_back(std::move(node));
 }
 
+void Tree::retireHandler(Node &node)
+{
+    if (m_applying && node.set) m_replaced.push_back(std::move(node.set));
+}
+
 bool Tree::attached(const Node &node) const
 {
     const Node *top = &node;
@@ -244,7 +251,10 @@ WriteResult Tree::invoke(const Node &target, Setter setter) const
             result = WriteResult::Changed;
         }
     }
-    if (!outer) m_graveyard.clear();
+    if (!outer) {
+        m_graveyard.clear();
+        m_replaced.clear();
+    }
     return result;
 }
 

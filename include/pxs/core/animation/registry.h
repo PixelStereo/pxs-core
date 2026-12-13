@@ -10,7 +10,7 @@
 // A locked node is written by none of them. The order of the frame is the application's: registry, then runner.
 #include <pxs/core/animation/animation.h>
 #include <pxs/core/tree/preset.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #include <map>
 #include <set>

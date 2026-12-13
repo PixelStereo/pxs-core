@@ -13,7 +13,7 @@
 #include <pxs/core/net/server.h>
 #include <pxs/core/timecode/clock.h>
 #include <pxs/core/timecode/router.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/model.h>
 
 #ifdef PXS_HEADLESS_MIDI
 #include <RtMidi.h>
@@ -293,7 +293,7 @@ std::string shownValue(const ValueList &values)
     return out;
 }
 
-void print(const tree::RemoteNode &n)
+void print(const oscquery::RemoteNode &n)
 {
     if (n.hasValue()) say(n.path + "  " + n.type + (n.value.empty() ? "" : "  " + shownValue(n.value)));
     for (const auto &c : n.children) print(c.second);
@@ -351,7 +351,7 @@ int browse(const std::string &command, const std::vector<std::string> &args)
         loop.stop();
     };
     client.valueChanged = [&](const std::string &path, const ValueList &v) {
-        if (json) say(tree::remoteNodeJson(client.tree(), path));
+        if (json) say(oscquery::remoteNodeJson(client.tree(), path));
         else say(path + " = " + shownValue(v));
     };
     client.ready = [&] {
@@ -361,17 +361,17 @@ int browse(const std::string &command, const std::vector<std::string> &args)
             if (!node || node->value.empty()) {
                 std::fprintf(stderr, "no value at %s\n", args[2].c_str());
                 status = 1;
-            } else say(json ? tree::remoteNodeJson(client.tree(), args[2]) : shownValue(node->value));
+            } else say(json ? oscquery::remoteNodeJson(client.tree(), args[2]) : shownValue(node->value));
         } else if (command == "browse") {
             if (json) {
-                for (const auto &path : client.tree().leaves()) say(tree::remoteNodeJson(client.tree(), path));
+                for (const auto &path : client.tree().leaves()) say(oscquery::remoteNodeJson(client.tree(), path));
             } else {
                 say(client.name());
                 print(client.tree().root());
             }
         }
         for (const auto &[path, word] : writes) {
-            const tree::RemoteNode *n = client.tree().find(path);
+            const oscquery::RemoteNode *n = client.tree().find(path);
             ValueList values;
             if (n && !oscquery::isMomentaryAction(*n)) {
                 const auto value = n->type.size() == 1 ? valueFor(n->type.front(), word) : std::nullopt;

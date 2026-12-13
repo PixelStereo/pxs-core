@@ -2,7 +2,7 @@
 // The physics of a control's numbers: one body per number, in the 0..1 of its range, that goes toward where the hand is (Interpolate)
 // or is held to it by a spring and goes on by itself when the hand lets go (Mass-Spring: attracted to the finger, then thrown or pulled
 // back to where it was, with friction, and a bounce on the ends of the range). The logic only: which control a number belongs to, its
-// range and how its settings are saved is the application's (pxs-qt has the Qt face), and so is the clock (step every frame).
+// range and how its settings are saved is the application's, and so is the clock (step every frame).
 #include <cstddef>
 #include <vector>
 

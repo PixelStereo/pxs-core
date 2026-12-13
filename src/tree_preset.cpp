@@ -23,7 +23,7 @@ std::string nodeValueJson(const Node &n)
 }
 
 // An OSCQuery value as the arguments of an OSC message: nested arrays flattened, as the type tags have them. Every number is a
-// double (JSON has one number type), as it was in the Qt tree.
+// double (JSON has one number type).
 void flatten(const Json &v, ValueList &out)
 {
     if (v.is_array()) {

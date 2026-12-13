@@ -191,225 +191,279 @@ std::optional<double> Chain::step(const std::vector<Stage> &stages, double dt)
     return step(m_views.data(), m_views.size(), dt);
 }
 
+// ---- one frame of one stage
+
+namespace {
+
+using detail::StageState;
+
+// The frame as every stage sees it
+struct Tick {
+    double dt;    // seconds since the last frame, already made sane
+    double time;  // the chain's clock, this frame included
+    bool fresh;   // a value came in since the last frame
+    double toward(double from, double to, double tau) const { return from + (to - from) * (1.0 - std::exp(-dt / tau)); }
+};
+
+// A stage's first frame: it starts where its input is (not from 0)
+void begin(StageState &st, const StageView &f, double x)
+{
+    st.y = f.kind == Kind::PulseDetection || f.kind == Kind::Speed || f.kind == Kind::Envelope ? 0.0 : x;
+    st.slow = st.prev = x;
+    st.v = 0;
+    if (f.kind == Kind::Physics) {
+        st.body = physics::Body{};
+        st.body.pos = st.body.target = {std::clamp(x, 0.0, 1.0)};
+        st.body.vel = {0.0};
+    }
+    // a Toggle: off, its first press turns it on; an Envelope: a trigger held at the start fires it
+    st.high = f.kind != Kind::Toggle && f.kind != Kind::Envelope && f.kind != Kind::AutoReturn && x >= f.a;
+    st.started = true;
+}
+
+double average(StageState &st, double a, double x, const Tick &t)
+{
+    st.window.push_back({t.time, x});
+    while (!st.window.empty() && st.window.front().first < t.time - a) st.window.pop_front();
+    double sum = 0;
+    for (const auto &[when, v] : st.window) sum += v;
+    return st.window.empty() ? x : sum / double(st.window.size());
+}
+
+// A rise above the slow average by more than the threshold: a pulse, decaying in `b`
+double pulseDetection(StageState &st, double a, double b, double x, const Tick &t)
+{
+    if (t.fresh && x - st.slow > a) st.y = 1.0;
+    else st.y = std::max(0.0, st.y - t.dt / b);
+    st.slow = t.toward(st.slow, x, 0.25);
+    return st.y;
+}
+
+// A spring of period `a`, damped by `b` (1: no overshoot), in small steps for stability
+double damper(StageState &st, double a, double b, double x, const Tick &t)
+{
+    const double w = 2.0 * kPi / a;
+    const int n = std::max(1, int(std::ceil(t.dt / 0.002)));
+    const double h = t.dt / n;
+    for (int k = 0; k < n; ++k) {
+        st.v += (w * w * (x - st.y) - 2.0 * b * w * st.v) * h;
+        st.y += st.v * h;
+    }
+    return st.y;
+}
+
+double curve(const StageView &f, double x, double y)
+{
+    if (f.curve && !f.curve->empty()) {
+        const double c = timeline::curveAt(*f.curve, std::clamp(x, 0.0, 1.0));
+        if (std::isfinite(c)) return c;
+    }
+    return y;
+}
+
+// On above the threshold plus half the margin, off below it minus half: no flicker around it
+double threshold(StageState &st, const StageView &f, double x)
+{
+    const double half = std::max(0.0, f.b) / 2;
+    if (x >= f.a + half) st.high = true;
+    else if (x < f.a - half) st.high = false;
+    return st.high ? 1.0 : 0.0;
+}
+
+// The value of `a` seconds ago (the first one until then)
+double delay(StageState &st, const StageView &f, double x, const Tick &t)
+{
+    st.window.push_back({t.time, x});
+    const double then = t.time - std::max(0.0, f.a);
+    while (st.window.size() > 1 && st.window[1].first <= then) st.window.pop_front();
+    return st.window.front().second;
+}
+
+// In Min..In Max to Out Min..Out Max, held within Out at its ends (either way round)
+double remap(const StageView &f, double x)
+{
+    const double span = f.b - f.a;
+    const double n = std::abs(span) < 1e-12 ? (x >= f.b ? 1.0 : 0.0) : std::clamp((x - f.a) / span, 0.0, 1.0);
+    return f.c + n * (f.d - f.c);
+}
+
+// A rise from 0 is a trigger, at the level it comes in (its velocity); falling back to 0 releases. Attack is a ramp from where the
+// envelope is (a retrigger does not jump), decay and release fall exponentially (the shape of a hit) and end exactly on their target. A
+// sustain of 0 makes a pulse that ends by itself, held or not.
+double envelope(StageState &st, const StageView &f, double x, const Tick &t)
+{
+    const double attack = std::max(1e-3, f.a), decay = std::max(1e-3, f.b), release = std::max(1e-3, f.d);
+    const double sustain = std::clamp(f.c, 0.0, 1.0);
+    const bool gate = x > 1e-3;
+    if (gate && !st.high) {
+        st.phase = 1;
+        st.peak = std::clamp(x, 0.0, 1.0);
+    } else if (!gate && st.high && st.phase != 0) {
+        st.phase = 4;
+    }
+    st.high = gate;
+    auto fall = [&](double to, double time) {
+        st.y += (to - st.y) * (1.0 - std::exp(-t.dt * 4.6 / time)); // within 1% in `time`
+        if (std::abs(st.y - to) < 1e-3) st.y = to;
+    };
+    switch (st.phase) {
+    case 1:
+        st.y += t.dt / attack;
+        if (st.y >= 1.0) {
+            st.y = 1.0;
+            st.phase = 2;
+        }
+        break;
+    case 2:
+        fall(sustain, decay);
+        if (st.y == sustain) st.phase = sustain > 0 ? 3 : 0;
+        break;
+    case 3: st.y = sustain; break;
+    case 4:
+        fall(0.0, release);
+        if (st.y == 0.0) st.phase = 0;
+        break;
+    default: break;
+    }
+    return st.y * st.peak;
+}
+
+// A rise goes through; a fall waits `a` seconds at the level it fell from, then follows
+double hold(StageState &st, const StageView &f, double x, const Tick &t)
+{
+    if (x >= st.y) {
+        st.y = x;
+        st.v = 0;
+    } else {
+        st.v += t.dt;
+        if (st.v >= f.a) {
+            st.y = x;
+            st.v = 0;
+        }
+    }
+    return st.y;
+}
+
+// The value it had when it last changed, once it stayed `a` seconds: until then, the one it settled on before
+double debounce(StageState &st, const StageView &f, double x, const Tick &t)
+{
+    if (std::abs(x - st.prev) > 1e-9) {
+        st.prev = x;
+        st.v = 0;
+    } else {
+        st.v += t.dt;
+    }
+    if (st.v >= f.a) st.y = x;
+    return st.y;
+}
+
+// Away from its rest (`b`), it follows for `a` seconds, then goes back to rest and stays there until the value is at rest again
+double autoReturn(StageState &st, const StageView &f, double x, const Tick &t)
+{
+    if (std::abs(x - f.b) <= 1e-9) {
+        st.high = false; // at rest: ready
+        st.v = 0;
+        return x;
+    }
+    if (!st.high) st.v += t.dt;
+    if (st.v >= f.a) st.high = true;
+    return st.high ? f.b : x;
+}
+
+// Each time it goes up past its threshold: the other state (0, 1, 0…)
+double toggle(StageState &st, const StageView &f, double x)
+{
+    const bool above = x > f.a;
+    if (above && !st.high) st.v = st.v > 0.5 ? 0.0 : 1.0;
+    st.high = above;
+    return st.v;
+}
+
+// Held to the value while values come (the spring of Attraction), then let go: pulled back to where it last was by Tension (0: thrown,
+// free), slowed by Friction, bouncing on 0 and 1 with what Bounce keeps of its speed
+double physicsStage(StageState &st, const StageView &f, double x, const Tick &t)
+{
+    st.quiet = t.fresh ? 0.0 : st.quiet + t.dt;
+    st.body.held = st.quiet < kPhysicsQuiet;
+    if (st.body.held) st.body.target.assign(1, std::clamp(x, 0.0, 1.0));
+    physics::Settings p;
+    p.mode = physics::Settings::MassSpring;
+    p.friction = f.a;
+    p.attraction = f.b;
+    p.tension = f.c;
+    p.wall = f.d;
+    physics::step(st.body, p.clamped(), t.dt);
+    return st.body.pos.empty() ? x : st.body.pos[0];
+}
+
+// How fast it moves (either way), `a` per second being 1, smoothed over `b`
+double speed(StageState &st, double a, double b, double x, const Tick &t)
+{
+    const double rate = t.dt > 0 ? std::abs(x - st.prev) / t.dt : 0.0;
+    st.prev = x;
+    st.y = t.toward(st.y, std::clamp(rate / a, 0.0, 1.0), b);
+    return st.y;
+}
+
+// The stage's output for its input x (y: what the stage leaves as it was, should it give no number)
+double run(StageState &st, const StageView &f, double x, const Tick &t)
+{
+    const double a = std::max(1e-3, f.a), b = std::max(1e-3, f.b);
+    double y = x;
+    switch (f.kind) {
+    case Kind::Average: y = average(st, a, x, t); break;
+    case Kind::WeightedAverage: y = st.y = t.toward(st.y, x, a / 3.0); break; // ~95% of the way in `a`
+    case Kind::PulseDetection: y = pulseDetection(st, a, b, x, t); break;
+    case Kind::AttackRelease: y = st.y = t.toward(st.y, x, (x > st.y ? a : b) / 3.0); break;
+    case Kind::Damper: y = damper(st, a, b, x, t); break;
+    case Kind::Curve: y = curve(f, x, y); break;
+    case Kind::Math: {
+        const double r = apply(f.op, x, f.a);
+        if (std::isfinite(r)) y = r;
+        break;
+    }
+    case Kind::Clamp: y = std::clamp(x, std::min(f.a, f.b), std::max(f.a, f.b)); break;
+    case Kind::Steps: {
+        const int n = std::clamp(int(std::lround(f.a)), 2, 1024); // levels, 0 and 1 included
+        y = std::round(std::clamp(x, 0.0, 1.0) * (n - 1)) / (n - 1);
+        break;
+    }
+    case Kind::Threshold: y = threshold(st, f, x); break;
+    case Kind::Delay: y = delay(st, f, x, t); break;
+    case Kind::Remap: y = remap(f, x); break;
+    case Kind::Envelope: y = envelope(st, f, x, t); break;
+    case Kind::Hold: y = hold(st, f, x, t); break;
+    case Kind::Debounce: y = debounce(st, f, x, t); break;
+    case Kind::AutoReturn: y = autoReturn(st, f, x, t); break;
+    case Kind::Toggle: y = toggle(st, f, x); break;
+    case Kind::Physics: y = physicsStage(st, f, x, t); break;
+    case Kind::Speed: y = speed(st, a, b, x, t); break;
+    }
+    return std::isfinite(y) ? y : x;
+}
+
+} // namespace
+
 std::optional<double> Chain::step(const StageView *stages, std::size_t count, double dt)
 {
     if (!m_level) return std::nullopt;
     dt = std::isfinite(dt) ? std::clamp(dt, 0.0, 0.25) : 0.0; // a long stall is not a long smoothing
     m_time += dt;
+    const Tick tick{dt, m_time, m_fresh};
     double y = *m_level;
     m_curveIn.reset();
-    if (m_states.size() != count) m_states.resize(count);
+    m_states.resize(count);
     m_stageOut.resize(count);
-    auto toward = [dt](double from, double to, double tau) { return from + (to - from) * (1.0 - std::exp(-dt / tau)); };
     for (std::size_t i = 0; i < count; ++i) {
         const StageView &f = stages[i];
         State &st = m_states[i];
         if (st.kind != f.kind) st = State{f.kind}; // another kind of filter: from scratch
-        if (!f.enabled) {
-            m_stageOut[i] = y; // through
-            continue;
+        if (f.enabled) {
+            if (!st.started) begin(st, f, y);
+            if (f.kind == Kind::Curve && !m_curveIn) m_curveIn = y; // the first curve's (shown on its lane)
+            y = run(st, f, y, tick);
         }
-        const double x = y;
-        if (!st.started) { // starts where its input is (not from 0)
-            st.y = f.kind == Kind::PulseDetection || f.kind == Kind::Speed || f.kind == Kind::Envelope ? 0.0 : x;
-            st.slow = st.prev = x;
-            st.v = 0;
-            if (f.kind == Kind::Physics) {
-                st.body = physics::Body{};
-                st.body.pos = st.body.target = {std::clamp(x, 0.0, 1.0)};
-                st.body.vel = {0.0};
-            }
-            // a Toggle: off, its first press turns it on; an Envelope: a trigger held at the start fires it
-            st.high = f.kind != Kind::Toggle && f.kind != Kind::Envelope && f.kind != Kind::AutoReturn && x >= f.a;
-            st.started = true;
-        }
-        const double a = std::max(1e-3, f.a), b = std::max(1e-3, f.b);
-        switch (f.kind) {
-        case Kind::Average: {
-            st.window.push_back({m_time, x});
-            while (!st.window.empty() && st.window.front().first < m_time - a) st.window.pop_front();
-            double sum = 0;
-            for (const auto &[t, v] : st.window) sum += v;
-            y = st.window.empty() ? x : sum / double(st.window.size());
-            break;
-        }
-        case Kind::WeightedAverage: y = st.y = toward(st.y, x, a / 3.0); break; // ~95% of the way in `a`
-        case Kind::PulseDetection:
-            // A rise above the slow average by more than the threshold: a pulse, decaying in `b`
-            if (m_fresh && x - st.slow > a) st.y = 1.0;
-            else st.y = std::max(0.0, st.y - dt / b);
-            st.slow = toward(st.slow, x, 0.25);
-            y = st.y;
-            break;
-        case Kind::AttackRelease: y = st.y = toward(st.y, x, (x > st.y ? a : b) / 3.0); break;
-        case Kind::Damper: {
-            // A spring of period `a`, damped by `b` (1: no overshoot), in small steps for stability
-            const double w = 2.0 * kPi / a;
-            const int n = std::max(1, int(std::ceil(dt / 0.002)));
-            const double h = dt / n;
-            for (int k = 0; k < n; ++k) {
-                st.v += (w * w * (x - st.y) - 2.0 * b * w * st.v) * h;
-                st.y += st.v * h;
-            }
-            y = st.y;
-            break;
-        }
-        case Kind::Curve:
-            if (!m_curveIn) m_curveIn = x; // the first curve's (shown on its lane)
-            if (f.curve && !f.curve->empty()) {
-                const double c = timeline::curveAt(*f.curve, std::clamp(x, 0.0, 1.0));
-                if (std::isfinite(c)) y = c;
-            }
-            break;
-        case Kind::Math: {
-            const double r = apply(f.op, x, f.a);
-            if (std::isfinite(r)) y = r;
-            break;
-        }
-        case Kind::Clamp: y = std::clamp(x, std::min(f.a, f.b), std::max(f.a, f.b)); break;
-        case Kind::Steps: {
-            const int n = std::clamp(int(std::lround(f.a)), 2, 1024); // levels, 0 and 1 included
-            y = std::round(std::clamp(x, 0.0, 1.0) * (n - 1)) / (n - 1);
-            break;
-        }
-        case Kind::Threshold: {
-            // On above the threshold plus half the margin, off below it minus half: no flicker around it
-            const double half = std::max(0.0, f.b) / 2;
-            if (x >= f.a + half) st.high = true;
-            else if (x < f.a - half) st.high = false;
-            y = st.high ? 1.0 : 0.0;
-            break;
-        }
-        case Kind::Delay: {
-            // The value of `a` seconds ago (the first one until then)
-            st.window.push_back({m_time, x});
-            const double then = m_time - std::max(0.0, f.a);
-            while (st.window.size() > 1 && st.window[1].first <= then) st.window.pop_front();
-            y = st.window.front().second;
-            break;
-        }
-        case Kind::Remap: {
-            // In Min..In Max to Out Min..Out Max, held within Out at its ends (either way round)
-            const double span = f.b - f.a;
-            const double n = std::abs(span) < 1e-12 ? (x >= f.b ? 1.0 : 0.0) : std::clamp((x - f.a) / span, 0.0, 1.0);
-            y = f.c + n * (f.d - f.c);
-            break;
-        }
-        case Kind::Envelope: {
-            // A rise from 0 is a trigger, at the level it comes in (its velocity); falling back to 0 releases. Attack is a ramp from
-            // where the envelope is (a retrigger does not jump), decay and release fall exponentially (the shape of a hit) and end
-            // exactly on their target. A sustain of 0 makes a pulse that ends by itself, held or not.
-            const double attack = std::max(1e-3, f.a), decay = std::max(1e-3, f.b), release = std::max(1e-3, f.d);
-            const double sustain = std::clamp(f.c, 0.0, 1.0);
-            const bool gate = x > 1e-3;
-            if (gate && !st.high) {
-                st.phase = 1;
-                st.peak = std::clamp(x, 0.0, 1.0);
-            } else if (!gate && st.high && st.phase != 0) {
-                st.phase = 4;
-            }
-            st.high = gate;
-            auto fall = [&](double to, double time) {
-                st.y += (to - st.y) * (1.0 - std::exp(-dt * 4.6 / time)); // within 1% in `time`
-                if (std::abs(st.y - to) < 1e-3) st.y = to;
-            };
-            switch (st.phase) {
-            case 1:
-                st.y += dt / attack;
-                if (st.y >= 1.0) {
-                    st.y = 1.0;
-                    st.phase = 2;
-                }
-                break;
-            case 2:
-                fall(sustain, decay);
-                if (st.y == sustain) st.phase = sustain > 0 ? 3 : 0;
-                break;
-            case 3: st.y = sustain; break;
-            case 4:
-                fall(0.0, release);
-                if (st.y == 0.0) st.phase = 0;
-                break;
-            default: break;
-            }
-            y = st.y * st.peak;
-            break;
-        }
-        case Kind::Hold: {
-            // A rise goes through; a fall waits `a` seconds at the level it fell from, then follows
-            if (x >= st.y) {
-                st.y = x;
-                st.v = 0;
-            } else {
-                st.v += dt;
-                if (st.v >= f.a) {
-                    st.y = x;
-                    st.v = 0;
-                }
-            }
-            y = st.y;
-            break;
-        }
-        case Kind::Debounce: {
-            // The value it had when it last changed, once it stayed `a` seconds: until then, the one it settled on before
-            if (std::abs(x - st.prev) > 1e-9) {
-                st.prev = x;
-                st.v = 0;
-            } else {
-                st.v += dt;
-            }
-            if (st.v >= f.a) st.y = x;
-            y = st.y;
-            break;
-        }
-        case Kind::AutoReturn: {
-            // Away from its rest (`b`), it follows for `a` seconds, then goes back to rest and stays there until the value is at rest again
-            if (std::abs(x - f.b) <= 1e-9) {
-                st.high = false; // at rest: ready
-                st.v = 0;
-                y = x;
-            } else {
-                if (!st.high) st.v += dt;
-                if (st.v >= f.a) st.high = true;
-                y = st.high ? f.b : x;
-            }
-            break;
-        }
-        case Kind::Toggle: {
-            // Each time it goes up past its threshold: the other state (0, 1, 0…)
-            const bool above = x > f.a;
-            if (above && !st.high) st.v = st.v > 0.5 ? 0.0 : 1.0;
-            st.high = above;
-            y = st.v;
-            break;
-        }
-        case Kind::Physics: {
-            // Held to the value while values come (the spring of Attraction), then let go: pulled back to where it last was by Tension (0:
-            // thrown, free), slowed by Friction, bouncing on 0 and 1 with what Bounce keeps of its speed
-            st.quiet = m_fresh ? 0.0 : st.quiet + dt;
-            st.body.held = st.quiet < kPhysicsQuiet;
-            if (st.body.held) st.body.target.assign(1, std::clamp(x, 0.0, 1.0));
-            physics::Settings p;
-            p.mode = physics::Settings::MassSpring;
-            p.friction = f.a;
-            p.attraction = f.b;
-            p.tension = f.c;
-            p.wall = f.d;
-            physics::step(st.body, p.clamped(), dt);
-            y = st.body.pos.empty() ? x : st.body.pos[0];
-            break;
-        }
-        case Kind::Speed: {
-            // How fast it moves (either way), `a` per second being 1, smoothed over `b`
-            const double rate = dt > 0 ? std::abs(x - st.prev) / dt : 0.0;
-            st.prev = x;
-            st.y = toward(st.y, std::clamp(rate / a, 0.0, 1.0), b);
-            y = st.y;
-            break;
-        }
-        }
-        if (!std::isfinite(y)) y = x;
-        m_stageOut[i] = y;
+        m_stageOut[i] = y; // a stage that is off lets it through
     }
     m_fresh = false;
     m_out = y;

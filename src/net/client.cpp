@@ -82,7 +82,7 @@ struct OscQueryClient::Impl {
     OscQueryClient &self;
     Loop &loop;
     State state = State::Idle;
-    tree::RemoteTree tree;
+    oscquery::RemoteTree tree;
     oscquery::Follow follow;
     std::string host, name;
     std::uint16_t httpPort = 0, oscPort = 0;
@@ -344,8 +344,8 @@ struct OscQueryClient::Impl {
     {
         get(path, "VALUE", [this, path, onlyChanges](const std::string &body) {
             polling.erase(path);
-            const auto value = tree::valueAnswer(body);
-            const tree::RemoteNode *n = tree.find(path);
+            const auto value = oscquery::valueAnswer(body);
+            const oscquery::RemoteNode *n = tree.find(path);
             if (!value || !n || (onlyChanges && n->value == *value)) return;
             tell(path, *value);
         }, [this, path] { polling.erase(path); });
@@ -357,7 +357,7 @@ struct OscQueryClient::Impl {
         refreshing = true;
         get("/", "", [this](const std::string &json) {
             refreshing = false;
-            tree::RemoteTree fresh;
+            oscquery::RemoteTree fresh;
             if (!fresh.load(json) || fresh.signature() == tree.signature()) return; // the same tree: nothing to say
             tree = std::move(fresh);
             for (const std::string &path : follow.listening()) askValue(path, false); // its values again
@@ -380,7 +380,7 @@ OscQueryClient::~OscQueryClient() { m->closeAll(); }
 
 void OscQueryClient::close() { m->closeAll(); }
 OscQueryClient::State OscQueryClient::state() const { return m->state; }
-const tree::RemoteTree &OscQueryClient::tree() const { return m->tree; }
+const oscquery::RemoteTree &OscQueryClient::tree() const { return m->tree; }
 std::string OscQueryClient::name() const { return m->name; }
 std::uint16_t OscQueryClient::oscPort() const { return m->oscPort; }
 bool OscQueryClient::pushes() const { return m->pushes; }
@@ -419,7 +419,7 @@ void OscQueryClient::ignore(const std::string &path)
 
 bool OscQueryClient::write(const std::string &path, const ValueList &values)
 {
-    const tree::RemoteNode *n = m->tree.find(path);
+    const oscquery::RemoteNode *n = m->tree.find(path);
     if (m->state != State::Ready || !n || !m->oscPort) return false;
     const auto w = oscquery::planWrite(*n, values);
     if (!w) return false;

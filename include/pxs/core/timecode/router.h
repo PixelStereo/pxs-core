@@ -27,7 +27,7 @@ struct MidiOutput {
     std::string name;
     std::string port; // a port of this machine, by its name ("": none; kVirtualPort: the application's own, see virtualPortName)
     static constexpr const char *kVirtualPort = "@virtual"; // device::kVirtualMidiPort
-    // The virtual output MTC goes to for an output of that name: "NyxMap Midi Out" for "NyxMap Midi"
+    // The virtual output MTC goes to for an output of that name: "Show Midi Out" for "Show Midi"
     static std::string virtualPortName(const std::string &name) { return name + " Out"; }
 
     bool operator==(const MidiOutput &o) const { return id == o.id && name == o.name && port == o.port; }

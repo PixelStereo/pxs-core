@@ -279,6 +279,23 @@ void actions()
     CHECK(t.loop == Loop::PingPong && t.repeat == 3);
 }
 
+// A value that is not a number (it can come from the network) never reaches the clock or the speed
+void notANumber()
+{
+    const double nan = std::nan("");
+    Transport t;
+    t.control(Action::Play);
+    t.control(Action::Seek, 0.5);
+    t.control(Action::Speed, 2);
+    CHECK(!t.control(Action::Seek, nan));
+    CHECK(near(t.clock, 0.5));
+    t.control(Action::Speed, nan);
+    CHECK(near(t.speed, 2));
+    t.control(Action::Speed, std::numeric_limits<double>::infinity());
+    CHECK(near(t.speed, 2));
+    CHECK(t.advance(0.1) && std::isfinite(t.clock));
+}
+
 } // namespace
 
 int main()
@@ -289,5 +306,6 @@ int main()
     transport();
     loopChanges();
     actions();
+    notANumber();
     return pxs_test::finish("timeline");
 }

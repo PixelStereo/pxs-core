@@ -5,6 +5,16 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+### Breaking
+- OSCQuery lives in one place. `tree/oscquery.h`, `tree/oscquery_server.h` and `tree/remote.h` moved to `oscquery/description.h`, `oscquery/answer.h`
+  and `oscquery/remote.h`, their symbols from `core::tree` to `core::oscquery` (`describeJson`, `attributeJson`, `valueJson`, `valuesJson`,
+  `answerRequest`, `splitTarget`, `originAllowed`, `parseCommand`, `RemoteTree`, `RemoteNode`, `valueAnswer`, `remoteNodeJson`,
+  `isMomentaryAction`; `OscQueryAttribute` and `oscQueryAttributes()` are now `Attribute` and `attributes()`), and into the `pxs-core::oscquery`
+  target, which now also links `pxs-core::tree`; `pxs-core::tree_osc` keeps the OSC dispatch and `osc_bridge.h`.
+- `animation::Player::filterKey` and `signal` take a `Player::Key` (holder, animation, track, part) instead of a string.
+- `pxs/core/tree/tree.h`, the compatibility umbrella, is gone: include `tree/model.h` (Tree, Node), `tree/parameter.h` (Parameter, ParamInfo) and
+  `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
+
 ### Added
 - Sound cards (`pxs-core::audio`, `PXS_CORE_BUILD_AUDIO`, off by default; from pxs-av): `devices`, `openInput`, `openOutput` and `Ring`,
   through `third_party/miniaudio`. `StreamOptions::channels` may be 0 (the device's own), and callbacks get the channel count.
@@ -34,7 +44,20 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   start when recalled; the others go on). `capture` and `recall` take an optional `tree::AnimationStore` (the registry); without one they
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
+### Changed
+- The C interface is built from one file per module (`src/c/`) instead of the single 1 079-line `c_api.cpp`. Same 82 exported functions, same ABI.
+- Internal: the readers of a JSON member (`text`, `boolean`, `number`, `integer`, `arrayOf`…) existed twice, in the interactions' and the animations' JSON; they are
+  one header, `json_read.h`. No behaviour change.
+
 ### Fixed
+- C interface: declaring a node, parameter, action or signal at `"/"` (or any address with no name) turned the root of the tree into a value; it is
+  now `PXS_ERR_ARGUMENT`, as is an `access` outside 0 to 3.
+- `Transport::control` ignores a seek or a speed that is not a number (NaN stayed in the clock for good).
+- A number too big for the integer it is read as (a device in a file, the ACCESS of an OSCQuery answer) is the default, not an undefined cast.
+- mDNS `Responder`: legacy unicast answers (a query from a port other than 5353, whose source may be spoofed) are at least `kLegacyIntervalMs` apart; they could reflect a flood
+  of small queries as larger answers. `Responder::asks` says whether a packet concerns the host: `Announcer` looked up the network interfaces for every datagram on the group.
+- `Tree`: a handler that declared its own path again (`addAction`, `addSignal`) destroyed the closure it was running in. The replaced handler is kept until the outermost write returns.
+- `dmx::decode` reset its output frame before reading the packet; a refused packet now leaves the frame as it was (all or nothing, design rule 2).
 - `OscQueryClient`: each poll tick asked a device again for every followed value, and an unanswered request lives 5 s, so a device that stopped answering
   collected a socket per value per tick (a few dozen values reach the limit of open files). A value is not asked again while its request is in flight.
 - `HttpResponse`: a chunked answer was read again from its start at every packet (quadratic): a 7 MiB answer kept the loop busy for 1 to 5 s (tens of

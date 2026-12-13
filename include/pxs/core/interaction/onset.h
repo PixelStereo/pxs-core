@@ -1,13 +1,13 @@
 #pragma once
 // Hit detection (onsets), the half that runs in an interaction: from the spectral flux of the last hops of a sound, per band, to a
-// trigger with a velocity. The analysis that makes the flux (a short spectrum of the sound, in the audio thread) is the application's
-// (pxs-qt has one); this is the detector each interaction keeps for its own frequency region.
+// trigger with a velocity. The analysis that makes the flux (a short spectrum of the sound, in the audio thread) is the application's;
+// this is the detector each interaction keeps for its own frequency region.
 //
 // OnsetDetector sums the flux of the bands of its region, learns its own mean and spread over about a second and a half, and picks the
 // peaks that stand out (an adaptive threshold set by its sensitivity), no closer than a minimum gap, with a velocity relative to the
 // hardest hits it has heard. Its result is a pulse of a few milliseconds' hold at the hit's velocity, 0 otherwise: the trigger an
 // Envelope filter turns into a flash, a pulse, an impact. Spectral flux is the classical onset function (Masri 1996, Dixon 2006, Bello et
-// al. 2005); this is a small implementation of it, with no dependency. From NyxMap, where it was written first.
+// al. 2005); this is a small implementation of it, with no dependency.
 #include <algorithm>
 #include <array>
 #include <cmath>

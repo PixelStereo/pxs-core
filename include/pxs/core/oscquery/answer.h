@@ -1,6 +1,6 @@
 #pragma once
 // What an OSCQuery server answers to an HTTP request, without the HTTP: the request line's method and target in, a status and a JSON
-// body out. The server (Qt's QTcpServer, Dart's HttpServer, a socket of its own) reads the request and writes the answer; what the
+// body out. The server (a socket library of the application's choice) reads the request and writes the answer; what the
 // answer is, is decided here, the same on every platform.
 //
 //   GET <osc path>                the description of the node and of everything below it (404: no such node)
@@ -10,13 +10,13 @@
 //   OPTIONS                       204 (a browser's preflight); anything but GET, HEAD and OPTIONS is 405; a target that does not parse is 400
 //
 // Reading is open to a web page: setting the CORS headers is the server's.
-#include <pxs/core/tree/oscquery.h>
+#include <pxs/core/oscquery/description.h>
 
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace pxs::core::tree {
+namespace pxs::core::oscquery {
 
 struct ServerInfo {
     std::string name = "pxs";
@@ -30,7 +30,7 @@ struct HttpAnswer {
     std::string body; // JSON text; empty for 204 and the errors
 };
 
-HttpAnswer answerRequest(const Tree &tree, const ServerInfo &info, std::string_view method, std::string_view target);
+HttpAnswer answerRequest(const tree::Tree &tree, const ServerInfo &info, std::string_view method, std::string_view target);
 
 // A request target split the way an OSCQuery server reads it: the fragment cut off, the path and the query percent-decoded (a `%`
 // that is no escape is kept as it is), the query in upper case (ASCII). `ok` is false for a target with a NUL after decoding.
@@ -52,4 +52,4 @@ struct Command {
 };
 Command parseCommand(std::string_view json);
 
-} // namespace pxs::core::tree
+} // namespace pxs::core::oscquery

@@ -34,16 +34,26 @@ include(CMakePackageConfigHelpers)
 configure_file(include/pxs/core/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h @ONLY)
 
 # Warnings and sanitizers apply to pxs-core's own targets only, never to a consumer (they are PRIVATE).
+if(PXS_CORE_BUILD_FUZZERS AND NOT MSVC)
+    # What the instrumented libraries need from any program that links them (the tools, the tests)
+    add_link_options(-fsanitize=address,undefined,float-cast-overflow)
+endif()
+
 function(pxs_core_harden target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive- $<$<BOOL:${PXS_CORE_WARNINGS_AS_ERRORS}>:/WX>)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow
                                $<$<BOOL:${PXS_CORE_WARNINGS_AS_ERRORS}>:-Werror>)
+        if(PXS_CORE_BUILD_FUZZERS)
+            # The libraries themselves are instrumented (coverage for libFuzzer, the sanitizers), not only the drivers
+            target_compile_options(${target} PRIVATE -fsanitize=fuzzer-no-link,address,undefined,float-cast-overflow
+                                   -fno-sanitize-recover=undefined,float-cast-overflow -fno-omit-frame-pointer)
+        endif()
         if(PXS_CORE_SANITIZE)
-            target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=undefined
+            target_compile_options(${target} PRIVATE -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=undefined,float-cast-overflow
                                    -fno-omit-frame-pointer)
-            target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+            target_link_options(${target} PRIVATE -fsanitize=address,undefined,float-cast-overflow)
         endif()
     endif()
 endfunction()
@@ -84,9 +94,8 @@ pxs_core_module(tree_model
 target_link_libraries(pxs_core_tree_model PUBLIC pxs-core::value)
 
 pxs_core_module(tree_osc
-    SOURCES src/tree_dispatch.cpp src/tree_osc_bridge.cpp src/tree_oscquery.cpp src/tree_oscquery_server.cpp src/tree_remote.cpp
-    HEADERS include/pxs/core/tree/osc_bridge.h include/pxs/core/tree/oscquery.h
-            include/pxs/core/tree/oscquery_server.h include/pxs/core/tree/remote.h)
+    SOURCES src/tree_dispatch.cpp src/tree_osc_bridge.cpp
+    HEADERS include/pxs/core/tree/osc_bridge.h)
 target_include_directories(pxs_core_tree_osc SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_tree_osc PUBLIC pxs-core::tree_model pxs-core::osc)
 
@@ -121,7 +130,8 @@ target_link_libraries(pxs_core_filter PUBLIC pxs-core::timeline pxs-core::physic
 # Interactions: a value driven from outside or by another value, through filters, to one target or (the graph) several; their JSON and
 # the runner that steps them each frame. The logic; where the values are, how they are written and how they are edited is the application's
 pxs_core_module(interaction
-    SOURCES src/interaction.cpp src/interaction_json.cpp src/interaction_graph.cpp src/interaction_runner.cpp
+    SOURCES src/interaction.cpp src/interaction_json.cpp src/interaction_graph.cpp src/interaction_host.cpp src/interaction_runner.cpp
+            src/interaction_runner_step.cpp src/interaction_runner_graph.cpp
     HEADERS include/pxs/core/interaction/interaction.h include/pxs/core/interaction/onset.h include/pxs/core/interaction/graph.h
             include/pxs/core/interaction/runner.h src/interaction_json.h)
 target_include_directories(pxs_core_interaction SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
@@ -153,7 +163,10 @@ target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-co
 
 # The C interface (a Flutter application through dart:ffi, another language's runtime): every module behind plain functions. The static
 # library always; a shared one (libpxs_c) on request, with only the pxs_* functions exported.
-add_library(pxs_core_c STATIC src/c_api.cpp include/pxs/c/pxs.h)
+set(PXS_C_SOURCES
+    src/c/core.cpp src/c/osc.cpp src/c/tree.cpp src/c/dmx.cpp src/c/midi.cpp
+    src/c/filter.cpp src/c/physics.cpp src/c/websocket.cpp src/c/interaction.cpp)
+add_library(pxs_core_c STATIC ${PXS_C_SOURCES} include/pxs/c/pxs.h)
 add_library(pxs-core::c ALIAS pxs_core_c)
 set_target_properties(pxs_core_c PROPERTIES EXPORT_NAME c POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
 target_compile_features(pxs_core_c PUBLIC cxx_std_20)
@@ -161,12 +174,12 @@ target_include_directories(pxs_core_c PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_include_directories(pxs_core_c PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(pxs_core_c PUBLIC pxs-core::tree pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
+target_link_libraries(pxs_core_c PUBLIC pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
 target_include_directories(pxs_core_c SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 pxs_core_harden(pxs_core_c)
 option(PXS_CORE_BUILD_SHARED_C "Also build libpxs_c, the C interface as a shared library (for dart:ffi, Android, desktop)" OFF)
 if(PXS_CORE_BUILD_SHARED_C)
-    add_library(pxs_c SHARED src/c_api.cpp include/pxs/c/pxs.h)
+    add_library(pxs_c SHARED ${PXS_C_SOURCES} include/pxs/c/pxs.h)
     set_target_properties(pxs_c PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON CXX_EXTENSIONS OFF)
     target_compile_features(pxs_c PUBLIC cxx_std_20)
     target_compile_definitions(pxs_c PUBLIC PXS_C_SHARED PRIVATE PXS_C_BUILDING)
@@ -174,7 +187,7 @@ if(PXS_CORE_BUILD_SHARED_C)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_include_directories(pxs_c PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-    target_link_libraries(pxs_c PRIVATE pxs-core::tree pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
+    target_link_libraries(pxs_c PRIVATE pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
     target_include_directories(pxs_c SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     pxs_core_harden(pxs_c)
     # Only the pxs_* functions are exported, not the C++ of the modules behind them
@@ -203,10 +216,11 @@ pxs_core_module(mdns
 
 # OSCQuery without its sockets: what a server and a client say and understand over HTTP, WebSocket and OSC
 pxs_core_module(oscquery
-    SOURCES src/oscquery_server.cpp src/oscquery_client.cpp
-    HEADERS include/pxs/core/oscquery/server.h include/pxs/core/oscquery/client.h)
+    SOURCES src/oscquery_description.cpp src/oscquery_answer.cpp src/oscquery_remote.cpp src/oscquery_server.cpp src/oscquery_client.cpp
+    HEADERS include/pxs/core/oscquery/description.h include/pxs/core/oscquery/answer.h include/pxs/core/oscquery/remote.h
+            include/pxs/core/oscquery/server.h include/pxs/core/oscquery/client.h)
 target_include_directories(pxs_core_oscquery SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
-target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree_osc pxs-core::websocket pxs-core::osc)
+target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree pxs-core::websocket pxs-core::osc)
 
 # The sockets, for an application without a toolkit: an event loop, the OSCQuery server and client, the mDNS announcement and
 # discovery. Everything above is pure; this one uses the platform's API (POSIX sockets on macOS and Linux, Winsock on Windows).

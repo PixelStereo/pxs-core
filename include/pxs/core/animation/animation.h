@@ -1,8 +1,8 @@
 #pragma once
 // Animations: numbers drawn over time and written into the application's parameters. The logic only, with no toolkit: the model (what a
 // track drives, its keys or its oscillator, its filters), its JSON, and the player that moves the clock and hands the values to the
-// application. Where the numbers are and how they are written is the application's (Sink); the editors are pxs-qt's and pxs-flutter's.
-// From NyxMap's animations (Layer::anims and the timelines of the show), where it was written first, and from pxs-qt's AnimPlayer.
+// application. Where the numbers are and how they are written is the application's (Sink).
+//
 //
 // An animation has the transport of timeline.h (a duration, a loop mode, a speed, a clock) and tracks, each driving one address: a holder
 // (a layer's id; 0: the application's own) and a path in it. A track is one of
@@ -19,6 +19,7 @@
 #include <pxs/core/value.h>
 
 #include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -26,7 +27,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <vector>
 
 namespace pxs::core::animation {
@@ -141,16 +141,23 @@ public:
     void apply(const Animation &a, double dt, Sink &sink, std::vector<double> *values = nullptr);
     // The keys the clock goes through in (from, to], and those at `from` too when fromIncluded
     void fireKeys(const Animation &a, double from, double to, bool fromIncluded, Sink &sink);
-    // A track's filters through their own history, keyed by the holder, the animation and the track (filterKey). Not a number: as is
-    double filter(std::uint64_t holder, std::uint64_t animation, const std::string &key, const std::vector<interaction::Stage> &filters,
-                  double raw, double dt, double played);
-    // The key of a track's filter history: its index in the animation, and a component ("x", "y", "rgb0"…) for a point or a colour
-    static std::string filterKey(std::size_t track, std::string_view component = {});
+    // The history of one filtered value: a track of an animation of a holder, and which of its components (a point has two, a colour
+    // three, anything else one)
+    struct Key {
+        enum class Part : std::uint8_t { Value, X, Y, Red, Green, Blue };
+        std::uint64_t holder = 0, animation = 0;
+        std::uint32_t track = 0;
+        Part part = Part::Value;
+        friend auto operator<=>(const Key &, const Key &) = default;
+    };
+    // A track's filters through their own history, keyed by the holder, the animation and the track. Not a number: as is
+    double filter(const Key &key, const std::vector<interaction::Stage> &filters, double raw, double dt, double played);
+    static Key filterKey(std::uint64_t holder, std::uint64_t animation, std::size_t track, Key::Part part = Key::Part::Value);
     // Forgets the filters' history of a holder's own animation (animation 0), or of an animation (any holder); all of them
     void clearHistory(std::uint64_t holder, std::uint64_t animation);
     void clear() { m_filters.clear(); }
     // The signal of a filtered value as last computed: what came in, then the value after each filter. False: not computed yet
-    bool signal(std::uint64_t holder, std::uint64_t animation, const std::string &key, double *input, std::vector<double> *stages) const;
+    bool signal(const Key &key, double *input, std::vector<double> *stages) const;
 
 private:
     struct Runtime {
@@ -159,7 +166,7 @@ private:
         filter::Chain chain;
         double played = -1;
     };
-    std::map<std::tuple<std::uint64_t, std::uint64_t, std::string>, Runtime> m_filters;
+    std::map<Key, Runtime> m_filters;
 };
 
 } // namespace pxs::core::animation

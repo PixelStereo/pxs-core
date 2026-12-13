@@ -1,4 +1,4 @@
-// The interaction graph (pxs/core/interaction/graph.h): its validation and its run. From NyxMap's interactions, where it was written first.
+// The interaction graph (pxs/core/interaction/graph.h): its validation and its run.
 #include <pxs/core/interaction/graph.h>
 
 #include <algorithm>

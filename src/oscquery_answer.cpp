@@ -1,10 +1,11 @@
-#include <pxs/core/tree/oscquery_server.h>
+#include <pxs/core/oscquery/answer.h>
 
 #include "json_bounded.h"
 
 #include <nlohmann/json.hpp>
 
-namespace pxs::core::tree {
+namespace pxs::core::oscquery {
+using namespace tree;
 namespace {
 
 using Json = nlohmann::json;
@@ -148,4 +149,4 @@ Command parseCommand(std::string_view json)
     return c;
 }
 
-} // namespace pxs::core::tree
+} // namespace pxs::core::oscquery

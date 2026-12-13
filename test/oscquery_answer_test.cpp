@@ -1,4 +1,5 @@
-#include <pxs/core/tree/oscquery_server.h>
+#include <pxs/core/oscquery/answer.h>
+#include <pxs/core/tree/parameter.h>
 
 #include "check.h"
 
@@ -6,6 +7,7 @@
 
 using namespace pxs::core;
 using namespace pxs::core::tree;
+using namespace pxs::core::oscquery;
 
 namespace {
 

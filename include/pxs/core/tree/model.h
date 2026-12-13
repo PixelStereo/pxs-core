@@ -80,7 +80,7 @@ public:
     std::vector<std::string> unit;          // UNIT: what each argument measures ("distance.m")
     std::vector<std::string> tags;          // TAGS: for a client to search and filter by
     std::function<ValueList()> defaultValue; // DEFAULT_VALUE, what a reset puts back; empty: none
-    // Attributes of OSCQuery that pxs-core does not serve yet (see oscQueryAttributes() in oscquery.h): declared so that the whole
+    // Attributes of OSCQuery that pxs-core does not serve yet (see oscquery::attributes() in oscquery/description.h): declared so that the whole
     // list is in one place. Implement each when an application needs it: serve it in describe(), read it in the clients, test it.
     bool critical = false;                  // CRITICAL: a write to it must not be lost (the proposal says: sent over TCP)
     bool html = false;                      // HTML: the node can be fetched as an HTML page
@@ -250,10 +250,12 @@ private:
     int m_nextObserver = 1;
     mutable const Node *m_applying = nullptr; // the node apply() is writing
     mutable bool m_applyNotified = false;
-    // A node removed while a write runs (its own handler may remove it) is kept until the outermost write returns: the handler is still running
-    // inside it, and the write reads the node once more
+    // A node removed, or a handler replaced, while a write runs (its own handler may do either) is kept until the outermost write returns: the
+    // handler is still running inside it, and the write reads the node once more
     mutable std::vector<std::unique_ptr<Node>> m_graveyard;
+    mutable std::vector<std::function<bool(const ValueList &)>> m_replaced; // the same for a handler that declares its own path again
     void retire(std::unique_ptr<Node> node);
+    void retireHandler(Node &node);
     bool attached(const Node &node) const;
 };
 

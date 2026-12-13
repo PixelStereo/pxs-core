@@ -1,5 +1,5 @@
 #include <pxs/core/oscquery/client.h>
-#include <pxs/core/tree/remote.h>
+#include <pxs/core/oscquery/remote.h>
 
 #include <string>
 
@@ -10,12 +10,12 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
     using namespace pxs::core;
     const std::string text(reinterpret_cast<const char *>(data), size);
 
-    (void)tree::valueAnswer(text);
-    tree::RemoteTree remote;
+    (void)oscquery::valueAnswer(text);
+    oscquery::RemoteTree remote;
     if (remote.load(text)) {
         for (const std::string &path : remote.leaves()) {
             remote.setValueJson(path, text);
-            (void)tree::remoteNodeJson(remote, path);
+            (void)oscquery::remoteNodeJson(remote, path);
         }
     }
     (void)oscquery::parseHostInfo(text, 80);

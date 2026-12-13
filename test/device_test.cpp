@@ -355,12 +355,12 @@ void virtualMidi()
 {
     Endpoint own;
     own.kind = Kind::Midi;
-    own.name = "NyxMap Midi";
+    own.name = "Show Midi";
     own.midiPort = kVirtualMidiPort;
     CHECK(own.isVirtual() && own.validate().empty());
-    CHECK(virtualPortName(own, Direction::In) == "NyxMap Midi In");
-    CHECK(virtualPortName(own, Direction::Out) == "NyxMap Midi Out");
-    CHECK(own.key() == "midi:@virtual:NyxMap Midi");
+    CHECK(virtualPortName(own, Direction::In) == "Show Midi In");
+    CHECK(virtualPortName(own, Direction::Out) == "Show Midi Out");
+    CHECK(own.key() == "midi:@virtual:Show Midi");
 
     // A port of the machine is not virtual, and has no virtual name
     Endpoint port = own;
@@ -378,14 +378,14 @@ void virtualMidi()
     // Two virtual endpoints are two endpoints, each with its id
     Registry r;
     Endpoint other = own;
-    other.name = "NyxMap Midi 2";
+    other.name = "Show Midi 2";
     const auto first = r.put(own);
     const auto second = r.put(other);
     CHECK(first != second && r.endpoints().size() == 2);
     // Saved and read back: still virtual, the same id
     Registry back;
     CHECK(back.fromJson(r.toJson()));
-    CHECK(back.findEndpoint(first) && back.findEndpoint(first)->isVirtual() && back.findEndpoint(first)->name == "NyxMap Midi");
+    CHECK(back.findEndpoint(first) && back.findEndpoint(first)->isVirtual() && back.findEndpoint(first)->name == "Show Midi");
     // Allowed IN and OUT, MIDI and timecode alike
     for (Direction d : {Direction::In, Direction::Out}) CHECK(allowed(Kind::Midi, Kind::Midi, d) && allowed(Kind::Timecode, Kind::Midi, d));
 }
@@ -396,7 +396,7 @@ void restored()
     Registry r;
     Endpoint port;
     port.kind = Kind::Midi;
-    port.name = "NyxMap Midi";
+    port.name = "Show Midi";
     port.midiPort = kVirtualMidiPort;
     const auto eid = r.put(port);
     Device d = *defaultDevice(Kind::Midi);
@@ -421,6 +421,19 @@ void restored()
     CHECK(lid != id && lid != eid);
 }
 
+// A number that does not fit the integer it is read as (a file or a network peer wrote it) is the default: never converted blindly
+void numbersPastTheirType()
+{
+    const auto d = fromJson(R"({"id": 1, "kind": "dmx", "name": "x",
+        "addresses": [{"path": "a", "channel": 1e300, "midi_channel": -1e300, "number": 1e40}],
+        "patches": [{"endpoint": 1, "universe": 1e30, "start": -1e30, "channel": 3e9}]})");
+    CHECK(d && d->addresses.size() == 1);
+    CHECK(d->addresses[0].channel == 1 && d->addresses[0].midiChannel == 1 && d->addresses[0].number == 0);
+    CHECK(d->patches.size() == 1 && d->patches[0].universe == 1 && d->patches[0].start == 1 && d->patches[0].channel == 1);
+    const auto e = fromJson(R"({"id": 18446744073709551615, "kind": "osc", "name": "y", "addresses": [{"path": "p", "channel": 7.9}]})");
+    CHECK(e && e->id == 18446744073709551615ull && e->addresses[0].channel == 7); // what fits is kept (a fraction is cut)
+}
+
 } // namespace
 
 int main()
@@ -438,5 +451,6 @@ int main()
     patchRules();
     virtualMidi();
     restored();
+    numbersPastTheirType();
     return pxs_test::finish("device");
 }

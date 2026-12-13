@@ -1,7 +1,8 @@
-// The animations' JSON: the format of NyxMap's projects for the tracks (pxs-qt's animTrackToJson), read with the same leniency (a value that
+// The animations' JSON (the tracks of a project), read with the interactions' leniency (a value that
 // is not of its type gives the default, every clamp kept) and bounded (kMax… of animation.h and interaction.h). A track that is not
 // interpolated says so ("interpolate": false) and keeps its keys as any track does.
 #include "interaction_json.h"
+#include "json_read.h"
 
 #include <pxs/core/animation/animation.h>
 
@@ -18,56 +19,9 @@ namespace ij = interaction::json;
 const char *const kWaveKeys[] = {"sine", "triangle", "saw", "square", "random", "smooth_random"};
 const char *const kLoopKeys[] = {"once", "loop", "pingpong"};
 
-// ---- reading as Qt's QJsonValue does: what is not of the type asked gives the default
+// ---- reading: what is not of the type asked gives the default (json_read.h)
+using namespace jsonread;
 
-std::string text(const Json &o, const char *k)
-{
-    const auto it = o.find(k);
-    return it != o.end() && it->is_string() ? it->get<std::string>() : std::string();
-}
-bool boolean(const Json &o, const char *k, bool def)
-{
-    const auto it = o.find(k);
-    return it != o.end() && it->is_boolean() ? it->get<bool>() : def;
-}
-double number(const Json &o, const char *k, double def)
-{
-    const auto it = o.find(k);
-    return it != o.end() && it->is_number() ? it->get<double>() : def;
-}
-double finite(double v, double def) { return std::isfinite(v) ? v : def; }
-double numberOf(const Json &v, double def) { return v.is_number() ? finite(v.get<double>(), def) : def; }
-// A whole number within int's range; else the default (QJsonValue::toInt)
-int integer(const Json &v, int def)
-{
-    if (!v.is_number()) return def;
-    const double d = v.get<double>();
-    if (!std::isfinite(d) || d != std::floor(d) || d < double(std::numeric_limits<int>::min()) || d > double(std::numeric_limits<int>::max()))
-        return def;
-    return int(d);
-}
-int integer(const Json &o, const char *k, int def)
-{
-    const auto it = o.find(k);
-    return it == o.end() ? def : integer(*it, def);
-}
-const Json &member(const Json &o, const char *k)
-{
-    static const Json null;
-    const auto it = o.find(k);
-    return it == o.end() ? null : *it;
-}
-const Json &arrayOf(const Json &o, const char *k)
-{
-    static const Json empty = Json::array();
-    const Json &v = member(o, k);
-    return v.is_array() ? v : empty;
-}
-const Json &objectOf(const Json &v)
-{
-    static const Json empty = Json::object();
-    return v.is_object() ? v : empty;
-}
 bool fits(const std::string &s) { return s.size() <= interaction::kMaxText; }
 
 // An id as the file keeps it: a whole number the JSON can hold exactly (below 2^53)

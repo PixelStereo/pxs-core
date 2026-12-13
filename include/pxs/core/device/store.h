@@ -1,6 +1,6 @@
 #pragma once
 // Where the devices and the endpoints of an application are kept, as the logic of patching and routing sees them. The platform's
-// registry (pxs-qt's Devices) implements it over its transport, so that every change made here also opens, closes and tells what it
+// registry implements it over its transport, so that every change made here also opens, closes and tells what it
 // has to; `RegistryStore` implements it over a plain `Registry`, for a tool without a transport and for the tests.
 #include <pxs/core/device/device.h>
 

@@ -1,5 +1,4 @@
-// Interactions (pxs/core/interaction/interaction.h): the model, the chain of one interaction and the pick-up of its target. From
-// NyxMap's interactions, where it was written first.
+// Interactions (pxs/core/interaction/interaction.h): the model, the chain of one interaction and the pick-up of its target.
 #include <pxs/core/interaction/interaction.h>
 
 #include <algorithm>

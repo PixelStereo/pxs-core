@@ -88,7 +88,7 @@ void Player::apply(const Animation &a, double dt, Sink &sink, std::vector<double
             for (std::size_t c = 0; c < 2; ++c) {
                 const Track &axis = t.axes[c];
                 if (axis.enabled)
-                    v[c] = filter(t.holder, a.id, filterKey(index, c ? "y" : "x"), axis.filters, axis.valueAt(pos, played), dt, played);
+                    v[c] = filter(filterKey(t.holder, a.id, index, c ? Key::Part::Y : Key::Part::X), axis.filters, axis.valueAt(pos, played), dt, played);
             }
             if (destination) sink.setPoint(t.holder, t.path, v[0], v[1]);
             continue;
@@ -96,11 +96,11 @@ void Player::apply(const Animation &a, double dt, Sink &sink, std::vector<double
         if (t.color) {
             auto rgb = t.colorAt(pos);
             for (std::size_t c = 0; c < 3; ++c)
-                rgb[c] = filter(t.holder, a.id, filterKey(index, "rgb" + std::to_string(c)), t.filters, rgb[c], dt, played);
+                rgb[c] = filter(filterKey(t.holder, a.id, index, Key::Part(std::size_t(Key::Part::Red) + c)), t.filters, rgb[c], dt, played);
             if (destination) sink.setColor(t.holder, t.path, rgb);
             continue;
         }
-        const double value = filter(t.holder, a.id, filterKey(index), t.filters, t.valueAt(pos, played), dt, played);
+        const double value = filter(filterKey(t.holder, a.id, index), t.filters, t.valueAt(pos, played), dt, played);
         if (values) (*values)[index] = value;
         if (destination && std::isfinite(value)) sink.setNumber(t.holder, t.path, value);
     }
@@ -137,18 +137,15 @@ void Player::fireKeys(const Animation &a, double from, double to, bool fromInclu
     }
 }
 
-std::string Player::filterKey(std::size_t track, std::string_view component)
+Player::Key Player::filterKey(std::uint64_t holder, std::uint64_t animation, std::size_t track, Key::Part part)
 {
-    std::string key = "track/" + std::to_string(track);
-    if (!component.empty()) key += "/" + std::string(component);
-    return key;
+    return {holder, animation, std::uint32_t(track), part};
 }
 
-double Player::filter(std::uint64_t holder, std::uint64_t animation, const std::string &key,
-                      const std::vector<interaction::Stage> &filters, double raw, double dt, double played)
+double Player::filter(const Key &key, const std::vector<interaction::Stage> &filters, double raw, double dt, double played)
 {
     if (filters.empty() || !std::isfinite(raw)) return raw;
-    Runtime &state = m_filters[{holder, animation, key}];
+    Runtime &state = m_filters[key];
     if (played < state.played) state.chain.reset(); // it went back: the filters from scratch
     state.played = played;
     if (state.definition != filters) state.definition = filters;
@@ -161,18 +158,17 @@ double Player::filter(std::uint64_t holder, std::uint64_t animation, const std::
 void Player::clearHistory(std::uint64_t holder, std::uint64_t animation)
 {
     for (auto it = m_filters.begin(); it != m_filters.end();) {
-        const auto &[h, an, key] = it->first;
-        (void)key;
-        if (animation ? an == animation : (h == holder && an == 0))
+        const Key &key = it->first;
+        if (animation ? key.animation == animation : (key.holder == holder && key.animation == 0))
             it = m_filters.erase(it);
         else
             ++it;
     }
 }
 
-bool Player::signal(std::uint64_t holder, std::uint64_t animation, const std::string &key, double *input, std::vector<double> *stages) const
+bool Player::signal(const Key &key, double *input, std::vector<double> *stages) const
 {
-    const auto it = m_filters.find({holder, animation, key});
+    const auto it = m_filters.find(key);
     if (it == m_filters.end() || !it->second.chain.level()) return false;
     if (input) *input = *it->second.chain.level();
     if (stages) *stages = it->second.chain.stageOutputs();

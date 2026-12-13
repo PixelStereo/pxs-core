@@ -1,7 +1,8 @@
+#include <pxs/core/oscquery/description.h>
 #include <pxs/core/tree/bind.h>
-#include <pxs/core/tree/oscquery.h>
+#include <pxs/core/tree/model.h>
 #include <pxs/core/tree/osc_bridge.h>
-#include <pxs/core/tree/tree.h>
+#include <pxs/core/tree/parameter.h>
 
 #include "check.h"
 
@@ -10,6 +11,7 @@
 
 using namespace pxs::core;
 using namespace pxs::core::tree;
+using namespace pxs::core::oscquery;
 using Type = ParamInfo::Type;
 
 namespace {
@@ -619,11 +621,30 @@ void aMessageThatRemovesNodes()
     CHECK(tree.apply(everything) == 1 && !tree.find("/all/x") && !tree.find("/all/y")); // the second one is gone: not written, not read
 }
 
+
+// A handler that declares its own path again replaces the function that is running: what it captured is read after the replacement
+void aHandlerThatReplacesItself()
+{
+    Tree tree;
+    int ran = 0;
+    std::string after;
+    const std::string kept(64, 'k'); // too big for a small buffer: heap-allocated with the closure
+    tree.addAction("/self", "N", [&tree, &ran, &after, kept](const ValueList &) {
+        ++ran;
+        tree.addAction("/self", "N", [&ran](const ValueList &) { return ran += 10, true; }); // replaces this very closure
+        after = kept; // read after the replacement
+        return true;
+    });
+    CHECK(tree.write("/self", {}) == WriteResult::Changed && ran == 1 && after == kept);
+    CHECK(tree.write("/self", {}) == WriteResult::Changed && ran == 11); // the new handler is the one that runs now
+}
+
 } // namespace
 
 int main()
 {
     aHandlerThatRemovesItsOwnNode();
+    aHandlerThatReplacesItself();
     aMessageThatRemovesNodes();
     {
         Cell point{Vec2{0, 0}};

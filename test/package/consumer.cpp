@@ -2,12 +2,12 @@
 #include <pxs/core/dmx/frame.h>
 #include <pxs/core/feed/change_feed.h>
 #include <pxs/core/midi/message.h>
-#include <pxs/core/tree/oscquery.h>
-#include <pxs/core/tree/oscquery_server.h>
-#include <pxs/core/tree/preset.h>
-#include <pxs/core/tree/tree.h>
-#include <pxs/core/value.h>
 #include <pxs/core/osc/codec.h>
+#include <pxs/core/oscquery/answer.h>
+#include <pxs/core/oscquery/description.h>
+#include <pxs/core/tree/model.h>
+#include <pxs/core/tree/preset.h>
+#include <pxs/core/value.h>
 #include <pxs/core/websocket/frame.h>
 
 int main()
@@ -27,9 +27,9 @@ int main()
     pxs::core::tree::Tree tree;
     tree.addSignal("/beat", "f");
     const bool treeOk = tree.find("/beat") != nullptr && tree.fire("/beat", {pxs::core::Value(1.0f)});
-    const bool json = pxs::core::tree::describeJson(tree, "/beat").find("\"FULL_PATH\":\"/beat\"") != std::string::npos &&
+    const bool json = pxs::core::oscquery::describeJson(tree, "/beat").find("\"FULL_PATH\":\"/beat\"") != std::string::npos &&
                       pxs::core::tree::Preset::fromJson(pxs::core::tree::capture(tree).toJson()).isEmpty();
-    const bool http = pxs::core::tree::answerRequest(tree, pxs::core::tree::ServerInfo{}, "GET", "/beat").status == 200;
+    const bool http = pxs::core::oscquery::answerRequest(tree, pxs::core::oscquery::ServerInfo{}, "GET", "/beat").status == 200;
     const bool c = pxs_api_version() == PXS_C_API_VERSION;
     return osc && ws && dmx && midi && quiet && value && treeOk && json && http && c ? 0 : 1;
 }

@@ -60,7 +60,7 @@ reset is writing its `DEFAULT_VALUE`. In Dart: `PxsRemoteTree`.
 ## Interactions (`pxs_interactions_*`)
 
 What drives a value of the application from a key, MIDI, OSC, the sound or another of its values (a timeline's track): shared filters, then
-one target or, through the graph, several. The interactions, their groups and the graph are JSON, the format of NyxMap's projects, so a
+one target or, through the graph, several. The interactions, their groups and the graph are JSON, the format of a project file, so a
 document goes from one application to another unchanged. The application gives a host (`pxs_interaction_host`): `info`, `read` and `write` of
 an address of a holder, and hooks that may be NULL (a locked holder, its own outputs, OSC sent, a ramped consequence, audio, ADSR controls).
 The host starts with its `size`, so that hooks can be added at its end without breaking a caller. Its callbacks run only inside a call

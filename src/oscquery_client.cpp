@@ -1,5 +1,6 @@
 #include <pxs/core/oscquery/client.h>
 
+#include "detail/text.h"
 #include "json_bounded.h"
 
 #include <nlohmann/json.hpp>
@@ -63,13 +64,6 @@ std::string toHex(const Blob &b)
         out += digits[c & 15];
     }
     return out;
-}
-
-std::string lower(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
 }
 
 // A character (tag 'c') as its UTF-8 text, and the first code point of a text
@@ -149,11 +143,11 @@ bool saysTreeChanged(std::string_view json)
     return command == "PATH_ADDED" || command == "PATH_REMOVED" || command == "PATH_RENAMED" || command == "PATH_CHANGED";
 }
 
-bool isMomentaryAction(const tree::RemoteNode &node)
+bool isMomentaryAction(const RemoteNode &node)
 {
     // A writable node with no TYPE and nothing under it takes no arguments either (Millumin's /millumin/action/launchNextColumn)
     if (node.type.empty()) return (node.access & 2) && node.children.empty();
-    return tree::isMomentaryAction(node.type, node.access);
+    return oscquery::isMomentaryAction(node.type, node.access);
 }
 
 ValueList fromMessage(const osc::Message &m)
@@ -179,7 +173,7 @@ ValueList fromMessage(const osc::Message &m)
     return out;
 }
 
-osc::Message toMessage(const tree::RemoteNode &node, const ValueList &values)
+osc::Message toMessage(const RemoteNode &node, const ValueList &values)
 {
     osc::Message m;
     m.address = node.path;
@@ -230,7 +224,7 @@ osc::Message toMessage(const tree::RemoteNode &node, const ValueList &values)
     return m;
 }
 
-std::optional<Write> planWrite(const tree::RemoteNode &node, const ValueList &values)
+std::optional<Write> planWrite(const RemoteNode &node, const ValueList &values)
 {
     if (values.size() == 1 && (node.type == "ff" || node.type == "fff" || node.type == "ffff")) {
         const auto expanded = argumentsOf(values.front());
@@ -332,12 +326,12 @@ HttpResponse::State HttpResponse::parse(bool closed)
             if (colon == std::string::npos) continue;
             std::size_t v = colon + 1;
             while (v < line.size() && line[v] == ' ') ++v;
-            m_headers[lower(line.substr(0, colon))] = line.substr(v);
+            m_headers[detail::asciiLower(line.substr(0, colon))] = line.substr(v);
         }
         m_headed = true;
     }
     if (m_status == 101 || m_status == 204 || m_status == 304) return State::Done;
-    if (lower(header("transfer-encoding")).find("chunked") != std::string::npos) {
+    if (detail::asciiLower(header("transfer-encoding")).find("chunked") != std::string::npos) {
         // Each chunk is decoded once, as it completes: reading from the start at every packet is quadratic, and a server that drips a large
         // answer would keep the loop busy for seconds
         for (;;) {

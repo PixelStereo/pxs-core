@@ -55,14 +55,20 @@ public:
         bool unicast = false; // to the sender (a legacy query); else to the group
         Bytes packet;
     };
-    // What to send for a received packet; `nowMs`: a monotonic clock (a burst of identical queries is answered once)
+    // Whether a packet is a query for this host or one of its services: cheap, to be asked before the addresses are looked up
+    bool asks(const std::uint8_t *packet, std::size_t size) const;
+    // What to send for a received packet; `nowMs`: a monotonic clock. A burst of identical queries is answered once, and the legacy unicast
+    // answers (a query from a port other than 5353, whose sender may be spoofed) are at most kLegacyIntervalMs apart: they must not
+    // reflect a flood of small queries as larger answers
     std::optional<Answer> answer(const std::uint8_t *packet, std::size_t size, std::uint16_t senderPort,
                                  const std::vector<std::uint32_t> &addresses, std::int64_t nowMs);
+    static constexpr std::int64_t kLegacyIntervalMs = 100;
 
 private:
     std::string m_instance, m_host;
     std::vector<Service> m_services;
-    std::optional<std::int64_t> m_lastAnswerMs;
+    std::optional<std::int64_t> m_lastAnswerMs, m_lastLegacyMs;
+    bool asked(const std::uint8_t *packet, std::size_t size, std::size_t *questionEnd) const;
 };
 
 // One record of a DNS packet
@@ -79,7 +85,7 @@ std::vector<Record> parseResponse(const std::uint8_t *packet, std::size_t size);
 Bytes buildQuery(const std::string &serviceType, std::uint16_t id = 0);
 
 struct Device {
-    std::string name;          // the instance: "NyxMap (studio-mac)"
+    std::string name;          // the instance: "Show control (studio-mac)"
     std::string host;          // its host name ("studio-mac.local")
     std::uint32_t address = 0; // where to reach it
     std::uint16_t port = 0;

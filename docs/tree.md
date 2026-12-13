@@ -39,7 +39,7 @@ The application says when a value changed on its side (`changed`), and gives the
 
 ## Presets and remote trees
 
-A preset (`preset.h`) holds parameter values by address and the actions to run on recall. `RemoteTree` (`remote.h`) is the
+A preset (`preset.h`) holds parameter values by address and the actions to run on recall. `oscquery::RemoteTree` (`oscquery/remote.h`) is the
 tree of another application, read from its OSCQuery JSON.
 
 ## Choices that hold
@@ -50,22 +50,20 @@ tree of another application, read from its OSCQuery JSON.
 
 ## Selecting a C++20 target
 
-| CMake target | Header under `pxs/core/tree/` | Use |
+| CMake target | Headers | Use |
 |---|---|---|
-| `pxs-core::tree_model` | `model.h`, `bind.h` | Local address space and object bindings. Links only to value. |
-| `pxs-core::tree_osc` | `osc_bridge.h`, `oscquery.h`, `remote.h` | Pattern dispatch, OSC feedback, OSCQuery documents and remote discovery. |
-| `pxs-core::show_control` | `parameter.h`, `preset.h` | Parameter policy, capture and playback with timeline. |
-| `pxs-core::tree` | `tree.h` | Compatibility target for applications using the complete API. |
+| `pxs-core::tree_model` | `tree/model.h`, `tree/bind.h` | Local address space and object bindings. Links only to value. |
+| `pxs-core::tree_osc` | `tree/osc_bridge.h` | Pattern dispatch, OSC feedback, the OSC and address-space vocabularies of a value. |
+| `pxs-core::show_control` | `tree/parameter.h`, `tree/preset.h` | Parameter policy, capture and playback with timeline. |
+| `pxs-core::tree` | | Every target above, for applications using the whole model. |
+| `pxs-core::oscquery` | `oscquery/description.h`, `answer.h`, `remote.h`, `server.h`, `client.h` | What a tree says of itself as OSCQuery JSON, what a server answers, a remote device read as a tree. |
 
 The targets work with both `add_subdirectory` and `find_package(pxs-core REQUIRED)`. Link the CMake targets instead of
-a hardcoded archive list. Rebuild C++ clients after upgrading because the layout of Tree and Node has changed. The C
-interface still uses a C header. Qt, sockets and scheduling stay outside the model.
+a hardcoded archive list. The C interface uses a C header. Sockets and scheduling stay outside the model.
 
-The model header forward declares the legacy adapter types to keep one class definition across translation units.
 Use `write(path, args)` for a single local address. Pattern operations (`match`, both `apply` overloads), `message` and
 `setOutput` require tree_osc. Adding a Parameter requires show_control. Local writes check access and locks.
-`apply` counts both Changed and Unchanged as accepted. Handwritten boolean setters retain their historical behavior
-(true counts as Changed). A bound property compares the value read back from its getter with the previous value.
+`apply` counts both Changed and Unchanged as accepted. A handwritten boolean setter returning true counts as Changed. A bound property compares the value read back from its getter with the previous value.
 An accepted change notifies value observers once with the effective value. A setter returning false must leave the object
 untouched. Use `changed` after an application-side edit that bypasses the setter.
 

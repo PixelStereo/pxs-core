@@ -10,8 +10,7 @@
 //   Patch     where a device is connected: on an endpoint, IN or OUT (its direction), and where on it: a DMX universe and start address,
 //             an audio channel. A device may have several patches. Which kinds may be patched together is `allowed`, below.
 //
-// The logic only: the sockets, the DMX outputs, the MIDI ports, the audio devices and the discovery of OSCQuery servers are the platform's
-// (pxs-qt).
+// The logic only: the sockets, the DMX outputs, the MIDI ports, the audio devices and the discovery of OSCQuery servers are the platform's.
 //
 // Values on the wire:
 //   OSC       a message at the path, of the address's tag: f, d, i, h, T (on / off: on from the middle of the range).
@@ -100,8 +99,8 @@ struct Endpoint {
 
 // The `midiPort` of a virtual MIDI endpoint
 inline constexpr const char *kVirtualMidiPort = "@virtual";
-// The name of a virtual MIDI endpoint's port of that direction, as others see it: "NyxMap Midi In", "NyxMap Midi Out" for the endpoint
-// "NyxMap Midi"; empty for an endpoint that is not virtual
+// The name of a virtual MIDI endpoint's port of that direction, as others see it: "Show Midi In", "Show Midi Out" for the endpoint
+// "Show Midi"; empty for an endpoint that is not virtual
 std::string virtualPortName(const Endpoint &e, Direction d);
 
 // Where a device is connected: on the endpoint `endpoint`, in or out (`direction`); a DMX circuit on the universe (application numbering:

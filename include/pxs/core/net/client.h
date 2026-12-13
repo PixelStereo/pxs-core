@@ -20,7 +20,7 @@ public:
     void open(const std::string &host, std::uint16_t httpPort); // a name or an address; the tree arrives with ready()
     void close();
     State state() const;
-    const tree::RemoteTree &tree() const;
+    const oscquery::RemoteTree &tree() const;
     std::string name() const; // HOST_INFO NAME
     std::uint16_t oscPort() const;
     bool pushes() const;      // the device sends the values it is asked to listen to (else they are polled)

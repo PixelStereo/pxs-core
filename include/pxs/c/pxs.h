@@ -114,7 +114,8 @@ PXS_API int pxs_tree_add_parameter(pxs_tree *tree, const char *path, const char 
 /* A node declared by hand, of any arguments: a point ("ff"), a colour ("fff"), a text with its keys, with a range per argument, a default, and the
  * way to read and write its values. `get` fills up to `capacity` values and says how many in `*count` (a string a value points to stays valid
  * until the next call of `get` or `set` of this node); `set` takes the values written (one per argument) and returns 0 when it took them. A
- * node with a value may hold other nodes (add them at their own paths). */
+ * node with a value may hold other nodes (add them at their own paths). Every address declared (a node, a parameter, an action, a signal) is
+ * absolute and has a name: the root cannot be declared. PXS_ERR_ARGUMENT for one that is not, and for an `access` other than 0 to 3. */
 typedef int (*pxs_values_get_fn)(void *user, pxs_value *out, size_t capacity, size_t *count);
 typedef int (*pxs_values_set_fn)(void *user, const pxs_value *in, size_t count);
 typedef struct pxs_node {
@@ -280,7 +281,7 @@ PXS_API int pxs_filter_chain_curve_input(const pxs_filter_chain *chain, double *
 
 /* A value driven from outside (a key, MIDI, OSC, the sound) or by another value of the application, through shared filters, then to one
  * target or (the graph) to several: pxs/core/interaction/runner.h. The interactions, their groups and the graph are JSON, the format of
- * NyxMap's projects ({"interactions": […], "interaction_groups": […], "interaction_graph": {…}}). The application answers a host: what is
+ * a project file ({"interactions": […], "interaction_groups": […], "interaction_graph": {…}}). The application answers a host: what is
  * at an address of a holder (an id: a layer, a device…; 0 is its own), its value now, how a value is written there.
  *
  * The host's callbacks run only inside a call of this interface (pxs_interactions_step, _set, _load…), synchronously, on the thread that
