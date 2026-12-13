@@ -35,6 +35,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ### Fixed
+- `OscService`: a WebSocket peer that pings and never reads queued its pongs without limit. A client whose output is already past `kMaxBacklog` is dropped
+  when a reply is due (what is streamed to it was already skipped).
 - A JSON text nested a few hundred thousand levels deep (a device's answer to GET /, a HOST_INFO, a WebSocket command, a preset, a device) overflowed the stack of the
   process: copying and walking a value recurse. Every reader of a text from outside now refuses a nesting past 64 (`json_bounded.h`; it was only done for the
   interactions and animations), as it does a text that is not JSON. A new fuzz target, `remote`, covers the client's side.

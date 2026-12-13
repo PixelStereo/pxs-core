@@ -3,13 +3,24 @@
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
 #include <pxs/core/net/server.h>
+#include <pxs/core/websocket/frame.h>
 #include <pxs/core/tree/tree.h>
 
 #include "check.h"
 
 #include <barrier>
+#include <cerrno>
+#include <string>
+#include <vector>
 #include <random>
 #include <thread>
+
+#ifdef __linux__
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 using namespace pxs::core;
 
@@ -169,6 +180,51 @@ static void destroyDuringDispatch()
     }
 }
 
+#ifdef __linux__
+// A peer that pings and never reads what comes back: the pongs queue up on our side. It is dropped past kMaxBacklog, not fed without limit
+static void aPeerThatNeverReadsIsDropped()
+{
+    net::Loop loop;
+    tree::Tree t;
+    t.add("/probe");
+    net::OscService server(loop, t, "backlog");
+    net::ServiceOptions options;
+    options.localOnly = true;
+    CHECK(server.start(options));
+
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(fd >= 0);
+    const int small = 4096;
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof small); // before connect: the window stays small, so the server's output queues
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(server.httpPort());
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(::connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0);
+    const std::string request = "GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    CHECK(::send(fd, request.data(), request.size(), MSG_NOSIGNAL) == long(request.size()));
+    CHECK(loop.runUntil([&] { return server.webSocketCount() == 1; }, 3000));
+
+    const std::vector<std::uint8_t> payload(125, 'p');
+    const auto ping = websocket::encodeMasked(websocket::Ping, payload.data(), payload.size(), 0x01020304u);
+    bool gone = false;
+    long sent = 0;
+    CHECK(loop.runUntil(
+        [&] {
+            for (int i = 0; i < 64 && !gone; ++i) {
+                const long n = ::send(fd, ping.data(), ping.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+                if (n > 0) sent += n;
+                else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) gone = true; // reset: the server closed it
+            }
+            return gone || server.webSocketCount() == 0;
+        },
+        15000));
+    CHECK(server.webSocketCount() == 0);
+    CHECK(sent < (64l << 20)); // dropped long before 64 MiB of pings
+    ::close(fd);
+}
+#endif
+
 int main()
 {
     net::Loop limited(2);
@@ -185,6 +241,9 @@ int main()
     std::thread([&] { foreign = !owner.onThread(); }).join();
     CHECK(foreign && owner.onThread());
     destroyDuringDispatch();
+#ifdef __linux__
+    aPeerThatNeverReadsIsDropped();
+#endif
     // The poster may be running as the owner closes its queue.
     std::barrier<> start(2);
     auto closing = std::make_unique<net::Loop>();
