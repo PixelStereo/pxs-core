@@ -161,6 +161,26 @@ void theAddressSpace()
     CHECK_EQ(pxs_tree_add_action(tree, "/show/go", "i", goTo, &d), PXS_OK);
     CHECK_EQ(pxs_tree_add_signal(tree, "/detect/peak", "f"), PXS_OK);
     CHECK_EQ(pxs_tree_add_parameter(tree, "/x", "X", 99, 0, 1, nullptr, 0, nullptr, nullptr, nullptr), PXS_ERR_ARGUMENT);
+    // The root and a relative address are not declared; nothing of the tree changed by trying
+    for (const char *bad : {"", "/", "//", "x/y"}) {
+        pxs_node node{};
+        node.path = bad;
+        node.types = "f";
+        node.access = 3;
+        CHECK_EQ(pxs_tree_add_node(tree, &node), PXS_ERR_ARGUMENT);
+        CHECK_EQ(pxs_tree_add_action(tree, bad, "N", goTo, &d), PXS_ERR_ARGUMENT);
+        CHECK_EQ(pxs_tree_add_signal(tree, bad, "N"), PXS_ERR_ARGUMENT);
+        CHECK_EQ(pxs_tree_add_parameter(tree, bad, "X", PXS_PARAM_FLOAT, 0, 1, nullptr, 0, getLevel, setLevel, &d), PXS_ERR_ARGUMENT);
+    }
+    pxs_node odd{};
+    odd.path = "/odd";
+    odd.types = "f";
+    odd.access = 7; // only 1, 2 and 3 (and 0: no value) mean something
+    CHECK_EQ(pxs_tree_add_node(tree, &odd), PXS_ERR_ARGUMENT);
+    int rootStatus = 0;
+    char *rootJson = pxs_oscquery_answer(tree, "t", 9000, "GET", "/", &rootStatus);
+    CHECK(rootJson && rootStatus == 200 && std::string(rootJson).rfind("{\"ACCESS\":0,", 0) == 0); // the root is still no value
+    pxs_free(rootJson);
 
     // OSC in: applied, held within the limits
     auto in = message("/mix/level", "f", {number(9.0)});

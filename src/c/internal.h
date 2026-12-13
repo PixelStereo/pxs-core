@@ -24,6 +24,7 @@
 #include <exception>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -127,9 +128,13 @@ inline char *duplicate(const std::string &s)
 
 inline std::string text(const char *s) { return s ? std::string(s) : std::string(); }
 
+// An address a node can be declared at: absolute, and with a name (the root is not one to declare: Tree::add("/") answers it)
+inline bool declarable(const char *path) { return path && path[0] == '/' && std::string_view(path).find_first_not_of('/') != std::string_view::npos; }
+
 } // namespace capi
 
 using capi::fromC;
 using capi::toC;
 using capi::duplicate;
 using capi::text;
+using capi::declarable;

@@ -18,7 +18,7 @@ void pxs_tree_free(pxs_tree *t) { delete t; }
 int pxs_tree_add_parameter(pxs_tree *t, const char *path, const char *label, int type, double min, double max, const char *const *choices,
                            std::size_t choice_count, pxs_get_fn get, pxs_set_fn set, void *user)
 {
-    if (!t || !path || type < PXS_PARAM_FLOAT || type > PXS_PARAM_TRIGGER) return PXS_ERR_ARGUMENT;
+    if (!t || !declarable(path) || type < PXS_PARAM_FLOAT || type > PXS_PARAM_TRIGGER) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         const std::string where = path;
         const auto slash = where.find_last_of('/');
@@ -62,7 +62,7 @@ int pxs_tree_add_parameter(pxs_tree *t, const char *path, const char *label, int
 
 int pxs_tree_add_node(pxs_tree *t, const pxs_node *spec)
 {
-    if (!t || !spec || !spec->path || !spec->types) return PXS_ERR_ARGUMENT;
+    if (!t || !spec || !declarable(spec->path) || !spec->types || (spec->access & ~3)) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         const std::string type = spec->types;
         std::size_t arguments = 0;
@@ -118,7 +118,7 @@ int pxs_tree_add_node(pxs_tree *t, const pxs_node *spec)
 
 int pxs_tree_add_action(pxs_tree *t, const char *path, const char *types, pxs_action_fn action, void *user)
 {
-    if (!t || !path || !action) return PXS_ERR_ARGUMENT;
+    if (!t || !declarable(path) || !action) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         t->tree.addAction(path, text(types), [action, user](const core::ValueList &args) {
             std::vector<pxs_value> values(args.size());
@@ -131,7 +131,7 @@ int pxs_tree_add_action(pxs_tree *t, const char *path, const char *types, pxs_ac
 
 int pxs_tree_add_signal(pxs_tree *t, const char *path, const char *types)
 {
-    if (!t || !path) return PXS_ERR_ARGUMENT;
+    if (!t || !declarable(path)) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         t->tree.addSignal(path, text(types));
         return PXS_OK;

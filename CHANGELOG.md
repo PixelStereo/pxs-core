@@ -50,6 +50,10 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- C interface: declaring a node, parameter, action or signal at `"/"` (or any address with no name) turned the root of the tree into a value; it is
+  now `PXS_ERR_ARGUMENT`, as is an `access` outside 0 to 3.
+- `Transport::control` ignores a seek or a speed that is not a number (NaN stayed in the clock for good).
+- A number too big for the integer it is read as (a device in a file, the ACCESS of an OSCQuery answer) is the default, not an undefined cast.
 - mDNS `Responder`: legacy unicast answers (a query from a port other than 5353, whose source may be spoofed) are at least `kLegacyIntervalMs` apart; they could reflect a flood
   of small queries as larger answers. `Responder::asks` says whether a packet concerns the host: `Announcer` looked up the network interfaces for every datagram on the group.
 - `Tree`: a handler that declared its own path again (`addAction`, `addSignal`) destroyed the closure it was running in. The replaced handler is kept until the outermost write returns.
