@@ -266,7 +266,9 @@ bool Registry::fromJson(const std::string &json)
             if (!e.manual) foundEndpoints.push_back(std::move(e));
         m_devices.clear();
         m_endpoints.clear();
-        m_ids = std::move(ids);
+        m_ids.clear();
+        m_keys.clear();
+        for (const auto &[k, id] : ids) bind(k, id);
         m_last.clear();
         m_next = 1;
         for (const auto &[k, id] : m_ids) m_next = std::max(m_next, id + 1);

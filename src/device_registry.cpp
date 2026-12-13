@@ -4,44 +4,63 @@
 #include <algorithm>
 #include <map>
 #include <tuple>
+#include <vector>
 
 namespace pxs::core::device {
+
+void Registry::bind(const std::string &key, std::uint64_t id)
+{
+    forget(key);
+    m_ids[key] = id;
+    m_keys.emplace(id, key);
+}
+
+void Registry::forget(const std::string &key)
+{
+    const auto it = m_ids.find(key);
+    if (it == m_ids.end()) return;
+    const auto [first, last] = m_keys.equal_range(it->second);
+    for (auto k = first; k != last; ++k)
+        if (k->second == key) {
+            m_keys.erase(k);
+            break;
+        }
+    m_ids.erase(it);
+}
+
+// Keeps the key of an id: a renamed (or moved) thing leaves its old key, which a new one may take
+void Registry::keepOnly(std::uint64_t id, const std::string &key)
+{
+    const auto [first, last] = m_keys.equal_range(id);
+    std::vector<std::string> others;
+    for (auto k = first; k != last; ++k)
+        if (k->second != key) others.push_back(k->second);
+    for (const std::string &other : others) forget(other);
+    bind(key, id);
+}
 
 std::uint64_t Registry::idFor(const std::string &key)
 {
     const auto it = m_ids.find(key);
     if (it != m_ids.end()) {
         const std::uint64_t id = it->second;
-        const bool held = m_devices.count(id) || m_endpoints.count(id);
-        const bool sameKey = (m_devices.count(id) && m_devices.at(id).key() == key) || (m_endpoints.count(id) && m_endpoints.at(id).key() == key);
+        const auto device = m_devices.find(id);
+        const auto endpoint = m_endpoints.find(id);
+        const bool held = device != m_devices.end() || endpoint != m_endpoints.end();
+        const bool sameKey = (device != m_devices.end() && device->second.key() == key) || (endpoint != m_endpoints.end() && endpoint->second.key() == key);
         if (!held || sameKey) return id;
-        m_ids.erase(it); // its id is another device's now: a new one
+        forget(key); // its id is another device's now: a new one
     }
-    for (bool used = true; used;) {
-        used = m_devices.count(m_next) > 0 || m_endpoints.count(m_next) > 0;
-        for (const auto &[k, id] : m_ids) used = used || id == m_next;
-        if (used) ++m_next;
-    }
-    m_ids[key] = m_next;
+    while (m_devices.count(m_next) || m_endpoints.count(m_next) || m_keys.count(m_next)) ++m_next;
+    bind(key, m_next);
     return m_next++;
 }
-
-namespace {
-
-// Keeps the key of an id: a renamed (or moved) thing leaves its old key, which a new one may take
-void rekey(std::map<std::string, std::uint64_t> &ids, std::uint64_t id, const std::string &key)
-{
-    for (auto it = ids.begin(); it != ids.end();) it = it->second == id && it->first != key ? ids.erase(it) : std::next(it);
-    ids[key] = id;
-}
-
-} // namespace
 
 std::uint64_t Registry::put(Device d)
 {
     if (d.id == 0) d.id = idFor(d.key());
     else {
-        rekey(m_ids, d.id, d.key());
+        keepOnly(d.id, d.key());
         m_next = std::max(m_next, d.id + 1);
     }
     const std::uint64_t id = d.id;
@@ -53,7 +72,7 @@ std::uint64_t Registry::put(Endpoint e)
 {
     if (e.id == 0) e.id = idFor(e.key());
     else {
-        rekey(m_ids, e.id, e.key());
+        keepOnly(e.id, e.key());
         m_next = std::max(m_next, e.id + 1);
     }
     const std::uint64_t id = e.id;

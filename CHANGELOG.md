@@ -55,6 +55,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- Reading a show file with many devices took time past the square of its size (80 000 devices, a 3 MB file, over a minute): `device::Registry` keeps its ids
+  in a lookup both ways. It is now linear (0.4 s for the same file).
 - C interface: declaring a node, parameter, action or signal at `"/"` (or any address with no name) turned the root of the tree into a value; it is
   now `PXS_ERR_ARGUMENT`, as is an `access` outside 0 to 3.
 - `Transport::control` ignores a seek or a speed that is not a number (NaN stayed in the clock for good).
