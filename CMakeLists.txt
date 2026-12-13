@@ -130,7 +130,8 @@ target_link_libraries(pxs_core_filter PUBLIC pxs-core::timeline pxs-core::physic
 # Interactions: a value driven from outside or by another value, through filters, to one target or (the graph) several; their JSON and
 # the runner that steps them each frame. The logic; where the values are, how they are written and how they are edited is the application's
 pxs_core_module(interaction
-    SOURCES src/interaction.cpp src/interaction_json.cpp src/interaction_graph.cpp src/interaction_runner.cpp
+    SOURCES src/interaction.cpp src/interaction_json.cpp src/interaction_graph.cpp src/interaction_host.cpp src/interaction_runner.cpp
+            src/interaction_runner_step.cpp src/interaction_runner_graph.cpp
     HEADERS include/pxs/core/interaction/interaction.h include/pxs/core/interaction/onset.h include/pxs/core/interaction/graph.h
             include/pxs/core/interaction/runner.h src/interaction_json.h)
 target_include_directories(pxs_core_interaction SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
