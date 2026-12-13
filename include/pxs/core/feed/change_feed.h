@@ -33,7 +33,7 @@ public:
     // Starts listening (the one that listened before is replaced: call `ignore` with it first if its callbacks must be over)
     void observe(Observer *o) noexcept { m_observer.store(o, std::memory_order_release); }
     // Stops `o` listening, if it is the one that does, and returns once the callbacks already on their way are over, so that
-    // `o` can then be destroyed.
+    // `o` can then be destroyed. Not from one of its own callbacks: it would wait for itself.
     void ignore(Observer *o) noexcept
     {
         Observer *expected = o;

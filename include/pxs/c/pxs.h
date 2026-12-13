@@ -286,7 +286,7 @@ PXS_API int pxs_filter_chain_curve_input(const pxs_filter_chain *chain, double *
  *
  * The host's callbacks run only inside a call of this interface (pxs_interactions_step, _set, _load…), synchronously, on the thread that
  * made it; pxs_interactions_feed never calls them. While pxs_interactions_step runs, a callback does not change the runner: _set, _remove,
- * _load, _set_graph and _reset answer PXS_ERR_REFUSED and do nothing (ask again after the step). */
+ * _load, _set_graph and _reset answer PXS_ERR_REFUSED and do nothing (ask again after the step). A callback must not free the runner. */
 
 /* What is at an address: `type` a pxs_param_type, `access` 1 read, 2 write, 3 both, its range and step, a CHOICE's keys (they need only
  * stay valid until the callback returns: they are copied), the colour (r, g, b, a: 0..3) or point (x, y: 0..1) it is a component of, -1. */
