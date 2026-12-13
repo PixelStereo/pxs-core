@@ -72,6 +72,7 @@ struct Options {
     std::uint16_t oscPort = 0, httpPort = 0; // 0: any free port (a taken one falls back to a free one)
     bool announce = true;                    // say so on the network (mDNS)
     bool localOnly = false;                  // loopback only, nothing announced
+    int pumpMs = 2;                          // how often a host that drives the App (drive()) calls pump(): what a socket has ready waits this long
     double frameRate = 60;                   // frames a second: animations and fades move on at this rate
 };
 
@@ -120,6 +121,9 @@ public:
     // that made the App. run() is start(), pump() until stop(), shutdown().
     bool start();
     void pump(int maxWaitMs = 0);
+    // For a host with a loop of its own: tells it, once, how often to call pump(). The cadence is the App's (Options::pumpMs); the host
+    // only owns the clock that rings it.
+    void drive(const std::function<void(int periodMs)> &host) const { host(m_options.pumpMs); }
     void shutdown();
     void stop(); // from any thread, or a signal handler
     // From another thread: runs `task` on the App's thread (false: the queue is full or the App is gone)

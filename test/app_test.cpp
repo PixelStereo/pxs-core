@@ -200,6 +200,9 @@ void isPumpedByAnotherLoop()
 {
     app::App a("Test", local());
     auto &level = a.number("/level", 0, 0, 1);
+    int period = 0;
+    a.drive([&](int ms) { period = ms; });
+    CHECK(period == app::Options{}.pumpMs);
     CHECK(a.start());
     a.ramp("/level", 0, 1, 0.1);
     for (int i = 0; i < 100 && level.value() < 1; ++i) a.pump(5); // what a toolkit's timer does
