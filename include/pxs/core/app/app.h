@@ -115,6 +115,12 @@ public:
     // ---- run
     // The network and the frames, on the calling thread, until stop(). Returns 0, or 1 when the service could not start.
     int run();
+    // The same in pieces, for an application that has a loop of its own (a toolkit's): start() opens the network (false: it could not),
+    // pump() does what is ready now and the frames due, waiting `maxWaitMs` at most, and shutdown() closes it. Call them on the thread
+    // that made the App. run() is start(), pump() until stop(), shutdown().
+    bool start();
+    void pump(int maxWaitMs = 0);
+    void shutdown();
     void stop(); // from any thread, or a signal handler
     // From another thread: runs `task` on the App's thread (false: the queue is full or the App is gone)
     bool post(std::function<void()> task);

@@ -196,6 +196,17 @@ void runsAndStops()
     CHECK_EQ(a.run(), 0); // until it is stopped
 }
 
+void isPumpedByAnotherLoop()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/level", 0, 0, 1);
+    CHECK(a.start());
+    a.ramp("/level", 0, 1, 0.1);
+    for (int i = 0; i < 100 && level.value() < 1; ++i) a.pump(5); // what a toolkit's timer does
+    CHECK(near(level.value(), 1));
+    a.shutdown();
+}
+
 } // namespace
 
 int main()
@@ -206,5 +217,6 @@ int main()
     savesTheProject();
     isOnTheNetwork();
     runsAndStops();
+    isPumpedByAnotherLoop();
     return pxs_test::finish("app");
 }

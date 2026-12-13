@@ -282,16 +282,25 @@ void App::step(double seconds)
     m_animations.step(seconds, m_sink);
 }
 
-int App::run()
+bool App::start()
 {
     net::ServiceOptions options;
     options.oscPort = m_options.oscPort;
     options.httpPort = m_options.httpPort;
     options.announce = m_options.announce && !m_options.localOnly;
     options.localOnly = m_options.localOnly;
-    if (!m_service.start(options)) return 1;
+    return m_service.start(options);
+}
+
+void App::pump(int maxWaitMs) { m_loop.runOnce(maxWaitMs); }
+
+void App::shutdown() { m_service.stop(); }
+
+int App::run()
+{
+    if (!start()) return 1;
     m_loop.run();
-    m_service.stop();
+    shutdown();
     return 0;
 }
 
