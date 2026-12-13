@@ -110,6 +110,24 @@ void anAnimationRemovedWhileItWrites()
     }
 }
 
+// An oscillator whose numbers are finite but huge gives an infinite value: what reaches the tree stays within the range of its parameter
+void hugeNumbersStayInRange()
+{
+    Show show;
+    Registry registry;
+    TreeSink sink(show.tree);
+    CHECK(registry.setAnimationJson("/level", R"({"id": 1, "name": "x", "duration": 4, "loop": "loop", "tracks": [{"path": "level", "holder": 0,
+        "oscillator": {"wave": "sine", "period": 1, "center": 1e308, "amplitude": 1e308, "phase": 0}}]})", false));
+    CHECK(registry.find("/level") != nullptr);
+    Animation playing = *registry.find("/level");
+    playing.state = timeline::State::Playing;
+    CHECK(registry.set("/level", playing));
+    for (int i = 0; i < 8; ++i) {
+        registry.step(0.25, sink);
+        CHECK(std::isfinite(show.level) && show.level >= 0 && show.level <= 10);
+    }
+}
+
 void aFadeKeepsItsAnimationFromWriting()
 {
     Show show;
@@ -208,6 +226,7 @@ void savedWithTheProject()
 
 int main()
 {
+    hugeNumbersStayInRange();
     anAnimationRemovedWhileItWrites();
     writesIntoTheTree();
     aFadeKeepsItsAnimationFromWriting();

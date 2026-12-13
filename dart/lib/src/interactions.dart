@@ -224,6 +224,24 @@ class PxsInteractions {
     if (_disposed) throw StateError('the interactions were disposed');
   }
 
+  // A call into the native runner, during which the host may be called (a value written reaches the application's own code). A [dispose]
+  // asked from there waits for the outermost call to return: the runner is not freed under itself.
+  int _calls = 0;
+  bool _releaseAfter = false;
+  T _inside<T>(T Function() call) {
+    _calls++;
+    try {
+      return call();
+    } finally {
+      if (--_calls == 0 && _releaseAfter) _release();
+    }
+  }
+
+  // What the runner answers to a change asked while it steps (from the host): refused, nothing done
+  static const int _refused = -4;
+  PxsException _failed(int status, String otherwise) =>
+      PxsException(status, status == _refused ? 'the interactions cannot be changed while they step' : otherwise);
+
   static String _text(ffi.Pointer<ffi.Char> p) => p == ffi.nullptr ? '' : p.cast<Utf8>().toDartString();
 
   static String? _take(ffi.Pointer<ffi.Char> p) {
@@ -290,12 +308,12 @@ class PxsInteractions {
   /// [PxsException] (with why) and changes nothing when it is not one, is past a limit, or its graph does not compile.
   void load(String json) {
     _alive();
-    using((arena) {
+    _inside(() => using((arena) {
       final error = arena<ffi.Pointer<ffi.Char>>();
       final status = _b.pxs_interactions_load(_runner, json.toNativeUtf8(allocator: arena).cast(), error);
       final why = _take(error.value);
-      if (status != 0) throw PxsException(status, why ?? 'cannot load the interactions');
-    });
+      if (status != 0) throw _failed(status, why ?? 'cannot load the interactions');
+    }));
   }
 
   /// The document, as [load] takes it.
@@ -307,29 +325,29 @@ class PxsInteractions {
   /// One interaction as JSON: replaces the one of its id, or is added. Its id.
   int set(String interactionJson) {
     _alive();
-    return using((arena) {
+    return _inside(() => using((arena) {
       final id = arena<ffi.Uint64>();
       final status = _b.pxs_interactions_set(_runner, interactionJson.toNativeUtf8(allocator: arena).cast(), id);
-      if (status != 0) throw PxsException(status, 'not an interaction');
+      if (status != 0) throw _failed(status, 'not an interaction');
       return id.value;
-    });
+    }));
   }
 
-  /// False: no interaction of that id.
+  /// False: no interaction of that id (or the runner is stepping and the host asked: nothing is done).
   bool remove(int id) {
     _alive();
-    return _b.pxs_interactions_remove(_runner, id) == 0;
+    return _inside(() => _b.pxs_interactions_remove(_runner, id) == 0);
   }
 
   /// The graph as JSON ({"version": 1, "nodes": […], "edges": […]}): throws [PxsException] (with why) when it is not a valid one.
   void setGraph(String json) {
     _alive();
-    using((arena) {
+    _inside(() => using((arena) {
       final error = arena<ffi.Pointer<ffi.Char>>();
       final status = _b.pxs_interactions_set_graph(_runner, json.toNativeUtf8(allocator: arena).cast(), error);
       final why = _take(error.value);
-      if (status != 0) throw PxsException(status, why ?? 'not a graph');
-    });
+      if (status != 0) throw _failed(status, why ?? 'not a graph');
+    }));
   }
 
   /// A source's value (the host is not called: it is read at the next [step]).
@@ -366,14 +384,14 @@ class PxsInteractions {
   /// One frame of [dt] seconds: the chains step and their targets are written through [host].
   void step(double dt) {
     _alive();
-    final status = _b.pxs_interactions_step(_runner, dt);
+    final status = _inside(() => _b.pxs_interactions_step(_runner, dt));
     if (status != 0) throw PxsException(status, 'cannot step by $dt');
   }
 
-  /// Every chain starts again.
+  /// Every chain starts again (refused, nothing done, while the runner steps).
   void reset() {
     _alive();
-    _b.pxs_interactions_reset(_runner);
+    _inside(() => _b.pxs_interactions_reset(_runner));
   }
 
   /// Learning: the sources heard are kept (only of [kind] when given), for [takeLearned].
@@ -431,10 +449,18 @@ class PxsInteractions {
     _freeChoices();
   }
 
-  /// Frees the native runner and the callbacks.
+  /// Frees the native runner and the callbacks (once the call the host is in, if it asks from there, has returned).
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    if (_calls > 0) {
+      _releaseAfter = true;
+      return;
+    }
+    _release();
+  }
+
+  void _release() {
     _b.pxs_interactions_free(_runner);
     _close();
   }

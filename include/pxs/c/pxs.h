@@ -5,6 +5,8 @@
  * Rules, the same for every function:
  *  - Nothing throws and nothing aborts: a failure is a status (a negative number or NULL, and `status` when there is one).
  *  - Nothing is thread safe: use one object from one thread at a time (an isolate's, a UI's); callbacks run on the thread that called.
+ *  - A callback does not free the object it was called from (a parameter's setter, an action: the tree; a host's: the runner), and what it
+ *    changes of it, it changes after the call has returned.
  *  - What a function returns that you own (a buffer, a string) is freed with pxs_free; an object with pxs_<name>_free. What you hand
  *    to a function is copied before it returns: it need not outlive the call. A pointer inside a result is valid until the object that
  *    holds it is freed, or the next call that changes it (said where it matters).

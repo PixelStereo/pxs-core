@@ -58,6 +58,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- `patching::osc()` wrapped a port outside 1 to 65535 into another port (70000 became 4464) and named it with the original: it is now port 0,
+  which `Endpoint::validate()` refuses.
+- Dart: `PxsInteractions.dispose()` and `PxsTree.dispose()` called from inside a host callback or a handler freed the native object under the
+  call that was running (use after free, found with ASan). The release now waits for the outermost call to return. A change the host asks of
+  the runner while it steps throws a `PxsException` that says so (status -4), instead of a generic message.
 - A host that removed an interaction (or loaded a document) from the callback of a write the runner was making freed what the step was
   reading (use after free). The runner now refuses changes while it steps.
 - `animation::Registry::step` read an animation the application had removed from the callback of its own write (use after free): the registry

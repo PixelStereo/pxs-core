@@ -85,6 +85,13 @@ void main() {
 
     tearDown(() => tree.dispose());
 
+    test('a tree disposed from the handler that is writing it is freed after the write', () {
+      final own = PxsTree();
+      own.addParameter('/x', ParameterType.float, get: () => 0.0, set: (_) => own.dispose());
+      expect(own.applyPacket(Osc.encode('/x', 'f', [0.5])), 1);
+      expect(() => own.applyPacket(Osc.encode('/x', 'f', [0.5])), throwsStateError);
+    });
+
     test('OSC writes a parameter, within its limits', () {
       expect(tree.applyPacket(Osc.encode('/mix/level', 'f', [9.0])), 1);
       expect(level, 1.0);
@@ -380,6 +387,50 @@ void main() {
     });
   });
 
+  group('the application changes the runner from the host\'s own call', () {
+    PxsInteractions make(_Stage host) {
+      final interactions = PxsInteractions(host);
+      interactions.set(jsonEncode({
+        'source': 'internal',
+        'source_param': 'timelines/main/tracks/dimmer/output',
+        'layer': '1',
+        'param': 'a',
+      }));
+      return interactions;
+    }
+
+    test('what it asks is refused, and the step goes on', () {
+      final host = _Stage();
+      final interactions = make(host);
+      addTearDown(interactions.dispose);
+      var removed = true;
+      Object? loadError;
+      host.onWrite = () {
+        removed = interactions.remove(1);
+        try {
+          interactions.load('{}');
+        } on PxsException catch (e) {
+          loadError = e;
+        }
+      };
+      interactions.step(1 / 60);
+      expect(host.values[(1, 'a')], closeTo(0.25, 1e-9));
+      expect(removed, isFalse);
+      expect(loadError, isA<PxsException>().having((e) => e.status, 'status', -4));
+      host.onWrite = null;
+      expect(interactions.remove(1), isTrue); // the step is over: it works
+    });
+
+    test('a dispose asked there waits for the step to return', () {
+      final host = _Stage();
+      final interactions = make(host);
+      host.onWrite = interactions.dispose; // freed from inside the call that is writing: it must not be freed under it
+      interactions.step(1 / 60);
+      expect(host.values[(1, 'a')], closeTo(0.25, 1e-9));
+      expect(() => interactions.step(1 / 60), throwsStateError); // and it is disposed, once it returned
+    });
+  });
+
   test('the WebSocket handshake of RFC 6455', () {
     expect(WebSocket.acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
   });
@@ -392,6 +443,7 @@ class _Stage extends InteractionHost {
   String mode = '';
   final List<String> osc = [];
   final List<bool> answers = [];
+  void Function()? onWrite; // called from inside write, as an application's own code may be
 
   @override
   InteractionInfo? info(int holder, String path) {
@@ -413,6 +465,7 @@ class _Stage extends InteractionHost {
   bool write(int holder, String path, Object? value) {
     if (values.containsKey((holder, path)) && value is double) {
       values[(holder, path)] = value;
+      onWrite?.call();
       return true;
     }
     if (holder == 3 && path == 'go' && value == null) {
