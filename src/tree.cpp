@@ -1,8 +1,11 @@
 #include <pxs/core/tree/model.h>
 
-#include <algorithm>
-#include <set>
 #include "tree_path.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <set>
 
 namespace pxs::core::tree {
 namespace {
@@ -36,9 +39,15 @@ Node *Node::child(const std::string &name) const
     return it == m_children.end() ? nullptr : it->second.get();
 }
 
+void Tree::wrongThread()
+{
+    std::fputs("pxs: a Tree was used from a thread other than the one that made it\n", stderr);
+    std::abort();
+}
+
 Node &Tree::add(const std::string &path)
 {
-    assert(onThread());
+    requireOwner();
     Node *node = &m_root;
     std::string made; // the highest node this call makes
     for (const std::string &name : names(path)) {
@@ -155,7 +164,7 @@ bool Tree::fireIfChanged(const std::string &path, const ValueList &args) const
 
 Node *Tree::find(const std::string &path) const
 {
-    assert(onThread());
+    requireOwner();
     const Node *node = &m_root;
     std::string_view rest(path);
     while (!rest.empty()) {
@@ -197,7 +206,7 @@ bool Tree::attached(const Node &node) const
 
 bool Tree::remove(const std::string &path)
 {
-    assert(onThread());
+    requireOwner();
     Node *node = find(path);
     if (!node || !node->m_parent) return false;
     const std::string removedPath = node->path();
@@ -213,7 +222,7 @@ bool Tree::remove(const std::string &path)
 
 void Tree::clear()
 {
-    assert(onThread());
+    requireOwner();
     auto children = std::move(m_root.m_children);
     m_root.m_children.clear();
     for (auto &entry : children) retire(std::move(entry.second));
@@ -260,7 +269,7 @@ WriteResult Tree::invoke(const Node &target, Setter setter) const
 
 int Tree::addObserver(Observer observer)
 {
-    assert(onThread());
+    requireOwner();
     const int id = m_nextObserver++;
     m_observers.add(id, std::move(observer));
     return id;
@@ -268,7 +277,7 @@ int Tree::addObserver(Observer observer)
 
 void Tree::removeObserver(int id)
 {
-    assert(onThread());
+    requireOwner();
     m_observers.remove(id);
 }
 
@@ -302,7 +311,7 @@ void collectLocked(const Node &node, std::vector<std::string> &out)
 
 std::vector<std::string> Tree::lockedPaths() const
 {
-    assert(onThread());
+    requireOwner();
     std::vector<std::string> out;
     collectLocked(m_root, out);
     return out;
@@ -310,7 +319,7 @@ std::vector<std::string> Tree::lockedPaths() const
 
 void Tree::setLockedPaths(const std::vector<std::string> &paths)
 {
-    assert(onThread());
+    requireOwner();
     std::set<Node *> requested;
     std::set<std::string> pending;
     for (const auto &path : paths) {
@@ -368,7 +377,7 @@ void checkNode(const Node &n, std::vector<std::string> &out)
 
 std::vector<std::string> Tree::check() const
 {
-    assert(onThread());
+    requireOwner();
     std::vector<std::string> out;
     checkNode(m_root, out);
     return out;

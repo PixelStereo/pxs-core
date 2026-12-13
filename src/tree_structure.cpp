@@ -4,7 +4,7 @@ namespace pxs::core::tree {
 
 int Tree::addStructureObserver(StructureObserver observer)
 {
-    assert(onThread());
+    requireOwner();
     const int id = m_nextObserver++;
     m_listeners.add(id, std::move(observer));
     return id;
@@ -12,13 +12,13 @@ int Tree::addStructureObserver(StructureObserver observer)
 
 void Tree::removeStructureObserver(int id)
 {
-    assert(onThread());
+    requireOwner();
     m_listeners.remove(id);
 }
 
 bool Tree::metadataChanged(const std::string &path)
 {
-    assert(onThread());
+    requireOwner();
     const auto *node = find(path);
     if (!node) return false;
     publish(node->path(), Change::Updated);

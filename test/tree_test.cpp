@@ -7,7 +7,13 @@
 #include "check.h"
 
 #include <cmath>
+#include <csignal>
 #include <limits>
+#include <thread>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace pxs::core;
 using namespace pxs::core::tree;
@@ -639,10 +645,31 @@ void aHandlerThatReplacesItself()
     CHECK(tree.write("/self", {}) == WriteResult::Changed && ran == 11); // the new handler is the one that runs now
 }
 
+#ifndef _WIN32
+// A tree used from another thread stops the program, in a Release build too: the check is not an assert
+void aTreeUsedFromAnotherThread()
+{
+    Tree tree;
+    CHECK(tree.onThread());
+    const pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        std::thread([&] { tree.add("/x"); }).join();
+        _exit(0); // not reached: the add above aborts
+    }
+    int status = 0;
+    CHECK(waitpid(child, &status, 0) == child);
+    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+}
+#endif
+
 } // namespace
 
 int main()
 {
+#ifndef _WIN32
+    aTreeUsedFromAnotherThread();
+#endif
     aHandlerThatRemovesItsOwnNode();
     aHandlerThatReplacesItself();
     aMessageThatRemovesNodes();

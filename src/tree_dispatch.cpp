@@ -21,7 +21,7 @@ void collect(Node &node, const std::vector<std::string> &pattern, std::size_t at
 
 std::vector<Node *> Tree::match(const std::string &pattern) const
 {
-    assert(onThread());
+    requireOwner();
     std::vector<Node *> out;
     collect(const_cast<Node &>(m_root), detail::segments(pattern), 0, out);
     return out;
@@ -51,7 +51,7 @@ int Tree::apply(const std::string &address, const ValueList &args) const
 
 void Tree::setOutput(std::function<void(const osc::Message &)> output)
 {
-    assert(onThread());
+    requireOwner();
     if (!output) {
         m_output = {};
         return;
