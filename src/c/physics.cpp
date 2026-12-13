@@ -1,9 +1,5 @@
 #include "internal.h"
 
-extern "C" {
-
-// ---- physics ----
-
 namespace {
 pxs::core::physics::Settings fromC(const pxs_physics &p)
 {
@@ -18,6 +14,10 @@ pxs::core::physics::Settings fromC(const pxs_physics &p)
 }
 pxs_physics toC(const pxs::core::physics::Settings &s) { return pxs_physics{s.mode, s.friction, s.attraction, s.tension, s.wall, s.rate}; }
 } // namespace
+
+extern "C" {
+
+// ---- physics ----
 
 void pxs_physics_defaults(pxs_physics *out)
 {

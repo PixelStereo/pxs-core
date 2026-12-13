@@ -1,14 +1,14 @@
 #include "internal.h"
 
-extern "C" {
-
-// ---- filters ----
-
 namespace {
 namespace filter = pxs::core::filter;
 bool validKind(int kind) { return kind >= 0 && kind < filter::kKindCount; }
 bool validOp(int op) { return op >= 0 && op < filter::kMathOpCount; }
 } // namespace
+
+extern "C" {
+
+// ---- filters ----
 
 int pxs_filter_count(void) { return filter::kKindCount; }
 const char *pxs_filter_key(int kind) { return validKind(kind) ? filter::key(filter::Kind(kind)) : nullptr; }

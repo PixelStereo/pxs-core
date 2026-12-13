@@ -1,9 +1,5 @@
 #include "internal.h"
 
-extern "C" {
-
-// ---- interactions ----
-
 namespace {
 namespace interaction = pxs::core::interaction;
 
@@ -87,6 +83,10 @@ void giveError(char **error, const std::string &why)
     if (error) *error = duplicate(why);
 }
 } // namespace
+
+extern "C" {
+
+// ---- interactions ----
 
 struct pxs_interactions {
     CInteractionHost host;
