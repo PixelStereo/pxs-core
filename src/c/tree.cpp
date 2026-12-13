@@ -13,11 +13,12 @@ pxs_tree *pxs_tree_new(void)
     }
 }
 
-void pxs_tree_free(pxs_tree *t) { delete t; }
+void pxs_tree_free(pxs_tree *t) { capi::release(t); }
 
 int pxs_tree_add_parameter(pxs_tree *t, const char *path, const char *label, int type, double min, double max, const char *const *choices,
                            std::size_t choice_count, pxs_get_fn get, pxs_set_fn set, void *user)
 {
+    const capi::Call call(t);
     if (!t || !declarable(path) || type < PXS_PARAM_FLOAT || type > PXS_PARAM_TRIGGER) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         const std::string where = path;
@@ -62,6 +63,7 @@ int pxs_tree_add_parameter(pxs_tree *t, const char *path, const char *label, int
 
 int pxs_tree_add_node(pxs_tree *t, const pxs_node *spec)
 {
+    const capi::Call call(t);
     if (!t || !spec || !declarable(spec->path) || !spec->types || (spec->access & ~3)) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         const std::string type = spec->types;
@@ -118,6 +120,7 @@ int pxs_tree_add_node(pxs_tree *t, const pxs_node *spec)
 
 int pxs_tree_add_action(pxs_tree *t, const char *path, const char *types, pxs_action_fn action, void *user)
 {
+    const capi::Call call(t);
     if (!t || !declarable(path) || !action) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         t->tree.addAction(path, text(types), [action, user](const core::ValueList &args) {
@@ -131,6 +134,7 @@ int pxs_tree_add_action(pxs_tree *t, const char *path, const char *types, pxs_ac
 
 int pxs_tree_add_signal(pxs_tree *t, const char *path, const char *types)
 {
+    const capi::Call call(t);
     if (!t || !declarable(path)) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         t->tree.addSignal(path, text(types));
@@ -140,12 +144,14 @@ int pxs_tree_add_signal(pxs_tree *t, const char *path, const char *types)
 
 int pxs_tree_remove(pxs_tree *t, const char *path)
 {
+    const capi::Call call(t);
     if (!t || !path) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, { return t->tree.remove(path) ? PXS_OK : PXS_ERR_NOT_FOUND; })
 }
 
 void pxs_tree_set_output(pxs_tree *t, pxs_output_fn output, void *user)
 {
+    const capi::Call call(t);
     if (!t) return;
     try {
         t->output = output;
@@ -166,6 +172,7 @@ void pxs_tree_set_output(pxs_tree *t, pxs_output_fn output, void *user)
 
 int pxs_tree_apply_packet(pxs_tree *t, const std::uint8_t *data, std::size_t size)
 {
+    const capi::Call call(t);
     if (!t || !data || size == 0) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         std::vector<core::osc::Message> messages;
@@ -178,12 +185,14 @@ int pxs_tree_apply_packet(pxs_tree *t, const std::uint8_t *data, std::size_t siz
 
 int pxs_tree_changed(pxs_tree *t, const char *path)
 {
+    const capi::Call call(t);
     if (!t || !path) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, { return t->tree.changed(path) ? PXS_OK : PXS_ERR_NOT_FOUND; })
 }
 
 int pxs_tree_fire(pxs_tree *t, const char *path, const pxs_value *args, std::size_t argc)
 {
+    const capi::Call call(t);
     if (!t || !path || (argc && !args)) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         core::ValueList values;
@@ -194,12 +203,14 @@ int pxs_tree_fire(pxs_tree *t, const char *path, const pxs_value *args, std::siz
 
 int pxs_tree_lock(pxs_tree *t, const char *path, int locked)
 {
+    const capi::Call call(t);
     if (!t || !path) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, { return t->tree.setLocked(path, locked != 0) ? PXS_OK : PXS_ERR_NOT_FOUND; })
 }
 
 char *pxs_oscquery_answer(const pxs_tree *t, const char *name, int osc_port, const char *method, const char *target, int *status)
 {
+    const capi::Call call(t);
     if (status) *status = 0;
     if (!t || !method || !target) {
         if (status) *status = 400;
@@ -220,6 +231,7 @@ char *pxs_oscquery_answer(const pxs_tree *t, const char *name, int osc_port, con
 
 char *pxs_preset_capture(const pxs_tree *t, const char *name)
 {
+    const capi::Call call(t);
     if (!t) return nullptr;
     try {
         tree::Preset p = tree::capture(t->tree);
@@ -309,6 +321,7 @@ char *pxs_remote_leaves(const pxs_remote *r)
 
 int pxs_preset_recall(pxs_tree *t, const char *json)
 {
+    const capi::Call call(t);
     if (!t || !json) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, { return tree::recall(t->tree, tree::Preset::fromJson(json)).applied; })
 }

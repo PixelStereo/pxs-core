@@ -303,7 +303,7 @@ void Runner::writeTarget(const Interaction &it, Run &run, const Info &target, do
     case Info::Type::Float:
     case Info::Type::Int:
         m_host.read(it.holder, it.path, &current);
-        if (const std::optional<double> v = run.target.numberToWrite(it, out, current, tolerance(target)))
+        if (const std::optional<double> v = run.target.numberToWrite(it, target.within(out), current, tolerance(target)))
             wrote = m_host.write(it.holder, it.path, Value(*v));
         break;
     case Info::Type::Bool: {

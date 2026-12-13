@@ -666,10 +666,71 @@ void interactions()
     pxs_interactions_free(runner);
 }
 
+// A callback frees the object it was called from: it is released when the call returns, and the call goes on to its end (ASan: no use after
+// free; the tests run under it)
+struct Reentrant {
+    pxs_tree *tree = nullptr;
+    pxs_interactions *runner = nullptr;
+    int calls = 0;
+};
+int freeTheTree(void *u, const pxs_value *, size_t)
+{
+    auto &r = *static_cast<Reentrant *>(u);
+    ++r.calls;
+    pxs_tree_free(r.tree); // from inside pxs_tree_apply_packet
+    return 0;                // an action answers 0 when it took the message
+}
+int reentrantInfo(void *, uint64_t, const char *path, pxs_interaction_info *out)
+{
+    if (std::string(path) != "track" && std::string(path) != "level") return 0;
+    out->type = PXS_PARAM_FLOAT;
+    out->max = 10;
+    out->access = 3;
+    out->step = 0.001;
+    return 1;
+}
+int reentrantRead(void *, uint64_t, const char *, double *out)
+{
+    *out = 0.5;
+    return 1;
+}
+int freeTheRunner(void *u, uint64_t, const char *path, const pxs_value *)
+{
+    auto &r = *static_cast<Reentrant *>(u);
+    if (std::string(path) != "level") return 0;
+    ++r.calls;
+    pxs_interactions_free(r.runner); // from inside pxs_interactions_step
+    return 1;
+}
+
+void freedFromACallback()
+{
+    Reentrant state;
+    state.tree = pxs_tree_new();
+    CHECK_EQ(pxs_tree_add_action(state.tree, "/go", "i", freeTheTree, &state), PXS_OK);
+    const std::vector<uint8_t> packet = {'/', 'g', 'o', 0, ',', 'i', 0, 0, 0, 0, 0, 1};
+    CHECK_EQ(pxs_tree_apply_packet(state.tree, packet.data(), packet.size()), 1); // the packet went to its end
+    CHECK_EQ(state.calls, 1);
+
+    pxs_interaction_host host{};
+    host.size = sizeof host;
+    host.user = &state;
+    host.info = reentrantInfo;
+    host.read = reentrantRead;
+    host.write = freeTheRunner;
+    state.runner = pxs_interactions_new(&host);
+    CHECK(state.runner != nullptr);
+    if (!state.runner) return;
+    CHECK_EQ(pxs_interactions_set(state.runner, R"({"source": "internal", "source_param": "track", "holder": "0", "layer": "1", "param": "level"})", nullptr), PXS_OK);
+    CHECK_EQ(pxs_interactions_step(state.runner, 1.0 / 60), PXS_OK);
+    CHECK_EQ(state.calls, 2);
+}
+
 } // namespace
 
 int main()
 {
+    freedFromACallback();
     general();
     oscRoundTrip();
     theAddressSpace();

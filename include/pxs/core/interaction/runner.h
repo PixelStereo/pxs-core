@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -46,6 +47,8 @@ struct Info {
     int colorComponent = -1; // explicit RGB(A) member at <colour path>/r,g,b,a
     int pointComponent = -1; // explicit XY member at <point path>/x,y
     bool isNumber() const { return type == Type::Float || type == Type::Int; }
+    // A number held within the range (a range that is not one, max not above min, holds nothing)
+    double within(double v) const { return max > min ? std::clamp(v, min, max) : v; }
 };
 
 class Host
@@ -59,7 +62,8 @@ public:
     virtual bool info(std::uint64_t holder, const std::string &path, Info *out) const = 0;
     // Its value now as a number: a number, a switch 0 / 1, a choice's index (what an Internal source follows, what a pick-up compares)
     virtual bool read(std::uint64_t holder, const std::string &path, double *value) const = 0;
-    // Writes a value there: a number (a double), a switch (a bool), a choice's key (a string); Nil fires an action. False: not written
+    // Writes a value there: a number (a double, within the range the target declared), a switch (a bool), a choice's key (a string); Nil
+    // fires an action. False: not written (a point's X and Y are the exception: raw XY units, the host holds them)
     virtual bool write(std::uint64_t holder, const std::string &path, const Value &value) = 0;
 
     // ---- hooks (by default: nothing)

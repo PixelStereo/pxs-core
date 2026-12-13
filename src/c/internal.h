@@ -55,10 +55,48 @@ struct pxs_filter_chain {
     std::vector<std::vector<pxs::core::timeline::Key>> curves; // the stages' keys, as pxs-core has them
 };
 
+namespace capi {
+
+// How a handle outlives the callbacks it makes: a free asked from inside a call (from a setter, an action, the host) waits for the
+// outermost call to return, so that the function that is running does not go on with an object that is gone.
+struct Lifetime {
+    int calls = 0;
+    bool freed = false;
+};
+
+// Every entry point that gets a handle holds one of these for its whole run.
+template <class Handle> class Call {
+public:
+    explicit Call(const Handle *h) : m_handle(const_cast<Handle *>(h))
+    {
+        if (m_handle) ++m_handle->life.calls;
+    }
+    Call(const Call &) = delete;
+    Call &operator=(const Call &) = delete;
+    ~Call()
+    {
+        if (m_handle && --m_handle->life.calls == 0 && m_handle->life.freed) delete m_handle;
+    }
+
+private:
+    Handle *m_handle;
+};
+
+// pxs_<name>_free
+template <class Handle> void release(Handle *h)
+{
+    if (!h) return;
+    if (h->life.calls > 0) h->life.freed = true;
+    else delete h;
+}
+
+} // namespace capi
+
 struct pxs_tree {
     tree::Tree tree;
     pxs_output_fn output = nullptr;
     void *outputUser = nullptr;
+    capi::Lifetime life;
 };
 
 namespace capi {

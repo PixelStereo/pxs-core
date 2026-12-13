@@ -24,6 +24,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
 
 ### Added
+- `interaction_property_test`: random documents and events (`PXS_PROPERTY_SEEDS`, 80 by default) checked for determinism, a lossless
+  `load`/`toJson` round trip, and finite writes held in their declared range.
 - Sound cards (`pxs-core::audio`, `PXS_CORE_BUILD_AUDIO`, off by default; from pxs-av): `devices`, `openInput`, `openOutput` and `Ring`,
   through `third_party/miniaudio`. `StreamOptions::channels` may be 0 (the device's own), and callbacks get the channel count.
 - Timecode (`pxs-core::timecode`, from pxs-qt): `Timecode` and its rates (drop frame), LTC and MTC both ways, `MtcSender`, `TcClock` (made here
@@ -58,6 +60,10 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- `pxs_tree_free` and `pxs_interactions_free` called from a callback of the object (a parameter's setter, an action, a host's write) freed it
+  under the running call: it is now released when that call returns (`capi::Call`).
+- `interaction::Runner` wrote the chain's result as it was, outside the range the target declared (a filter can overshoot, `-0.03` for 0..1) and
+  left the clamp to the host: the number is held in the range, by the runner, before it is written. A point's X and Y stay in raw XY units.
 - `patching::osc()` wrapped a port outside 1 to 65535 into another port (70000 became 4464) and named it with the original: it is now port 0,
   which `Endpoint::validate()` refuses.
 - Dart: `PxsInteractions.dispose()` and `PxsTree.dispose()` called from inside a host callback or a handler freed the native object under the
