@@ -590,11 +590,41 @@ void aHandlerThatRemovesItsOwnNode()
     }
 }
 
+// The same from the network: an OSC message reaches the handler through apply(), literal or with a wildcard that lists nodes the handler removes
+void aMessageThatRemovesNodes()
+{
+    Tree tree;
+    int ran = 0;
+    for (const char *name : {"a", "b", "c"}) {
+        const std::string path = std::string("/bank/") + name;
+        tree.addAction(path, "N", [&tree, &ran, path](const ValueList &) {
+            ++ran;
+            tree.remove("/bank/b"); // a sibling still in the list of the wildcard
+            tree.remove(path);      // and its own node
+            return true;
+        });
+    }
+    osc::Message literal;
+    literal.address = "/bank/a";
+    CHECK(tree.apply(literal) == 1 && ran == 1 && !tree.find("/bank/a") && !tree.find("/bank/b") && tree.find("/bank/c"));
+    osc::Message wild;
+    wild.address = "/bank/*";
+    CHECK(tree.apply(wild) == 1 && ran == 2 && !tree.find("/bank/c"));
+    for (const char *name : {"x", "y"}) tree.addAction(std::string("/all/") + name, "N", [&tree](const ValueList &) {
+        tree.clear();
+        return true;
+    });
+    osc::Message everything;
+    everything.address = "/all/*";
+    CHECK(tree.apply(everything) == 1 && !tree.find("/all/x") && !tree.find("/all/y")); // the second one is gone: not written, not read
+}
+
 } // namespace
 
 int main()
 {
     aHandlerThatRemovesItsOwnNode();
+    aMessageThatRemovesNodes();
     {
         Cell point{Vec2{0, 0}};
         Tree tree;
