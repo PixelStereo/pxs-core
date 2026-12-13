@@ -1,4 +1,4 @@
-#include <pxs/core/tree/oscquery.h>
+#include <pxs/core/oscquery/description.h>
 #include <pxs/core/tree/preset.h>
 
 #include <cstdlib>

@@ -1,6 +1,6 @@
 // The client side of the tree: what a device answers to GET / read as a tree, with the server's own rule for a node with a value.
-#include <pxs/core/tree/oscquery.h>
-#include <pxs/core/tree/remote.h>
+#include <pxs/core/oscquery/description.h>
+#include <pxs/core/oscquery/remote.h>
 #include <pxs/core/tree/model.h>
 
 #include "check.h"
@@ -10,6 +10,7 @@
 
 using namespace pxs::core;
 using namespace pxs::core::tree;
+using namespace pxs::core::oscquery;
 
 namespace {
 

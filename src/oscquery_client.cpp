@@ -143,11 +143,11 @@ bool saysTreeChanged(std::string_view json)
     return command == "PATH_ADDED" || command == "PATH_REMOVED" || command == "PATH_RENAMED" || command == "PATH_CHANGED";
 }
 
-bool isMomentaryAction(const tree::RemoteNode &node)
+bool isMomentaryAction(const RemoteNode &node)
 {
     // A writable node with no TYPE and nothing under it takes no arguments either (Millumin's /millumin/action/launchNextColumn)
     if (node.type.empty()) return (node.access & 2) && node.children.empty();
-    return tree::isMomentaryAction(node.type, node.access);
+    return oscquery::isMomentaryAction(node.type, node.access);
 }
 
 ValueList fromMessage(const osc::Message &m)
@@ -173,7 +173,7 @@ ValueList fromMessage(const osc::Message &m)
     return out;
 }
 
-osc::Message toMessage(const tree::RemoteNode &node, const ValueList &values)
+osc::Message toMessage(const RemoteNode &node, const ValueList &values)
 {
     osc::Message m;
     m.address = node.path;
@@ -224,7 +224,7 @@ osc::Message toMessage(const tree::RemoteNode &node, const ValueList &values)
     return m;
 }
 
-std::optional<Write> planWrite(const tree::RemoteNode &node, const ValueList &values)
+std::optional<Write> planWrite(const RemoteNode &node, const ValueList &values)
 {
     if (values.size() == 1 && (node.type == "ff" || node.type == "fff" || node.type == "ffff")) {
         const auto expanded = argumentsOf(values.front());

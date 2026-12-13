@@ -1,14 +1,15 @@
-#include <pxs/core/tree/oscquery.h>
+#include <pxs/core/oscquery/description.h>
 
 #include "tree_value_json.h"
 #include "json_bounded.h"
 
-namespace pxs::core::tree {
+namespace pxs::core::oscquery {
+using namespace tree;
 namespace {
-using json_detail::Json;
-using json_detail::numberJson;
-using json_detail::scalar;
-using json_detail::valuesJsonOf;
+using tree::json_detail::Json;
+using tree::json_detail::numberJson;
+using tree::json_detail::scalar;
+using tree::json_detail::valuesJsonOf;
 
 std::size_t scalarCount(const std::string &type)
 {
@@ -121,9 +122,9 @@ std::string valueJson(char tag, const Value &value) { return scalar(tag, value).
 
 std::string valuesJson(const std::string &type, const ValueList &values) { return valuesJsonOf(type, values).dump(-1, ' ', false, Json::error_handler_t::replace); }
 
-const std::vector<OscQueryAttribute> &oscQueryAttributes()
+const std::vector<Attribute> &attributes()
 {
-    static const std::vector<OscQueryAttribute> all = {
+    static const std::vector<Attribute> all = {
         {"FULL_PATH", true, "required"},
         {"CONTENTS", true, "required for a container"},
         {"TYPE", true, "required for a parameter"},
@@ -167,4 +168,4 @@ std::string hostInfoJson(const std::string &name, int oscPort, const std::string
     return o.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
-} // namespace pxs::core::tree
+} // namespace pxs::core::oscquery

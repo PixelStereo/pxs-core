@@ -1,7 +1,7 @@
 // Optional integration with the official ossia-cpp SDK. Use an isolated runner.
 #include <ossia-cpp/ossia-cpp98.hpp>
-#include <pxs/core/net/server.h>
 #include <pxs/core/net/client.h>
+#include <pxs/core/net/server.h>
 #include <pxs/core/tree/bind.h>
 #include <chrono>
 #include <cstdio>
@@ -31,8 +31,8 @@ static void pxsClient()
         const auto *n = client.tree().find("/gain");
         const auto *point = client.tree().find("/point");
         REQUIRE(n && point);
-        std::fprintf(stderr, "%s\n%s\n", tree::remoteNodeJson(client.tree(), "/gain").c_str(),
-                     tree::remoteNodeJson(client.tree(), "/point").c_str());
+        std::fprintf(stderr, "%s\n%s\n", oscquery::remoteNodeJson(client.tree(), "/gain").c_str(),
+                     oscquery::remoteNodeJson(client.tree(), "/point").c_str());
         tree::ParamInfo info;
         REQUIRE(n->toParamInfo(&info) && !info.unbounded && info.min == 0 && info.max == 1);
         REQUIRE(n->step == 0.125 && n->description == "Distance");

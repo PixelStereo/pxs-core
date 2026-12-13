@@ -206,10 +206,10 @@ char *pxs_oscquery_answer(const pxs_tree *t, const char *name, int osc_port, con
         return nullptr;
     }
     try {
-        tree::ServerInfo info;
+        oscquery::ServerInfo info;
         info.name = name ? name : "pxs";
         info.oscPort = osc_port;
-        const tree::HttpAnswer a = tree::answerRequest(t->tree, info, method, target);
+        const oscquery::HttpAnswer a = oscquery::answerRequest(t->tree, info, method, target);
         if (status) *status = a.status;
         return a.body.empty() ? nullptr : duplicate(a.body);
     } catch (...) {
@@ -269,7 +269,7 @@ char *pxs_remote_node(const pxs_remote *r, const char *path)
     if (!r || !path) return nullptr;
     try {
         if (!r->tree.find(path)) return nullptr;
-        return duplicate(tree::remoteNodeJson(r->tree, path));
+        return duplicate(oscquery::remoteNodeJson(r->tree, path));
     } catch (...) {
         return nullptr;
     }

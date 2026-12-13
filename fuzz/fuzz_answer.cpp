@@ -1,4 +1,4 @@
-#include <pxs/core/tree/oscquery_server.h>
+#include <pxs/core/oscquery/answer.h>
 
 #include <cstdlib>
 

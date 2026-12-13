@@ -7,8 +7,8 @@
 // No sockets here (the HTTP, the WebSocket LISTEN and the UDP writes are the application layer's): this takes the JSON text a
 // device answered and the values it told, and says what they mean. A node that holds one argument can be seen as a ParamInfo, which is how
 // a control becomes a view of a remote parameter.
-#include <pxs/core/tree/parameter.h>
 #include <pxs/core/tree/model.h>
+#include <pxs/core/tree/parameter.h>
 #include <pxs/core/value.h>
 
 #include <map>
@@ -17,12 +17,12 @@
 #include <string_view>
 #include <vector>
 
-namespace pxs::core::tree {
+namespace pxs::core::oscquery {
 
 // OSCQuery momentary controls use a single Nil or Infinitum tag on a writable node.
 constexpr bool isMomentaryAction(std::string_view type, int access)
 {
-    return (access & ParamInfo::Write) && (type == "N" || type == "I");
+    return (access & tree::ParamInfo::Write) && (type == "N" || type == "I");
 }
 
 struct RemoteNode {
@@ -35,7 +35,7 @@ struct RemoteNode {
     std::optional<double> step;
     bool locked = false;
     std::vector<std::string> clip;
-    std::vector<ArgRange> range;     // one entry per argument
+    std::vector<tree::ArgRange> range;     // one entry per argument
     ValueList value;                 // the last one known, one entry per argument (empty: none known)
     ValueList defaultValue;          // DEFAULT_VALUE: what a reset puts back, one entry per argument (empty: none)
     std::vector<std::string> extendedType; // EXTENDED_TYPE, one per argument ("" for none): "color.rgb.r", "filepath"…
@@ -47,7 +47,7 @@ struct RemoteNode {
     bool hasValue() const { return !type.empty() || access != 0; }
     bool isContainer() const { return !hasValue(); }
     // As one parameter: false when it has no type or several arguments (a node of one argument only)
-    bool toParamInfo(ParamInfo *out) const;
+    bool toParamInfo(tree::ParamInfo *out) const;
 };
 
 class RemoteTree {
@@ -82,4 +82,4 @@ std::optional<ValueList> valueAnswer(const std::string &json);
 // whether it has a value and whether it holds nodes, and as one parameter its ParamInfo members; "{}" when there is no such node.
 std::string remoteNodeJson(const RemoteTree &tree, const std::string &path);
 
-} // namespace pxs::core::tree
+} // namespace pxs::core::oscquery

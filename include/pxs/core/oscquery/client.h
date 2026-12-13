@@ -1,9 +1,9 @@
 #pragma once
 // An OSCQuery client without its sockets: what HOST_INFO says, the OSC message of a write and the values of a message received,
 // the commands of the WebSocket, when to ask again, and reading an HTTP answer. The tree a device describes is
-// core::tree::RemoteTree. The transport is the application's: pxs-core::net or a toolkit's.
+// core::RemoteTree. The transport is the application's: pxs-core::net or a toolkit's.
 #include <pxs/core/osc/codec.h>
-#include <pxs/core/tree/remote.h>
+#include <pxs/core/oscquery/remote.h>
 
 #include <map>
 #include <optional>
@@ -32,9 +32,9 @@ std::string commandJson(std::string_view command, std::string_view path);
 bool saysTreeChanged(std::string_view json);
 
 // A momentary action (a writable node with an N or I tag, or with no TYPE and nothing under it) is written without arguments
-bool isMomentaryAction(const tree::RemoteNode &node);
+bool isMomentaryAction(const RemoteNode &node);
 // The arguments of a node as an OSC message of its type tags, one value per tag (an array's brackets have a place each)
-osc::Message toMessage(const tree::RemoteNode &node, const ValueList &values);
+osc::Message toMessage(const RemoteNode &node, const ValueList &values);
 // The values of a message: one per tag, the brackets of an array left out
 ValueList fromMessage(const osc::Message &message);
 
@@ -44,7 +44,7 @@ struct Write {
     bool action = false; // nothing is held
 };
 // Nothing: the node cannot be written, or the number of values does not fit (an array's brackets may be left out)
-std::optional<Write> planWrite(const tree::RemoteNode &node, const ValueList &values);
+std::optional<Write> planWrite(const RemoteNode &node, const ValueList &values);
 
 // What is followed, and when to ask the device again: a call every kPollMs
 class Follow {

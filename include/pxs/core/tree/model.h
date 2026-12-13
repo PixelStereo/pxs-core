@@ -80,7 +80,7 @@ public:
     std::vector<std::string> unit;          // UNIT: what each argument measures ("distance.m")
     std::vector<std::string> tags;          // TAGS: for a client to search and filter by
     std::function<ValueList()> defaultValue; // DEFAULT_VALUE, what a reset puts back; empty: none
-    // Attributes of OSCQuery that pxs-core does not serve yet (see oscQueryAttributes() in oscquery.h): declared so that the whole
+    // Attributes of OSCQuery that pxs-core does not serve yet (see oscquery::attributes() in oscquery/description.h): declared so that the whole
     // list is in one place. Implement each when an application needs it: serve it in describe(), read it in the clients, test it.
     bool critical = false;                  // CRITICAL: a write to it must not be lost (the proposal says: sent over TCP)
     bool html = false;                      // HTML: the node can be fetched as an HTML page

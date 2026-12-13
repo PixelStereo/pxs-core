@@ -8,15 +8,15 @@
 #include <string>
 #include <vector>
 
-namespace pxs::core::tree {
+namespace pxs::core::oscquery {
 
 // The description of a node and of everything below it (FULL_PATH, CONTENTS, ACCESS, TYPE, VALUE, RANGE, STEP_SIZE, CLIPMODE, DESCRIPTION,
 // EXTENDED_TYPE, UNIT, DEFAULT_VALUE, TAGS, PXS_LOCKED and the node's own attributes); "{}" when there is no such node.
-std::string describeJson(const Tree &tree, const std::string &path = "/");
+std::string describeJson(const tree::Tree &tree, const std::string &path = "/");
 
 // One attribute of a node (?VALUE, ?TYPE…): false when there is no such node. `out` is "{}" when the node has no value for it (the
 // HTTP answer is then 204), else `{"NAME": value}`. The name is matched in upper case.
-bool attributeJson(const Tree &tree, const std::string &path, const std::string &name, std::string &out);
+bool attributeJson(const tree::Tree &tree, const std::string &path, const std::string &name, std::string &out);
 
 // A value as OSCQuery writes it, by the type tag of its argument: numbers, strings, a colour ('r') as #RRGGBBAA, a switch as a
 // boolean, null for what has no description (N, I, blob, MIDI).
@@ -27,12 +27,12 @@ std::string valuesJson(const std::string &type, const ValueList &values);
 // Every attribute of the OSCQuery proposal, and whether pxs serves it. The ones marked false are declared so that the whole list is in
 // one place: implement each when an application needs it (a field on Node, served by describeJson, read by the clients, tested),
 // then mark it true. FULL_PATH, CONTENTS, TYPE and ACCESS are the ones a client cannot do without; the others are optional.
-struct OscQueryAttribute {
+struct Attribute {
     const char *name;
     bool served;
     const char *note;
 };
-const std::vector<OscQueryAttribute> &oscQueryAttributes();
+const std::vector<Attribute> &attributes();
 
 // The attributes a pxs server supports, as the EXTENSIONS of HOST_INFO (a JSON object: name -> true).
 std::string defaultExtensionsJson();
@@ -41,4 +41,4 @@ std::string defaultExtensionsJson();
 std::string hostInfoJson(const std::string &name, int oscPort, const std::string &extensionsJson = defaultExtensionsJson(),
                          const std::string &moreJson = "{}");
 
-} // namespace pxs::core::tree
+} // namespace pxs::core::oscquery

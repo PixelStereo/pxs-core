@@ -6,6 +6,12 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Breaking
+- OSCQuery lives in one place. `tree/oscquery.h`, `tree/oscquery_server.h` and `tree/remote.h` moved to `oscquery/description.h`, `oscquery/answer.h`
+  and `oscquery/remote.h`, their symbols from `core::tree` to `core::oscquery` (`describeJson`, `attributeJson`, `valueJson`, `valuesJson`,
+  `answerRequest`, `splitTarget`, `originAllowed`, `parseCommand`, `RemoteTree`, `RemoteNode`, `valueAnswer`, `remoteNodeJson`,
+  `isMomentaryAction`; `OscQueryAttribute` and `oscQueryAttributes()` are now `Attribute` and `attributes()`), and into the `pxs-core::oscquery`
+  target, which now also links `pxs-core::tree`; `pxs-core::tree_osc` keeps the OSC dispatch and `osc_bridge.h`.
+- `animation::Player::filterKey` and `signal` take a `Player::Key` (holder, animation, track, part) instead of a string.
 - `pxs/core/tree/tree.h`, the compatibility umbrella, is gone: include `tree/model.h` (Tree, Node), `tree/parameter.h` (Parameter, ParamInfo) and
   `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
 

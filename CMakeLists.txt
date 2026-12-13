@@ -94,9 +94,8 @@ pxs_core_module(tree_model
 target_link_libraries(pxs_core_tree_model PUBLIC pxs-core::value)
 
 pxs_core_module(tree_osc
-    SOURCES src/tree_dispatch.cpp src/tree_osc_bridge.cpp src/tree_oscquery.cpp src/tree_oscquery_server.cpp src/tree_remote.cpp
-    HEADERS include/pxs/core/tree/osc_bridge.h include/pxs/core/tree/oscquery.h
-            include/pxs/core/tree/oscquery_server.h include/pxs/core/tree/remote.h)
+    SOURCES src/tree_dispatch.cpp src/tree_osc_bridge.cpp
+    HEADERS include/pxs/core/tree/osc_bridge.h)
 target_include_directories(pxs_core_tree_osc SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_tree_osc PUBLIC pxs-core::tree_model pxs-core::osc)
 
@@ -174,7 +173,7 @@ target_include_directories(pxs_core_c PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_include_directories(pxs_core_c PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(pxs_core_c PUBLIC pxs-core::tree pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
+target_link_libraries(pxs_core_c PUBLIC pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
 target_include_directories(pxs_core_c SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 pxs_core_harden(pxs_core_c)
 option(PXS_CORE_BUILD_SHARED_C "Also build libpxs_c, the C interface as a shared library (for dart:ffi, Android, desktop)" OFF)
@@ -187,7 +186,7 @@ if(PXS_CORE_BUILD_SHARED_C)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_include_directories(pxs_c PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-    target_link_libraries(pxs_c PRIVATE pxs-core::tree pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
+    target_link_libraries(pxs_c PRIVATE pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
     target_include_directories(pxs_c SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     pxs_core_harden(pxs_c)
     # Only the pxs_* functions are exported, not the C++ of the modules behind them
@@ -216,10 +215,11 @@ pxs_core_module(mdns
 
 # OSCQuery without its sockets: what a server and a client say and understand over HTTP, WebSocket and OSC
 pxs_core_module(oscquery
-    SOURCES src/oscquery_server.cpp src/oscquery_client.cpp
-    HEADERS include/pxs/core/oscquery/server.h include/pxs/core/oscquery/client.h)
+    SOURCES src/oscquery_description.cpp src/oscquery_answer.cpp src/oscquery_remote.cpp src/oscquery_server.cpp src/oscquery_client.cpp
+    HEADERS include/pxs/core/oscquery/description.h include/pxs/core/oscquery/answer.h include/pxs/core/oscquery/remote.h
+            include/pxs/core/oscquery/server.h include/pxs/core/oscquery/client.h)
 target_include_directories(pxs_core_oscquery SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
-target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree_osc pxs-core::websocket pxs-core::osc)
+target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree pxs-core::websocket pxs-core::osc)
 
 # The sockets, for an application without a toolkit: an event loop, the OSCQuery server and client, the mDNS announcement and
 # discovery. Everything above is pure; this one uses the platform's API (POSIX sockets on macOS and Linux, Winsock on Windows).

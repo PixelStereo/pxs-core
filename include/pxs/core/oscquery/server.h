@@ -2,8 +2,8 @@
 // An OSCQuery server without its sockets: what it reads from a TCP connection and writes back (HTTP, then the WebSocket of the
 // same port: LISTEN / IGNORE, binary OSC packets both ways), what its clients are told when the address space changes
 // (PATH_ADDED, PATH_REMOVED, PATH_CHANGED), and where the OSC feedback goes. The transport is the application's: pxs-core::net
-// (POSIX sockets) or the application's own. What the HTTP answers say is core::tree::answerRequest's.
-#include <pxs/core/tree/oscquery_server.h>
+// (POSIX sockets) or the application's own. What the HTTP answers say is core::answerRequest's.
+#include <pxs/core/oscquery/answer.h>
 #include <pxs/core/tree/model.h>
 #include <pxs/core/websocket/frame.h>
 
@@ -27,7 +27,7 @@ constexpr std::size_t kMaxConnections = 128;        // open connections, HTTP an
 constexpr int kHeaderMs = 10000;                    // a request that has not said what it wants by then is dropped
 
 struct ServerSettings {
-    tree::ServerInfo info;
+    ServerInfo info;
     bool cors = true;                       // a web page of another site may read the answers
     // This machine's addresses, as text: pages served by it may open a WebSocket. Asked at each upgrade.
     std::function<std::vector<std::string>()> ownAddresses;
@@ -38,8 +38,8 @@ struct ServerSettings {
 std::string serviceExtensionsJson();
 
 // The HTTP answer to a request line's method and target
-tree::HttpAnswer answer(const tree::Tree &tree, const ServerSettings &settings, std::string_view method, std::string_view target);
-std::string httpResponse(const tree::HttpAnswer &answer, bool cors, bool head);
+HttpAnswer answer(const tree::Tree &tree, const ServerSettings &settings, std::string_view method, std::string_view target);
+std::string httpResponse(const HttpAnswer &answer, bool cors, bool head);
 
 // One TCP connection
 class ServerConnection {

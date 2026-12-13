@@ -3,8 +3,8 @@
 #include <pxs/core/animation/animation.h>
 #include <pxs/core/device/device.h>
 #include <pxs/core/oscquery/client.h>
+#include <pxs/core/oscquery/remote.h>
 #include <pxs/core/tree/preset.h>
-#include <pxs/core/tree/remote.h>
 
 #include "check.h"
 
@@ -28,7 +28,7 @@ std::string node(const std::string &field)
 
 void aRemoteTreeRefusesWhatIsTooDeep()
 {
-    tree::RemoteTree t;
+    oscquery::RemoteTree t;
     CHECK(t.load(node(R"("VALUE":[1.5])"))); // the shallow one still loads
     CHECK(t.load(node(R"("VALUE":)" + nested(40, "1")))); // and so does a reasonable nesting
     CHECK(!t.load(node(R"("VALUE":)" + nested(kDeep))));

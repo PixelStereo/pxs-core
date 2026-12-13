@@ -2,8 +2,8 @@
 
 #include "detail/text.h"
 
+#include <pxs/core/oscquery/description.h>
 #include <pxs/core/tree/osc_bridge.h>
-#include <pxs/core/tree/oscquery.h>
 
 #include <nlohmann/json.hpp>
 
@@ -43,7 +43,7 @@ std::string refusal(int status) { return "HTTP/1.1 " + statusLine(status) + "\r\
 
 std::string serviceExtensionsJson()
 {
-    Json e = Json::parse(tree::defaultExtensionsJson(), nullptr, false);
+    Json e = Json::parse(defaultExtensionsJson(), nullptr, false);
     if (!e.is_object()) e = Json::object();
     e["LISTEN"] = true; // the WebSocket of the same port (IGNORE comes with it)
     e["PATH_CHANGED"] = true;
@@ -52,13 +52,13 @@ std::string serviceExtensionsJson()
     return e.dump();
 }
 
-tree::HttpAnswer answer(const tree::Tree &t, const ServerSettings &settings, std::string_view method, std::string_view target)
+HttpAnswer answer(const tree::Tree &t, const ServerSettings &settings, std::string_view method, std::string_view target)
 {
     if (settings.beforeAnswer && (method == "GET" || method == "HEAD")) settings.beforeAnswer();
-    return tree::answerRequest(t, settings.info, method, target);
+    return answerRequest(t, settings.info, method, target);
 }
 
-std::string httpResponse(const tree::HttpAnswer &a, bool cors, bool head)
+std::string httpResponse(const HttpAnswer &a, bool cors, bool head)
 {
     std::string out = "HTTP/1.1 " + statusLine(a.status) + "\r\nConnection: close\r\n";
     if (cors) out += "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n";
@@ -70,7 +70,7 @@ std::string httpResponse(const tree::HttpAnswer &a, bool cors, bool head)
 
 void ServerConnection::command(std::string_view json)
 {
-    const tree::Command parsed = tree::parseCommand(json);
+    const Command parsed = parseCommand(json);
     if (parsed.command == "LISTEN" && !parsed.data.empty() && (m_listening.count(parsed.data) || m_listening.size() < kMaxListening))
         m_listening[parsed.data] = {};
     else if (parsed.command == "IGNORE")
@@ -129,7 +129,7 @@ ServerConnection::Input ServerConnection::receive(const std::uint8_t *data, std:
             const std::string key = header("sec-websocket-key");
             const std::vector<std::string> own = settings.ownAddresses ? settings.ownAddresses() : std::vector<std::string>();
             const int status = method != "GET" || key.empty()                        ? 400
-                               : !tree::originAllowed(header("origin"), own)         ? 403
+                               : !originAllowed(header("origin"), own)         ? 403
                                : !mayUpgrade                                          ? 503
                                                                                       : 101;
             if (status != 101) {
@@ -141,7 +141,7 @@ ServerConnection::Input ServerConnection::receive(const std::uint8_t *data, std:
                                  websocket::acceptKey(key) + "\r\n\r\n");
             m_websocket = out.upgraded = true;
         } else {
-            tree::HttpAnswer a;
+            HttpAnswer a;
             if (request.size() < 2) a.status = 400;
             else a = answer(t, settings, method, request[1]);
             detail::append(out.send, httpResponse(a, settings.cors, method == "HEAD"));
@@ -273,7 +273,7 @@ std::vector<std::string> PathChanges::take(const tree::Tree &t)
         if (pending[k].second == tree::Tree::Change::Updated) {
             out.push_back(dump(Json{{"COMMAND", "PATH_CHANGED"}, {"DATA", path}}));
         } else if (pending[k].second == tree::Tree::Change::Added) {
-            Json node = Json::parse(tree::describeJson(t, path), nullptr, false);
+            Json node = Json::parse(describeJson(t, path), nullptr, false);
             if (!node.is_object() || node.empty()) continue; // gone again before it was said
             node["COMMAND"] = "PATH_ADDED";
             node["DATA"] = path;

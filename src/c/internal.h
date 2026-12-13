@@ -6,14 +6,14 @@
 #include <pxs/core/dmx/frame.h>
 #include <pxs/core/filter/filter.h>
 #include <pxs/core/interaction/runner.h>
-#include <pxs/core/physics/physics.h>
 #include <pxs/core/midi/message.h>
 #include <pxs/core/osc/codec.h>
-#include <pxs/core/tree/oscquery_server.h>
+#include <pxs/core/oscquery/answer.h>
+#include <pxs/core/oscquery/remote.h>
+#include <pxs/core/physics/physics.h>
+#include <pxs/core/tree/model.h>
 #include <pxs/core/tree/osc_bridge.h>
 #include <pxs/core/tree/preset.h>
-#include <pxs/core/tree/remote.h>
-#include <pxs/core/tree/model.h>
 #include <pxs/core/version.h>
 #include <pxs/core/websocket/frame.h>
 
@@ -30,6 +30,7 @@
 
 namespace core = pxs::core;
 namespace tree = pxs::core::tree;
+namespace oscquery = pxs::core::oscquery;
 
 // No exception crosses the boundary: every entry point runs its body here.
 #define PXS_TRY(failure, ...)           \
@@ -44,7 +45,7 @@ struct pxs_osc_packet {
 };
 
 struct pxs_remote {
-    tree::RemoteTree tree;
+    oscquery::RemoteTree tree;
 };
 
 struct pxs_filter_chain {

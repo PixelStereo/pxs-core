@@ -1,5 +1,5 @@
-#include <pxs/core/tree/oscquery.h>
-#include <pxs/core/tree/remote.h>
+#include <pxs/core/oscquery/description.h>
+#include <pxs/core/oscquery/remote.h>
 
 #include "json_bounded.h"
 
@@ -9,7 +9,8 @@
 #include <cmath>
 #include <cctype>
 
-namespace pxs::core::tree {
+namespace pxs::core::oscquery {
+using namespace tree;
 
 namespace {
 
@@ -363,4 +364,4 @@ std::string remoteNodeJson(const RemoteTree &tree, const std::string &path)
     return o.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
-} // namespace pxs::core::tree
+} // namespace pxs::core::oscquery

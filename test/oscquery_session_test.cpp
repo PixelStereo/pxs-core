@@ -125,7 +125,7 @@ static void client()
     CHECK(info && info->name == "x" && info->oscPort == 9000 && info->wsPort == 5000 && info->listen);
     CHECK(!parseHostInfo("[]", 1));
 
-    tree::RemoteNode node;
+    RemoteNode node;
     node.path = "/a";
     node.type = "i[fT]s";
     node.access = 3;
@@ -148,7 +148,7 @@ static void client()
     const ValueList expected{-100.f, 320.f};
     CHECK(point && point->message.types == "ff" && point->told == expected);
     CHECK(point && fromMessage(point->message) == expected);
-    tree::RemoteNode go;
+    RemoteNode go;
     go.path = "/go";
     go.access = 2;
     CHECK(isMomentaryAction(go));

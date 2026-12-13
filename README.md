@@ -37,13 +37,13 @@ them without `net`.
 | `pxs-core::device` | `pxs/core/device/device.h` | the devices an application drives (OSCQuery, OSC, DMX 8 or 16 bits, MIDI): their addresses and ranges, ids kept across launches, JSON, and what a value is on each wire |
 | `pxs-core::value` | `pxs/core/value.h` | `Value`: the closed set of types of the address space (bool, ints, floats, string, vec2/3/4, blob) and its conversions |
 | `pxs-core::tree_model` | `pxs/core/tree/model.h`, `bind.h` | local namespace, typed C++ bindings and grouped structural notifications |
-| `pxs-core::tree_osc` | `pxs/core/tree/oscquery.h`, `osc_bridge.h`, `remote.h` | OSC and OSCQuery projection of the model |
+| `pxs-core::tree_osc` | `pxs/core/tree/osc_bridge.h` | OSC applied to the model: pattern dispatch, OSC feedback, the two vocabularies of a value |
 | `pxs-core::show_control` | `pxs/core/tree/parameter.h`, `preset.h` | parameter policy, presets and playback |
-| `pxs-core::tree` | `pxs/core/tree/model.h`, `parameter.h` | the address space: `Tree`, `Node`, `Parameter` (parameters, actions, signals), OSC applied to it, locks, observers; the OSCQuery JSON of a tree (`oscquery.h`) presets (`preset.h`) and what an OSCQuery server answers to a request (`oscquery_server.h`) |
+| `pxs-core::tree` | `pxs/core/tree/model.h`, `parameter.h` | the address space: `Tree`, `Node`, `Parameter` (parameters, actions, signals), OSC applied to it, locks, observers; presets (`preset.h`) |
 | `pxs-core::timecode` | `pxs/core/timecode/timecode.h`, `clock.h`, `router.h` | SMPTE timecode (24, 25, 29.97 drop frame, 30), LTC and MTC, a clock made here or following what comes in, and the router of the outputs (the MIDI ports and audio devices are the application's) |
 | `pxs-core::audio` | `pxs/core/audio/audio.h` | optional (`PXS_CORE_BUILD_AUDIO`): the sound cards of the system through [miniaudio](https://github.com/mackron/miniaudio) (public domain or MIT-0): list the devices, open an input or an output (32-bit float), a lock-free ring between a device's callback and another clock |
 | `pxs-core::mdns` | `pxs/core/mdns/mdns.h` | DNS-SD over multicast DNS: the packets, what announces and what finds |
-| `pxs-core::oscquery` | `pxs/core/oscquery/server.h`, `client.h` | OSCQuery without its sockets: HTTP and the WebSocket of a server (LISTEN, PATH_ADDED / REMOVED), a client's writes, values and polling |
+| `pxs-core::oscquery` | `pxs/core/oscquery/description.h`, `answer.h`, `remote.h`, `server.h`, `client.h` | OSCQuery without its sockets: what a tree says of itself as JSON, what a server answers to a request, the tree of a remote device, HTTP and the WebSocket of a server (LISTEN, PATH_ADDED / REMOVED), a client's writes, values and polling |
 | `pxs-core::net` | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h` | the sockets: an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
 | `pxs-core::c` | `pxs/c/pxs.h` | the C interface to the wire formats, the tree, filters, interactions and physics (for `dart:ffi` and other runtimes), also as a shared library: [docs/c-api.md](docs/c-api.md) |
 | `pxs-core::feed` | `pxs/core/feed/change_feed.h` | header-only observer of changes (the OSC feedback), lock-free, safe to destroy after `ignore` |
