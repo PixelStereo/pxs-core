@@ -138,6 +138,13 @@ static void client()
     CHECK(!planWrite(node, {Value(1)}));
     node.access = 1;
     CHECK(!planWrite(node, {Value(2.6), Value(1), Value(false), Value("hi")}));
+    node.type = "ff";
+    CHECK(!planWrite(node, {Vec2{-100, 320}}));
+    node.access = 3;
+    auto point = planWrite(node, {Vec2{-100, 320}});
+    const ValueList expected{-100.f, 320.f};
+    CHECK(point && point->message.types == "ff" && point->told == expected);
+    CHECK(point && fromMessage(point->message) == expected);
     tree::RemoteNode go;
     go.path = "/go";
     go.access = 2;

@@ -8,6 +8,44 @@ namespace {
 using Change = Tree::Change;
 using Log = std::vector<std::pair<std::string, Change>>;
 
+struct Cursor {
+    float angle{};
+    Vec2 position{};
+    static void describe(Builder<Cursor> &b)
+    {
+        b.field("angle", &Cursor::angle);
+        b.field("position", &Cursor::position).range(-500, 500).byDefault(Vec2{-20, 40}).unit = "distance.m";
+    }
+};
+
+void positions()
+{
+    Tree t;
+    Cursor cursor;
+    auto binding = tree::bind(t, "/cursor", cursor);
+    CHECK(binding);
+    auto *node = t.find("/cursor/position");
+    CHECK(node && node->type == "ff" && node->range.size() == 2 && node->unit.size() == 2);
+    CHECK(t.write("/cursor/angle", {90.f}) == WriteResult::Changed && cursor.angle == 90.f);
+    int events = 0;
+    t.addObserver([&](const Node &, const ValueList &) { ++events; });
+    CHECK(t.write("/cursor/position", {125.f, -80.f}) == WriteResult::Changed);
+    CHECK(t.write("/cursor/position", {Vec2{125, -80}}) == WriteResult::Unchanged);
+    CHECK(t.write("/cursor/position", {42.f}) == WriteResult::Rejected);
+    CHECK(t.write("/cursor/position", {42.f, "1"}) == WriteResult::Rejected);
+    CHECK(t.write("/cursor/position", {42.f, std::numeric_limits<float>::infinity()}) == WriteResult::Rejected);
+    CHECK(events == 1 && cursor.position[0] == 125 && cursor.position[1] == -80);
+    CHECK(t.write("/cursor/position", {-600.f, 750.f}) == WriteResult::Changed);
+    CHECK(cursor.position[0] == -500 && cursor.position[1] == 500);
+    CHECK(t.reset("/cursor/position"));
+    CHECK(cursor.position[0] == -20 && cursor.position[1] == 40);
+    Declaration d("/invalid");
+    Builder<Cursor> builder(d, d.path(), cursor);
+    builder.field("position", &Cursor::position).range(-100, 100).byDefault(Vec2{0, 101});
+    auto bad = std::move(d).mount(t);
+    CHECK(!bad && !t.find("/invalid"));
+}
+
 void observers()
 {
     Tree t;
@@ -218,6 +256,7 @@ void bindings()
 
 int main()
 {
+    positions();
     observers();
     batches();
     invariants();

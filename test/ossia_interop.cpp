@@ -2,6 +2,7 @@
 #include <ossia-cpp/ossia-cpp98.hpp>
 #include <pxs/core/net/server.h>
 #include <pxs/core/net/client.h>
+#include <pxs/core/tree/bind.h>
 #include <chrono>
 #include <cstdio>
 #include <future>
@@ -19,7 +20,8 @@ static void pxsClient()
     auto gain = root.create_float("gain");
     gain.set_min(0.f).set_max(1.f).set_unit("distance.m").set_description("Distance");
     gain.set_value_step_size(0.125).set_value(0.25f);
-    root.create_vec2f("point").set_value(opp::value::vec2f{{0.25f, 0.75f}});
+    auto xy = root.create_vec2f("point");
+    xy.set_value(opp::value::vec2f{{0.25f, 0.75f}});
     net::Loop loop;
     net::OscQueryClient client(loop);
     client.failed = [](const auto &error) { std::fprintf(stderr, "%s\n", error.c_str()); };
@@ -35,10 +37,15 @@ static void pxsClient()
         REQUIRE(n->toParamInfo(&info) && !info.unbounded && info.min == 0 && info.max == 1);
         REQUIRE(n->step == 0.125 && n->description == "Distance");
         REQUIRE(!n->unit.empty() && n->unit.front() == "distance.m");
-        REQUIRE(point->value.size() == 2 && point->value[1].number() == 0.75);
+        REQUIRE(point->value.size() == 2 && point->value[1].number() == (i ? -50.0 : 0.75));
         const float target = i == 0 ? 0.5f : 0.75f;
         REQUIRE(client.write("/gain", {target}));
         REQUIRE(loop.runUntil([&] { return gain.get_value().to_float() == target; }, 3000));
+        REQUIRE(client.write("/point", {Vec2{target * 200, -target * 100}}));
+        REQUIRE(loop.runUntil([&] {
+            auto pos = xy.get_value().to_vec2f();
+            return pos[0] == target * 200 && pos[1] == -target * 100;
+        }, 3000));
         root.create_float("added").set_value(target);
         client.refresh();
         REQUIRE(loop.runUntil([&] { return client.tree().find("/added"); }, 3000));
@@ -67,10 +74,12 @@ static void ossiaClient()
         value = float(*v.front().number());
         return true;
     };
-    auto &point = t.add("/point");
-    point.type = "ff";
-    point.access = 1;
-    point.get = [] { return ValueList{0.25f, 0.75f}; };
+    struct Cursor {
+        Vec2 point{0.25f, 0.75f};
+        static void describe(tree::Builder<Cursor> &b) { b.field("point", &Cursor::point); }
+    } cursor;
+    auto binding = tree::bind(t, "/cursor", cursor);
+    REQUIRE(binding);
     net::OscService server(loop, t, "PxsFixture");
     net::ServiceOptions options;
     options.localOnly = true;
@@ -86,14 +95,15 @@ static void ossiaClient()
             REQUIRE(remote.get_unit() == "distance.m");
             REQUIRE(remote.get_min().to_float() == 0 && remote.get_max().to_float() == 1);
             REQUIRE(remote.get_value_step_size() == 0.125);
-            auto pair = root.find_child("point");
+            auto pair = root.find_child("cursor").find_child("point");
             REQUIRE(pair && pair.get_value().is_vec2f());
-            REQUIRE(pair.get_value().to_vec2f()[1] == 0.75f);
+            REQUIRE(pair.get_value().to_vec2f()[1] == (target == 0.5f ? 0.75f : -50.f));
+            pair.set_value(opp::value::vec2f{{target * 200, -target * 100}});
             remote.set_value(target);
         });
         REQUIRE(loop.runUntil([&] { return mirror.wait_for(0ms) == std::future_status::ready; }, 15000));
         mirror.get();
-        REQUIRE(loop.runUntil([&] { return value == target; }, 3000));
+        REQUIRE(loop.runUntil([&] { return value == target && cursor.point[0] == target * 200 && cursor.point[1] == -target * 100; }, 3000));
     }
 }
 

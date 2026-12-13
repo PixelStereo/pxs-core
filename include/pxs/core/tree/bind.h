@@ -100,6 +100,23 @@ std::optional<T> convert(const Value &value)
     }
     return {};
 }
+
+inline std::optional<Vec2> position(const ValueList &args)
+{
+    if (args.size() == 1) {
+        if (auto v = args.front().get<Vec2>(); v && std::isfinite((*v)[0]) && std::isfinite((*v)[1]))
+            return *v;
+    }
+    if (args.size() != 2) return {};
+    Vec2 result{};
+    for (size_t i = 0; i < result.size(); ++i) {
+        if (args[i].is<bool>() || args[i].is<std::string>()) return {};
+        auto component = convert<float>(args[i]);
+        if (!component) return {};
+        result[i] = *component;
+    }
+    return result;
+}
 } // namespace binding_detail
 
 template<class T>
@@ -113,14 +130,27 @@ public:
     Declaration::Entry &property(const std::string &name, Get get, Set set)
     {
         using V = std::remove_cvref_t<std::invoke_result_t<Get, T &>>;
-        auto &e = entry(name, Kind::Parameter, std::string(1, binding_detail::tag<V>()));
-        e.get = [obj = &m_object, get] { return ValueList{Value(std::invoke(get, *obj))}; };
-        e.set = [obj = &m_object, set](const ValueList &args) {
-            if (args.size() != 1) return false;
-            auto v = binding_detail::convert<V>(args.front());
-            return v && std::invoke(set, *obj, *v);
-        };
-        return e;
+        if constexpr (std::same_as<V, Vec2>) {
+            auto &e = entry(name, Kind::Parameter, "ff");
+            e.get = [obj = &m_object, get] {
+                const auto v = std::invoke(get, *obj);
+                return ValueList{v[0], v[1]};
+            };
+            e.set = [obj = &m_object, set](const ValueList &args) {
+                auto v = binding_detail::position(args);
+                return v && std::invoke(set, *obj, *v);
+            };
+            return e;
+        } else {
+            auto &e = entry(name, Kind::Parameter, std::string(1, binding_detail::tag<V>()));
+            e.get = [obj = &m_object, get] { return ValueList{Value(std::invoke(get, *obj))}; };
+            e.set = [obj = &m_object, set](const ValueList &args) {
+                if (args.size() != 1) return false;
+                auto v = binding_detail::convert<V>(args.front());
+                return v && std::invoke(set, *obj, *v);
+            };
+            return e;
+        }
     }
 
     template<class V>
