@@ -2497,7 +2497,8 @@ final class pxs_value extends ffi.Struct {
 /// A node declared by hand, of any arguments: a point ("ff"), a colour ("fff"), a text with its keys, with a range per argument, a default, and the
 /// way to read and write its values. `get` fills up to `capacity` values and says how many in `*count` (a string a value points to stays valid
 /// until the next call of `get` or `set` of this node); `set` takes the values written (one per argument) and returns 0 when it took them. A
-/// node with a value may hold other nodes (add them at their own paths).
+/// node with a value may hold other nodes (add them at their own paths). Every address declared (a node, a parameter, an action, a signal) is
+/// absolute and has a name: the root cannot be declared. PXS_ERR_ARGUMENT for one that is not, and for an `access` other than 0 to 3.
 typedef pxs_values_get_fn =
     ffi.Pointer<ffi.NativeFunction<pxs_values_get_fnFunction>>;
 typedef pxs_values_get_fnFunction =
