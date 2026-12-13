@@ -170,7 +170,19 @@ private:
         std::optional<bool> actionMet; // an Action: whether its conditions held at the last value (none: no value yet)
     };
     struct Audio;
+    struct Arrival { // what a Mapping's source gave in a frame
+        bool fresh = false;  // a value came
+        unsigned rises = 0;  // a Trigger target: the edges up to fire
+    };
 
+    void followAdsrControls();
+    void actionValues(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, std::vector<double> &values);
+    void stepAction(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, std::vector<double> &values);
+    void stepPoint(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt);
+    void stepMapping(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt);
+    Arrival readSource(const Interaction &it, Run &run, const std::vector<Event> &events, Audio &audio, double dt, const Info *target);
+    void writeColor(const Interaction &it, Run &run, const std::optional<double> &out);
+    void writeTarget(const Interaction &it, Run &run, const Info &target, double out, unsigned rises);
     void stepGraph(double dt, const std::vector<Event> &events, Audio &audio);
     void push(const Event &e); // m_eventsMutex held
 
