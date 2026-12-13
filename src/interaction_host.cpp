@@ -19,20 +19,29 @@ OnsetFlux Host::audioFlux(bool) { return {}; }
 bool Host::adsr(const std::string &, std::array<double, 4> *) const { return false; }
 void Host::fired(std::uint64_t, bool) {}
 
+namespace {
+
+// What a number means for the declared type of its target; an action takes none.
+Value eventValue(const Info &declared, double v)
+{
+    switch (declared.type) {
+    case Info::Type::Bool: return Value(v >= 0.5);
+    case Info::Type::Choice:
+        if (declared.choices.empty()) return Value(std::string());
+        return Value(declared.choices[std::size_t(std::clamp(int(std::lround(v)), 0, int(declared.choices.size()) - 1))]);
+    default: return declared.isNumber() ? Value(v) : Value();
+    }
+}
+
+} // namespace
+
 bool Host::setEventValue(std::uint64_t holder, const std::string &path, double v)
 {
     if (holder && !writable(holder)) return false;
     Info declared;
     if (!info(holder, path, &declared)) return false;
     if (!(declared.access & Info::Write) || declared.type == Info::Type::Text) return false;
-    Value value; // an action: none
-    if (declared.type == Info::Type::Bool) value = Value(v >= 0.5);
-    else if (declared.type == Info::Type::Choice) {
-        if (!declared.choices.empty())
-            value = Value(declared.choices[std::size_t(std::clamp(int(std::lround(v)), 0, int(declared.choices.size()) - 1))]);
-        else value = Value(std::string());
-    } else if (declared.isNumber()) value = Value(v);
-    const bool wrote = write(holder, path, value);
+    const bool wrote = write(holder, path, eventValue(declared, v));
     if (wrote && holder) written(holder, path); // a fade running on it lets go
     return wrote;
 }
