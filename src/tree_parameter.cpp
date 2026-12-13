@@ -182,7 +182,7 @@ bool Parameter::setValue(const Value &v)
 Parameter &Parameter::domains(std::vector<ComponentDomain> domains)
 {
     if (!m_info.components() || domains.size() != m_info.components()
-        || !std::ranges::all_of(domains, &ComponentDomain::valid))
+        || !std::all_of(domains.begin(), domains.end(), &ComponentDomain::valid))
         throw std::invalid_argument("Invalid component domains for " + m_info.path);
     m_info.domains = std::move(domains);
     return *this;
