@@ -84,8 +84,22 @@ static void hostile()
     CHECK_EQ(hostLabel(""), std::string("pxs-host"));
 }
 
+// A packet is believed only from the link of one of our interfaces (RFC 6762 section 11)
+void sourceOnTheLink()
+{
+    const std::uint32_t me = 0xC0A80105, mask = 0xFFFFFF00; // 192.168.1.5/24
+    CHECK(onLink(0xC0A80142, me, mask));                    // 192.168.1.66
+    CHECK(onLink(me, me, mask));
+    CHECK(!onLink(0xC0A80201, me, mask)); // 192.168.2.1
+    CHECK(!onLink(0x08080808, me, mask)); // 8.8.8.8
+    CHECK(!onLink(0x08080808, me, 0));    // an interface without a netmask matches nothing
+    CHECK(onLink(0x0A000002, 0x0A000001, 0xFFFFFFFF) == false); // a /32 is only itself
+    CHECK(onLink(0x0A000001, 0x0A000001, 0xFFFFFFFF));
+}
+
 int main()
 {
+    sourceOnTheLink();
     exchange();
     hostile();
     return pxs_test::finish("mdns");

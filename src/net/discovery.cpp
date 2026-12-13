@@ -17,14 +17,32 @@ namespace {
 
 constexpr std::uint32_t kGroup = 0xE00000FB; // 224.0.0.251
 
-// The running multicast interfaces' IPv4 addresses, the loopback among them when asked
-std::vector<std::uint32_t> interfaces(bool multicastOnly)
+struct Interface {
+    std::uint32_t address = 0, netmask = 0;
+};
+
+std::vector<std::uint32_t> addressesOf(const std::vector<Interface> &list)
+{
+    std::vector<std::uint32_t> out;
+    out.reserve(list.size());
+    for (const Interface &i : list) out.push_back(i.address);
+    return out;
+}
+
+bool onALink(const std::vector<Interface> &list, std::uint32_t source)
+{
+    return mdns::isLoopback(source) ||
+           std::any_of(list.begin(), list.end(), [source](const Interface &i) { return mdns::onLink(source, i.address, i.netmask); });
+}
+
+// The running multicast interfaces' IPv4 addresses and netmasks, the loopback among them when asked
+std::vector<Interface> interfaces(bool multicastOnly)
 {
     startNetwork();
-    std::vector<std::uint32_t> out;
-    const auto add = [&out, multicastOnly](const sockaddr *address) {
+    std::vector<Interface> out;
+    const auto add = [&out, multicastOnly](const sockaddr *address, std::uint32_t netmask) {
         const std::uint32_t a = ntohl(reinterpret_cast<const sockaddr_in *>(address)->sin_addr.s_addr);
-        if (multicastOnly || !mdns::isLoopback(a)) out.push_back(a);
+        if (multicastOnly || !mdns::isLoopback(a)) out.push_back({a, netmask});
     };
 #ifdef _WIN32
     ULONG size = 16 * 1024;
@@ -40,7 +58,10 @@ std::vector<std::uint32_t> interfaces(bool multicastOnly)
         if (i->OperStatus != IfOperStatusUp) continue;
         if (multicastOnly ? (i->Flags & IP_ADAPTER_NO_MULTICAST) != 0 : i->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
         for (auto *u = i->FirstUnicastAddress; u; u = u->Next)
-            if (u->Address.lpSockaddr->sa_family == AF_INET) add(u->Address.lpSockaddr);
+            if (u->Address.lpSockaddr->sa_family == AF_INET) {
+                const unsigned prefix = std::min<unsigned>(u->OnLinkPrefixLength, 32);
+                add(u->Address.lpSockaddr, prefix ? ~std::uint32_t(0) << (32 - prefix) : 0);
+            }
     }
 #else
     ifaddrs *list = nullptr;
@@ -50,7 +71,7 @@ std::vector<std::uint32_t> interfaces(bool multicastOnly)
         const unsigned flags = i->ifa_flags;
         if (!(flags & IFF_UP) || !(flags & IFF_RUNNING)) continue;
         if (multicastOnly ? !(flags & IFF_MULTICAST) : (flags & IFF_LOOPBACK) != 0) continue;
-        add(i->ifa_addr);
+        add(i->ifa_addr, i->ifa_netmask ? ntohl(reinterpret_cast<const sockaddr_in *>(i->ifa_netmask)->sin_addr.s_addr) : 0);
     }
     ::freeifaddrs(list);
 #endif
@@ -81,8 +102,8 @@ Fd openMulticast(std::vector<std::uint32_t> &joined, std::string &error)
         return setOption(fd.get(), IPPROTO_IP, IP_ADD_MEMBERSHIP, m);
     };
     joined.clear();
-    for (std::uint32_t iface : interfaces(true))
-        if (join(iface)) joined.push_back(iface);
+    for (const Interface &iface : interfaces(true))
+        if (join(iface.address)) joined.push_back(iface.address);
     if (joined.empty() && !join(0)) {
         error = systemError();
         return {};
@@ -121,7 +142,7 @@ template <class Each> void readDatagrams(Handle fd, Each each)
 
 } // namespace
 
-std::vector<std::uint32_t> localAddresses() { return interfaces(false); }
+std::vector<std::uint32_t> localAddresses() { return addressesOf(interfaces(false)); }
 
 std::string localHostName()
 {
@@ -160,7 +181,9 @@ bool Announcer::start(const std::string &instance, const std::vector<mdns::Servi
         State &state = *m_state;
         readDatagrams(state.fd.get(), [this, &state](const std::uint8_t *data, std::size_t size, const sockaddr_in &from) {
             if (!state.responder.asks(data, size)) return; // most of what is said on the network is not for us: no interface to look up for it
-            const auto a = state.responder.answer(data, size, ntohs(from.sin_port), localAddresses(), Loop::nowMs());
+            const auto links = interfaces(false);
+            if (!onALink(links, ntohl(from.sin_addr.s_addr))) return; // not from this link
+            const auto a = state.responder.answer(data, size, ntohs(from.sin_port), addressesOf(links), Loop::nowMs());
             if (!a) return;
             if (a->unicast) sendDatagram(state.fd.get(), a->packet.data(), a->packet.size(), from);
             else sendGroup(state.fd.get(), state.ifaces, a->packet, log);
@@ -189,6 +212,7 @@ struct Discovery::State {
     Loop &loop;
     Fd fd;
     std::vector<std::uint32_t> ifaces;
+    std::vector<Interface> links; // what is on this link, looked at again with each question
     mdns::Browser browser;
     std::string type;
     std::uint16_t port = 0;
@@ -216,9 +240,10 @@ bool Discovery::start(const std::string &serviceType)
             s.fd.reset();
             return false;
         }
-        s.ifaces = interfaces(true);
+        s.ifaces = addressesOf(interfaces(true));
     }
     s.port = boundPort(s.fd.get());
+    s.links = interfaces(false);
     s.run = std::make_shared<int>(0);
     const auto tell = [this](const std::vector<mdns::Browser::Event> &events) {
         const std::weak_ptr<int> run = m_state->run;
@@ -231,13 +256,15 @@ bool Discovery::start(const std::string &serviceType)
     s.loop.watch(s.fd.get(), [this, tell](bool readable, bool) {
         if (!readable) return;
         std::vector<mdns::Browser::Event> events;
-        readDatagrams(m_state->fd.get(), [this, &events](const std::uint8_t *data, std::size_t size, const sockaddr_in &) {
+        readDatagrams(m_state->fd.get(), [this, &events](const std::uint8_t *data, std::size_t size, const sockaddr_in &from) {
+            if (!onALink(m_state->links, ntohl(from.sin_addr.s_addr))) return; // not said on this link: not believed
             for (auto &e : m_state->browser.handle(data, size, Loop::nowMs())) events.push_back(std::move(e));
         });
         tell(events);
     });
     const auto ask = [this] {
         State &state = *m_state;
+        state.links = interfaces(false);
         // A legacy unicast query uses an ephemeral source port and a nonzero transaction ID
         sendGroup(state.fd.get(), state.ifaces, mdns::buildQuery(state.type, state.port == mdns::kPort ? 0 : 1), log);
     };

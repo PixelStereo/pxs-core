@@ -22,6 +22,12 @@ constexpr std::uint16_t TypeA = 1, TypePTR = 12, TypeTXT = 16, TypeSRV = 33, Typ
 std::string ipv4Text(std::uint32_t address);
 inline bool isLinkLocal(std::uint32_t a) { return (a >> 16) == 0xA9FE; } // 169.254.0.0/16
 inline bool isLoopback(std::uint32_t a) { return (a >> 24) == 127; }
+// Whether a packet's source is on the link of an interface (its address and netmask). RFC 6762 section 11: what comes from elsewhere
+// is not mDNS from this link, and is not answered or believed.
+inline bool onLink(std::uint32_t source, std::uint32_t address, std::uint32_t netmask)
+{
+    return netmask != 0 && (source & netmask) == (address & netmask);
+}
 
 struct Service {
     std::string type; // "_oscjson._tcp"
