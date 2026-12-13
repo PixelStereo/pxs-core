@@ -1,5 +1,7 @@
 #include <pxs/core/mdns/mdns.h>
 
+#include "detail/text.h"
+
 #include <algorithm>
 
 namespace pxs::core::mdns {
@@ -27,8 +29,6 @@ void put32(Bytes &b, std::uint32_t v)
 std::uint16_t u16(const std::uint8_t *p) { return std::uint16_t((p[0] << 8) | p[1]); }
 std::uint32_t u32(const std::uint8_t *p) { return (std::uint32_t(u16(p)) << 16) | u16(p + 2); }
 
-void append(Bytes &b, const Bytes &more) { b.insert(b.end(), more.begin(), more.end()); }
-
 void appendLabel(Bytes &b, std::string_view label)
 {
     const std::size_t n = std::min<std::size_t>(label.size(), 63);
@@ -39,19 +39,12 @@ void appendLabel(Bytes &b, std::string_view label)
 // A name already in its wire form, then type, class, ttl, and the data with its length
 void putRecord(Bytes &b, const Bytes &name, std::uint16_t type, std::uint16_t cls, std::uint32_t ttl, const Bytes &data)
 {
-    append(b, name);
+    detail::append(b, name);
     put16(b, type);
     put16(b, cls);
     put32(b, ttl);
     put16(b, std::uint16_t(data.size()));
-    append(b, data);
-}
-
-std::string lower(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
+    detail::append(b, data);
 }
 
 bool endsWith(const std::string &s, const std::string &end) { return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0; }
@@ -116,14 +109,14 @@ Bytes buildResponse(const std::string &instance, const std::string &host, const 
         const Bytes type = encodeName(s.type + ".local");
         Bytes full;
         appendLabel(full, instance); // one label whatever it holds (a dot, a version "1.2")
-        append(full, type);
+        detail::append(full, type);
 
         putRecord(records, type, TypePTR, ClassIN, ttl, full); // service type -> instance
         Bytes srv;
         put16(srv, 0); // priority
         put16(srv, 0); // weight
         put16(srv, s.port);
-        append(srv, hostName);
+        detail::append(srv, hostName);
         putRecord(records, full, TypeSRV, ClassIN | CacheFlush, ttl, srv);
         putRecord(records, full, TypeTXT, ClassIN | CacheFlush, ttl, Bytes(1, 0)); // empty TXT
         count = std::uint16_t(count + 3);
@@ -142,7 +135,7 @@ Bytes buildResponse(const std::string &instance, const std::string &host, const 
     put16(packet, count);
     put16(packet, 0);
     put16(packet, 0);
-    append(packet, records);
+    detail::append(packet, records);
     return packet;
 }
 
@@ -158,7 +151,7 @@ std::vector<std::string> parseQuestions(const std::uint8_t *p, std::size_t size,
         std::size_t next = 0;
         if (!readName(p, size, pos, name, next) || next + 4 > size) return {};
         pos = next + 4; // type, class
-        names.push_back(lower(std::move(name)));
+        names.push_back(detail::asciiLower(std::move(name)));
     }
     if (end) *end = pos;
     return names;
@@ -166,7 +159,7 @@ std::vector<std::string> parseQuestions(const std::uint8_t *p, std::size_t size,
 
 std::string hostLabel(std::string_view localHostName)
 {
-    std::string h = lower(std::string(localHostName));
+    std::string h = detail::asciiLower(std::string(localHostName));
     if (endsWith(h, ".local")) h.resize(h.size() - 6);
     h.erase(std::remove_if(h.begin(), h.end(), [](char c) { return !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'); }), h.end());
     if (h.empty()) h = "host";
@@ -176,12 +169,12 @@ std::string hostLabel(std::string_view localHostName)
 bool Responder::asked(const std::uint8_t *packet, std::size_t size, std::size_t *questionEnd) const
 {
     *questionEnd = 12;
-    const std::string host = lower(m_host) + ".local";
+    const std::string host = detail::asciiLower(m_host) + ".local";
     for (const std::string &name : parseQuestions(packet, size, questionEnd)) {
         if (name == host) return true;
         for (const Service &s : m_services) {
-            const std::string type = lower(s.type) + ".local";
-            if (name == type || name == lower(m_instance) + '.' + type) return true;
+            const std::string type = detail::asciiLower(s.type) + ".local";
+            if (name == type || name == detail::asciiLower(m_instance) + '.' + type) return true;
         }
     }
     return false;
@@ -269,13 +262,13 @@ Bytes buildQuery(const std::string &serviceType, std::uint16_t id)
     put16(q, 0);
     put16(q, 0);
     put16(q, 0);
-    append(q, encodeName(serviceType + ".local"));
+    detail::append(q, encodeName(serviceType + ".local"));
     put16(q, TypePTR);
     put16(q, ClassIN);
     return q;
 }
 
-Browser::Browser(const std::string &serviceType) : m_type(lower(serviceType) + ".local") {}
+Browser::Browser(const std::string &serviceType) : m_type(detail::asciiLower(serviceType) + ".local") {}
 
 void Browser::forget(const std::string &instance, std::vector<Event> &out)
 {
@@ -322,8 +315,8 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
         return names.size() >= kMaxInstances && !names.count(key);
     };
     for (const Record &r : parseResponse(packet, size)) {
-        if (r.type == TypePTR && lower(r.name) == m_type) {
-            const std::string key = lower(r.target);
+        if (r.type == TypePTR && detail::asciiLower(r.name) == m_type) {
+            const std::string key = detail::asciiLower(r.target);
             if (r.ttl == 0) { // goodbye
                 forget(key, out);
                 continue;
@@ -332,8 +325,8 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
             m_names[key] = r.target;
             const auto srv = m_srv.find(key);
             if (srv != m_srv.end()) m_expirations[key] = nowMs + std::int64_t(std::min(r.ttl, srv->second.ttl)) * 1000;
-        } else if (r.type == TypeSRV && endsWith(lower(r.name), suffix)) {
-            const std::string key = lower(r.name);
+        } else if (r.type == TypeSRV && endsWith(detail::asciiLower(r.name), suffix)) {
+            const std::string key = detail::asciiLower(r.name);
             if (r.ttl == 0) {
                 forget(key, out);
                 continue;
@@ -345,7 +338,7 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
         } else if (r.type == TypeA && r.ttl > 0) {
             // A host answers on each interface with that interface's address (a phone plugged in by USB adds a 169.254.x.x one):
             // all are kept, the best is chosen below, so the device does not flip between them as the answers come.
-            const std::string host = lower(r.name);
+            const std::string host = detail::asciiLower(r.name);
             if (m_hosts.size() >= kMaxHosts && !m_hosts.count(host)) continue;
             std::vector<std::uint32_t> &heard = m_hosts[host];
             if (heard.size() < kMaxAddressesPerHost && std::find(heard.begin(), heard.end(), r.address) == heard.end()) heard.push_back(r.address);
@@ -353,7 +346,7 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
     }
     for (Event &e : expire(nowMs)) out.push_back(std::move(e));
     for (const auto &[key, srv] : m_srv) {
-        const auto host = m_hosts.find(lower(srv.target));
+        const auto host = m_hosts.find(detail::asciiLower(srv.target));
         if (host == m_hosts.end() || host->second.empty()) continue;
         Device d;
         const auto name = m_names.find(key);

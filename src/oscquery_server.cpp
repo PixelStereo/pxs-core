@@ -1,5 +1,7 @@
 #include <pxs/core/oscquery/server.h>
 
+#include "detail/text.h"
+
 #include <pxs/core/tree/osc_bridge.h>
 #include <pxs/core/tree/oscquery.h>
 
@@ -34,16 +36,6 @@ std::string trimmed(std::string_view s)
     while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
     return std::string(s);
 }
-
-std::string lower(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
-}
-
-void append(Bytes &to, std::string_view text) { to.insert(to.end(), text.begin(), text.end()); }
-void append(Bytes &to, const Bytes &more) { to.insert(to.end(), more.begin(), more.end()); }
 
 std::string refusal(int status) { return "HTTP/1.1 " + statusLine(status) + "\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"; }
 
@@ -126,14 +118,14 @@ ServerConnection::Input ServerConnection::receive(const std::uint8_t *data, std:
             }
             const std::size_t colon = line.find(':');
             if (colon != std::string::npos && colon > 0)
-                headers[lower(trimmed(std::string_view(line).substr(0, colon)))] = trimmed(std::string_view(line).substr(colon + 1));
+                headers[detail::asciiLower(trimmed(std::string_view(line).substr(0, colon)))] = trimmed(std::string_view(line).substr(colon + 1));
         }
         const auto header = [&headers](const char *name) {
             const auto it = headers.find(name);
             return it == headers.end() ? std::string() : it->second;
         };
         const std::string method = request.empty() ? std::string() : request[0];
-        if (lower(header("upgrade")) == "websocket") {
+        if (detail::asciiLower(header("upgrade")) == "websocket") {
             const std::string key = header("sec-websocket-key");
             const std::vector<std::string> own = settings.ownAddresses ? settings.ownAddresses() : std::vector<std::string>();
             const int status = method != "GET" || key.empty()                        ? 400
@@ -141,18 +133,18 @@ ServerConnection::Input ServerConnection::receive(const std::uint8_t *data, std:
                                : !mayUpgrade                                          ? 503
                                                                                       : 101;
             if (status != 101) {
-                append(out.send, refusal(status));
+                detail::append(out.send, refusal(status));
                 close();
                 return out;
             }
-            append(out.send, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+            detail::append(out.send, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
                                  websocket::acceptKey(key) + "\r\n\r\n");
             m_websocket = out.upgraded = true;
         } else {
             tree::HttpAnswer a;
             if (request.size() < 2) a.status = 400;
             else a = answer(t, settings, method, request[1]);
-            append(out.send, httpResponse(a, settings.cors, method == "HEAD"));
+            detail::append(out.send, httpResponse(a, settings.cors, method == "HEAD"));
             close();
             return out;
         }
@@ -168,9 +160,9 @@ ServerConnection::Input ServerConnection::receive(const std::uint8_t *data, std:
         switch (frame.opcode) {
         case websocket::Text: command(std::string_view(reinterpret_cast<const char *>(frame.payload.data()), frame.payload.size())); break;
         case websocket::Binary: out.packets.push_back(std::move(frame.payload)); break;
-        case websocket::Ping: append(out.send, websocket::encode(websocket::Pong, frame.payload)); break;
+        case websocket::Ping: detail::append(out.send, websocket::encode(websocket::Pong, frame.payload)); break;
         case websocket::Close:
-            append(out.send, websocket::encode(websocket::Close, Bytes()));
+            detail::append(out.send, websocket::encode(websocket::Close, Bytes()));
             close();
             return out;
         default: break;
