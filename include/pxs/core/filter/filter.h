@@ -98,6 +98,22 @@ struct StageView {
     static StageView of(const Stage &s) { return {s.kind, s.enabled, s.a, s.b, s.c, s.d, s.op, &s.curve}; }
 };
 
+namespace detail {
+
+// What a stage keeps between frames (the chain's, not the application's)
+struct StageState {
+    Kind kind = Kind::Average;
+    bool started = false, high = false;
+    double y = 0, v = 0, slow = 0, prev = 0; // its value, its speed (Damper), its slow average (Pulse), the last input
+    int phase = 0;                           // Envelope: 0 idle, 1 attack, 2 decay, 3 sustain, 4 release
+    double peak = 1;                         // Envelope: the level the trigger came in at (its velocity)
+    std::deque<std::pair<double, double>> window{}; // Average, Delay: (time, value)
+    double quiet = 0;                               // Physics: seconds since a value came
+    physics::Body body{};                           // Physics: the mass (one number)
+};
+
+} // namespace detail
+
 // ---- the chain
 
 // A value through its stages. Pure: no clock (the frames' durations are given), no thread (one caller at a time).
@@ -118,16 +134,7 @@ public:
     void reset() { *this = Chain(); }
 
 private:
-    struct State {
-        Kind kind = Kind::Average;
-        bool started = false, high = false;
-        double y = 0, v = 0, slow = 0, prev = 0; // its value, its speed (Damper), its slow average (Pulse), the last input
-        int phase = 0;                           // Envelope: 0 idle, 1 attack, 2 decay, 3 sustain, 4 release
-        double peak = 1;                         // Envelope: the level the trigger came in at (its velocity)
-        std::deque<std::pair<double, double>> window{}; // Average, Delay: (time, value)
-        double quiet = 0;                               // Physics: seconds since a value came
-        physics::Body body{};                           // Physics: the mass (one number)
-    };
+    using State = detail::StageState;
     std::optional<double> m_level;
     bool m_fresh = false; // a value came in since the last step
     double m_time = 0;
