@@ -28,12 +28,8 @@ void Runner::followAdsrControls()
 
 void Runner::step(double dt)
 {
-    if (m_stepping) return; // asked from the application's own code, called by this step
-    struct Scope {
-        bool &flag;
-        explicit Scope(bool &f) : flag(f) { flag = true; }
-        ~Scope() { flag = false; }
-    } scope(m_stepping);
+    if (m_deferred.running()) return; // asked from the application's own code, called by this step
+    const Deferred::Pass pass(m_deferred); // what the application asks of the runner meanwhile is made when this ends
     std::vector<Event> events;
     {
         std::lock_guard<std::mutex> lock(m_eventsMutex);

@@ -399,26 +399,26 @@ void main() {
       return interactions;
     }
 
-    test('what it asks is refused, and the step goes on', () {
+    test('what it asks is answered at once and made when the step is over', () {
       final host = _Stage();
       final interactions = make(host);
       addTearDown(interactions.dispose);
-      var removed = true;
+      var removed = false;
       Object? loadError;
       host.onWrite = () {
-        removed = interactions.remove(1);
+        host.onWrite = null;
+        removed = interactions.remove(1); // known: accepted, made after the step
         try {
-          interactions.load('{}');
+          interactions.load('{');
         } on PxsException catch (e) {
-          loadError = e;
+          loadError = e; // not a document: refused now
         }
       };
       interactions.step(1 / 60);
       expect(host.values[(1, 'a')], closeTo(0.25, 1e-9));
-      expect(removed, isFalse);
-      expect(loadError, isA<PxsException>().having((e) => e.status, 'status', -4));
-      host.onWrite = null;
-      expect(interactions.remove(1), isTrue); // the step is over: it works
+      expect(removed, isTrue);
+      expect(loadError, isA<PxsException>().having((e) => e.status, 'status', -2));
+      expect(interactions.remove(1), isFalse); // the step is over: it was made
     });
 
     test('a dispose asked there waits for the step to return', () {

@@ -110,6 +110,33 @@ void anAnimationRemovedWhileItWrites()
     }
 }
 
+// What the application asks from the write is accepted, answered at once, and made when the step is over: the step walks what it began with
+void whatIsAskedWhileItStepsWaits()
+{
+    Show show;
+    Registry registry;
+    TreeSink sink(show.tree);
+    CHECK(registry.set("/level", ramp()));
+    Animation playing = *registry.find("/level");
+    playing.state = timeline::State::Playing;
+    CHECK(registry.set("/level", playing));
+    bool answered = false, seen = true, unknown = true, invalid = true;
+    auto p = std::make_unique<tree::Parameter>("level", "level", Type::Float);
+    p->range(0, 10).bind([&] { return Value(show.level); }, [&](const Value &v) {
+        show.level = v.number().value_or(0);
+        if (answered) return;
+        answered = registry.set("/added", ramp()) && registry.remove("/level");
+        seen = registry.find("/added") != nullptr || registry.find("/level") == nullptr; // not yet: it waits for the end
+        unknown = registry.remove("/nowhere");
+        invalid = registry.setAnimationJson("/x", "{", false);
+    });
+    show.tree.add("/level", std::move(p));
+    registry.step(0, sink);
+    registry.step(0.5, sink);
+    CHECK(answered && !seen && !unknown && !invalid);
+    CHECK(registry.find("/added") != nullptr && registry.find("/level") == nullptr); // made, in the order asked
+}
+
 // An oscillator whose numbers are finite but huge gives an infinite value: what reaches the tree stays within the range of its parameter
 void hugeNumbersStayInRange()
 {
@@ -228,6 +255,7 @@ int main()
 {
     hugeNumbersStayInRange();
     anAnimationRemovedWhileItWrites();
+    whatIsAskedWhileItStepsWaits();
     writesIntoTheTree();
     aFadeKeepsItsAnimationFromWriting();
     aPresetCarriesAnimations();

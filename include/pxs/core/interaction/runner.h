@@ -15,6 +15,7 @@
 // What stays the application's, around the runner: its journal of the events, its own output buffers (cleared before step() when it
 // rebuilds them each frame), what follows an edit of the list or the graph (the setters only change the runner: the application updates
 // its MIDI inputs with wantsMidi() and tells its views).
+#include <pxs/core/feed/deferred.h>
 #include <pxs/core/interaction/graph.h>
 #include <pxs/core/interaction/interaction.h>
 #include <pxs/core/value.h>
@@ -29,6 +30,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -102,16 +104,17 @@ public:
     Runner &operator=(const Runner &) = delete;
 
     // ---- the list
-    // What is held while step() runs is not changed under it: the application is called from step() (a value written reaches its own code),
-    // and what it asks of the runner from there (add, set, remove, load, reset…) is refused, `false` or 0, nothing done. It asks again after
-    // the step. (`feed`, `setLearning` and the reading calls are fine at any time.)
-    bool busy() const { return m_stepping; } // inside step(): the changes below are refused
+    // What step() walks is not changed under it: the application is called from step() (a value written reaches its own code), and what it
+    // asks of the runner from there (add, set, remove, load, reset…) is accepted and made when the step ends, in the order it was asked. The
+    // answer is the one the call has now: an id for an add (known at once), whether the id exists for a set or a remove, whether a document
+    // or a graph is valid for a load or a graph. The reading calls show the list as it is, so not yet the change. (`feed` and `setLearning`
+    // are fine at any time, from any thread.)
     const std::vector<Interaction> &interactions() const { return m_interactions; }
     const std::vector<Group> &groups() const { return m_groups; }
     // The whole list (undo, a file); ids 0 are given one, names made unique; the state of those that stay is kept (a fader held is not
     // let go by an edit), unless what drives them changed. With the groups: those of an unknown parent go to the top level
-    bool setInteractions(const std::vector<Interaction> &list);
-    bool setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups);
+    void setInteractions(const std::vector<Interaction> &list);
+    void setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups);
     std::uint64_t addInteraction(const Interaction &it); // its id, 0 when refused
     bool setInteraction(const Interaction &it);          // by its id
     bool removeInteraction(std::uint64_t id);
@@ -141,8 +144,8 @@ public:
 
     // ---- each frame: the chains step by dt seconds and their targets are written
     void step(double dt);
-    bool reset(); // every chain starts again
-    bool invalidateOutputs(std::string_view prefix);
+    void reset(); // every chain starts again
+    void invalidateOutputs(std::string_view prefix);
     void remapControlEvents(const std::function<void(std::string &)> &remap);
 
     // ---- what is shown and asked
@@ -193,9 +196,17 @@ private:
     void writeTarget(const Interaction &it, Run &run, const Info &target, double out, unsigned rises);
     void stepGraph(double dt, const std::vector<Event> &events, Audio &audio);
     void push(const Event &e); // m_eventsMutex held
+    // What the calls above make, now or when the step ends
+    void assign(const std::vector<Interaction> &list);
+    void assignGroups(const std::vector<Group> &groups);
+    void replace(const Interaction &it);
+    bool exists(std::uint64_t id) const;
+    bool applyGraph(const Graph &graph, std::string *error);
+    void forgetOutputs(std::string_view prefix);
 
     Host &m_host;
-    bool m_stepping = false; // inside step(): the list and the state are not changed
+    Deferred m_deferred; // inside step(): the changes asked are kept until it ends
+    std::set<std::uint64_t> m_pending; // ids given to what waits to join the list
     std::vector<Interaction> m_interactions;
     std::vector<Group> m_groups;
     std::uint64_t m_nextId = 1, m_nextGroupId = 1;

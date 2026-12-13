@@ -287,8 +287,9 @@ PXS_API int pxs_filter_chain_curve_input(const pxs_filter_chain *chain, double *
  * at an address of a holder (an id: a layer, a device…; 0 is its own), its value now, how a value is written there.
  *
  * The host's callbacks run only inside a call of this interface (pxs_interactions_step, _set, _load…), synchronously, on the thread that
- * made it; pxs_interactions_feed never calls them. While pxs_interactions_step runs, a callback does not change the runner: _set, _remove,
- * _load, _set_graph and _reset answer PXS_ERR_REFUSED and do nothing (ask again after the step). A callback that frees the runner does not free it under the call: it is released when that returns. */
+ * made it; pxs_interactions_feed never calls them. What a callback asks of the runner while pxs_interactions_step runs (_set, _remove, _load,
+ * _set_graph, _reset) is answered as usual (an invalid document or graph is refused at once) and made when the step ends, in the order it was
+ * asked; what _save shows is still the list as it was. A callback that frees the runner does not free it under the call: it is released when that returns. */
 
 /* What is at an address: `type` a pxs_param_type, `access` 1 read, 2 write, 3 both, its range and step, a CHOICE's keys (they need only
  * stay valid until the callback returns: they are copied), the colour (r, g, b, a: 0..3) or point (x, y: 0..1) it is a component of, -1. */

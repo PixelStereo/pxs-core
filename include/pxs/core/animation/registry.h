@@ -9,11 +9,11 @@
 //   4. an interaction (interaction::Runner::step, after the registry in the frame): it writes last, so it wins.
 // A locked node is written by none of them. The order of the frame is the application's: registry, then runner.
 #include <pxs/core/animation/animation.h>
+#include <pxs/core/feed/deferred.h>
 #include <pxs/core/tree/preset.h>
 #include <pxs/core/tree/model.h>
 
 #include <map>
-#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -66,9 +66,12 @@ public:
     void rewindAnimation(const std::string &address) override;
 
 private:
+    bool acceptable(const std::string &address, const Animation &animation) const;
     bool take(const std::string &address, Animation animation, bool rewind);
-    // Shared so that a step keeps alive the animation it is writing: the application, written to, may remove it from where it is called
-    std::map<std::string, std::shared_ptr<Animation>> m_animations;
+    void put(const std::string &address, Animation animation, bool rewind);
+    // What the calls above ask while a step runs (the application, written to, may ask from where it is called) is made when it ends
+    Deferred m_deferred;
+    std::map<std::string, Animation> m_animations;
     std::set<std::string> m_starting; // made or rewound since the last step: to start with the next one
     Player m_player;
     std::uint64_t m_nextId = 1;

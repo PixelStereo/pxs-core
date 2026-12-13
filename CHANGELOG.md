@@ -6,9 +6,13 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Breaking
-- `interaction::Runner` is not changed while it steps: from the host's callbacks, `addInteraction` answers 0 and `setInteraction`, `removeInteraction`,
-  `setInteractions`, `setGraph`, `load`, `reset` and `invalidateOutputs` answer `false`, doing nothing (`busy()` tells). The C interface answers
-  `PXS_ERR_REFUSED` for `_set`, `_remove`, `_load`, `_set_graph` and `_reset`. `setInteractions` and `reset` return `bool`.
+- What the application asks of `interaction::Runner` or `animation::Registry` from a callback of a step (a value written reaches its own
+  code) is no longer refused: it is answered with what is known at once (an id for an add; whether the id or the address exists for a set or
+  a remove; whether a document, a graph or an animation is valid) and **made when the step ends, in the order asked** (`feed/deferred.h`).
+  `Runner::busy()` is gone, `setInteractions`, `reset` and `invalidateOutputs` return `void`, and the C interface never answers
+  `PXS_ERR_REFUSED` for `_set`, `_remove`, `_load`, `_set_graph` or `_reset`. What the reading calls show is the list as it is: the change is
+  not there until the step is over. `animation::Registry` holds its animations by value (no `shared_ptr`, no copy of the playing ones in each
+  step).
 - An mDNS query from outside every interface's subnet is no longer answered, and a response from outside is no longer believed (RFC 6762
   section 11): `mdns::onLink()`.
 - The test `interaction_compat` and its fixture `interaction_document_qt.json` are `interaction_document` and `interaction_document.json`.
@@ -24,6 +28,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
 
 ### Added
+- `feed/deferred.h`: `Deferred`, the one way the structures a pass walks take the changes asked meanwhile: kept, made in order when the
+  outermost pass ends. `interaction::Runner` and `animation::Registry` use it, in place of a refusing flag and of a copy of what plays.
 - `interaction_property_test`: random documents and events (`PXS_PROPERTY_SEEDS`, 80 by default) checked for determinism, a lossless
   `load`/`toJson` round trip, and finite writes held in their declared range.
 - Sound cards (`pxs-core::audio`, `PXS_CORE_BUILD_AUDIO`, off by default; from pxs-av): `devices`, `openInput`, `openOutput` and `Ring`,
@@ -67,10 +73,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `patching::osc()` wrapped a port outside 1 to 65535 into another port (70000 became 4464) and named it with the original: it is now port 0,
   which `Endpoint::validate()` refuses.
 - Dart: `PxsInteractions.dispose()` and `PxsTree.dispose()` called from inside a host callback or a handler freed the native object under the
-  call that was running (use after free, found with ASan). The release now waits for the outermost call to return. A change the host asks of
-  the runner while it steps throws a `PxsException` that says so (status -4), instead of a generic message.
+  call that was running (use after free, found with ASan). The release now waits for the outermost call to return.
 - A host that removed an interaction (or loaded a document) from the callback of a write the runner was making freed what the step was
-  reading (use after free). The runner now refuses changes while it steps.
+  reading (use after free). The runner and the registry now make the changes asked meanwhile when the step ends.
 - `animation::Registry::step` read an animation the application had removed from the callback of its own write (use after free): the registry
   holds the animations it is writing alive for the step.
 - Reading a show file with many devices took time past the square of its size (80 000 devices, a 3 MB file, over a minute): `device::Registry` keeps its ids

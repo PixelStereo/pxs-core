@@ -124,27 +124,46 @@ void sharedThenTarget()
     CHECK_EQ(runner.interactions().front().name, std::string("Interaction 1"));
 }
 
-// A value written reaches the application, which may ask the runner to change from where it is called (remove an interaction, load a
-// document, reset): it is refused, nothing is done, and it works once the step is over
+// A value written reaches the application, which may ask the runner to change from where it is called: the step walks the list it began
+// with, the calls answer at once, and what they asked is made, in order, when the step is over
 class ChangingHost final : public FakeHost
 {
 public:
     Runner *runner = nullptr;
     std::vector<std::uint64_t> ids;
-    int refused = 0, asked = 0;
+    std::uint64_t added = 0;
+    std::size_t listDuring = 0;
+    bool unknown = true, brokenLoad = true, brokenGraph = true;
     bool write(std::uint64_t holder, const std::string &path, const Value &value) override
     {
         const bool wrote = FakeHost::write(holder, path, value);
-        if (runner) {
-            for (const std::uint64_t id : ids) refused += !runner->removeInteraction(id);
-            refused += !runner->load("{}") + !runner->reset() + !runner->setInteractions({}) + !runner->addInteraction(Interaction::made(Source::Internal));
-            asked += int(ids.size()) + 4;
+        if (runner && !added) {
+            listDuring = runner->interactions().size();
+            Interaction x = Interaction::made(Source::Internal);
+            x.sourcePath = track;
+            x.holder = 1;
+            x.path = "level";
+            x.filters = {times(2)};
+            added = runner->addInteraction(x);
+            runner->removeInteraction(ids[0]);
+            Interaction off = runner->interactions()[1];
+            off.enabled = false;
+            runner->setInteraction(off);
+            runner->setInteraction(x); // the one that waits to join: it is known
+            unknown = runner->setInteraction(Interaction()) || runner->removeInteraction(9999);
+            std::string why;
+            brokenLoad = runner->load("{", &why) || why.empty();
+            Graph cycle;
+            cycle.nodes.resize(1);
+            cycle.nodes[0].id = 1;
+            cycle.edges.push_back({1, 1});
+            brokenGraph = runner->setGraph(cycle, &why);
         }
         return wrote;
     }
 };
 
-void theRunnerIsNotChangedWhileItSteps()
+void theRunnerChangesWhenTheStepIsOver()
 {
     ChangingHost host;
     host.add(0, track).number = 0.25;
@@ -159,12 +178,19 @@ void theRunnerIsNotChangedWhileItSteps()
         host.ids.push_back(runner.addInteraction(it));
     }
     runner.step(dt);
+    CHECK_EQ(host.listDuring, std::size_t(3)); // the list does not change under the step…
+    for (std::uint64_t holder = 1; holder <= 3; ++holder) CHECK_EQ(host.at(holder, "level").writes, 1); // …which walked all of it
+    CHECK(host.added != 0);
+    CHECK(!host.unknown && !host.brokenLoad && !host.brokenGraph); // what is unknown or invalid is answered at once
+    const auto &list = runner.interactions(); // and made now, in the order it was asked
+    CHECK_EQ(list.size(), std::size_t(3));
+    CHECK(!runner.removeInteraction(host.ids[0]));
+    CHECK(list[0].id == host.ids[1] && !list[0].enabled);
+    CHECK(list[1].id == host.ids[2] && list[2].id == host.added);
     runner.step(dt);
-    CHECK(host.asked > 0 && host.refused == host.asked);
-    CHECK_EQ(runner.interactions().size(), std::size_t(3));
-    host.runner = nullptr; // the step is over: the same calls work
-    for (const std::uint64_t id : host.ids) CHECK(runner.removeInteraction(id));
-    CHECK(runner.interactions().empty());
+    CHECK_EQ(host.at(2, "level").writes, 1); // the one switched off writes no more
+    CHECK(near(host.at(1, "level").number, 0.5) && host.at(1, "level").writes == 2); // the one added does
+    CHECK(runner.graph().nodes.empty());
 }
 
 void fanOut()
@@ -509,7 +535,7 @@ void document()
 
 int main()
 {
-    theRunnerIsNotChangedWhileItSteps();
+    theRunnerChangesWhenTheStepIsOver();
     sharedThenTarget();
     fanOut();
     pickUpAndJump();

@@ -237,11 +237,6 @@ class PxsInteractions {
     }
   }
 
-  // What the runner answers to a change asked while it steps (from the host): refused, nothing done
-  static const int _refused = -4;
-  PxsException _failed(int status, String otherwise) =>
-      PxsException(status, status == _refused ? 'the interactions cannot be changed while they step' : otherwise);
-
   static String _text(ffi.Pointer<ffi.Char> p) => p == ffi.nullptr ? '' : p.cast<Utf8>().toDartString();
 
   static String? _take(ffi.Pointer<ffi.Char> p) {
@@ -312,7 +307,7 @@ class PxsInteractions {
       final error = arena<ffi.Pointer<ffi.Char>>();
       final status = _b.pxs_interactions_load(_runner, json.toNativeUtf8(allocator: arena).cast(), error);
       final why = _take(error.value);
-      if (status != 0) throw _failed(status, why ?? 'cannot load the interactions');
+      if (status != 0) throw PxsException(status, why ?? 'cannot load the interactions');
     }));
   }
 
@@ -328,7 +323,7 @@ class PxsInteractions {
     return _inside(() => using((arena) {
       final id = arena<ffi.Uint64>();
       final status = _b.pxs_interactions_set(_runner, interactionJson.toNativeUtf8(allocator: arena).cast(), id);
-      if (status != 0) throw _failed(status, 'not an interaction');
+      if (status != 0) throw PxsException(status, 'not an interaction');
       return id.value;
     }));
   }
@@ -346,7 +341,7 @@ class PxsInteractions {
       final error = arena<ffi.Pointer<ffi.Char>>();
       final status = _b.pxs_interactions_set_graph(_runner, json.toNativeUtf8(allocator: arena).cast(), error);
       final why = _take(error.value);
-      if (status != 0) throw _failed(status, why ?? 'not a graph');
+      if (status != 0) throw PxsException(status, why ?? 'not a graph');
     }));
   }
 
@@ -388,7 +383,7 @@ class PxsInteractions {
     if (status != 0) throw PxsException(status, 'cannot step by $dt');
   }
 
-  /// Every chain starts again (refused, nothing done, while the runner steps).
+  /// Every chain starts again (when the step is over, if the runner is stepping).
   void reset() {
     _alive();
     _inside(() => _b.pxs_interactions_reset(_runner));

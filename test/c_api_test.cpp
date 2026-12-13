@@ -502,8 +502,9 @@ struct Stage {
     int writesA = 0, fires = 0, fired = 0, wrongChoice = 0;
     std::string mode;
     std::vector<std::string> osc;
-    pxs_interactions *runner = nullptr; // when set, a write asks the runner to change: the step refuses
+    pxs_interactions *runner = nullptr; // when set, a write asks the runner to change: made when the step is over
     std::vector<int> asked;
+    uint64_t added = 0;
 };
 int stageInfo(void *, uint64_t holder, const char *path, pxs_interaction_info *out)
 {
@@ -538,14 +539,15 @@ int stageWrite(void *u, uint64_t holder, const char *path, const pxs_value *v)
 {
     Stage &s = *static_cast<Stage *>(u);
     const std::string p(path);
-    if (s.runner) {
+    if (s.runner && s.asked.empty()) {
         char *error = nullptr;
-        s.asked.push_back(pxs_interactions_remove(s.runner, 1));
-        s.asked.push_back(pxs_interactions_set(s.runner, R"({"source": "keyboard", "key": "x"})", nullptr));
-        s.asked.push_back(pxs_interactions_load(s.runner, R"({"interactions": []})", &error));
-        s.asked.push_back(pxs_interactions_set_graph(s.runner, R"({"version": 1, "nodes": [], "edges": []})", &error));
-        s.asked.push_back(pxs_interactions_reset(s.runner));
+        s.asked.push_back(pxs_interactions_set(s.runner, R"({"source": "keyboard", "key": "x"})", &s.added)); // joins when the step is over
+        s.asked.push_back(pxs_interactions_load(s.runner, "{", &error)); // not a document: answered now
         pxs_free(error);
+        error = nullptr;
+        s.asked.push_back(pxs_interactions_set_graph(s.runner, "{", &error));
+        pxs_free(error);
+        s.asked.push_back(pxs_interactions_remove(s.runner, 999999)); // unknown
     }
     if (holder == 1 && p == "a" && v->kind == PXS_DOUBLE) {
         s.a = v->number;
@@ -599,11 +601,16 @@ void interactions()
     double out = 0;
     CHECK(pxs_interactions_output(runner, id, 1, &out) == 1 && std::abs(out - 0.5) < 1e-9);
     stage.track = 0.5;
-    stage.runner = runner; // from the host's write, in the step: the runner is not changed under itself
+    stage.runner = runner; // from the host's write, in the step: answered now, made when the step is over
     pxs_interactions_step(runner, 1.0 / 60);
     stage.runner = nullptr;
-    CHECK(!stage.asked.empty() && stage.asked.size() % 5 == 0);
-    for (const int status : stage.asked) CHECK_EQ(status, PXS_ERR_REFUSED);
+    CHECK_EQ(stage.asked.size(), std::size_t(4));
+    CHECK_EQ(stage.asked[0], PXS_OK);
+    CHECK_EQ(stage.asked[1], PXS_ERR_MALFORMED);
+    CHECK_EQ(stage.asked[2], PXS_ERR_MALFORMED);
+    CHECK_EQ(stage.asked[3], PXS_ERR_NOT_FOUND);
+    CHECK(stage.added != 0);
+    CHECK_EQ(pxs_interactions_remove(runner, stage.added), PXS_OK); // it joined the list
     CHECK(std::abs(stage.a - 1) < 1e-9 && std::abs(stage.b - 3) < 1e-9);
 
     // A key fires an action, twice for two presses in a frame; an Action sets a choice by its index and sends OSC

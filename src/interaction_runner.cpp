@@ -79,19 +79,36 @@ void Runner::configureTarget(Interaction &it, std::uint64_t holder, const std::s
     }
 }
 
-bool Runner::setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups)
+// What is asked while a step runs is kept and made when it ends, in the order it was asked (Deferred): the lists below are the ones that
+// are made, and the public calls only choose between now and later
+void Runner::assignGroups(const std::vector<Group> &groups)
 {
-    if (m_stepping) return false;
     m_groups = groups;
     for (const Group &g : m_groups) m_nextGroupId = std::max(m_nextGroupId, g.id + 1);
     for (Group &g : m_groups)
         if (!g.id) g.id = m_nextGroupId++;
-    return setInteractions(list);
 }
 
-bool Runner::setInteractions(const std::vector<Interaction> &list)
+void Runner::setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups)
 {
-    if (m_stepping) return false;
+    if (!m_deferred.running()) {
+        assignGroups(groups);
+        assign(list);
+    } else
+        m_deferred.later([this, list, groups] {
+            assignGroups(groups);
+            assign(list);
+        });
+}
+
+void Runner::setInteractions(const std::vector<Interaction> &list)
+{
+    if (!m_deferred.running()) assign(list);
+    else m_deferred.later([this, list] { assign(list); });
+}
+
+void Runner::assign(const std::vector<Interaction> &list)
+{
     for (const Interaction &it : list) {
         const auto old = std::find_if(m_interactions.begin(), m_interactions.end(), [&](const Interaction &x) { return x.id == it.id; });
         if (old == m_interactions.end()) continue;
@@ -121,24 +138,37 @@ bool Runner::setInteractions(const std::vector<Interaction> &list)
         const bool kept = std::any_of(m_interactions.begin(), m_interactions.end(), [&](const Interaction &it) { return it.id == r->first; });
         r = kept ? std::next(r) : m_run.erase(r);
     }
-    return true;
 }
 
 std::uint64_t Runner::addInteraction(const Interaction &it)
 {
-    if (m_stepping) return 0;
     Interaction n = it;
-    n.id = m_nextId++;
-    m_interactions.push_back(n);
-    nameInteractions(m_interactions);
+    n.id = m_nextId++; // known now, whenever it joins the list
+    if (m_deferred.running()) m_pending.insert(n.id); // a set or a remove asked meanwhile finds it
+    m_deferred.later([this, n] {
+        m_pending.erase(n.id);
+        m_interactions.push_back(n);
+        nameInteractions(m_interactions);
+    });
     return n.id;
+}
+
+bool Runner::exists(std::uint64_t id) const
+{
+    return m_pending.count(id) || std::any_of(m_interactions.begin(), m_interactions.end(), [id](const Interaction &x) { return x.id == id; });
 }
 
 bool Runner::setInteraction(const Interaction &it)
 {
-    if (m_stepping) return false;
+    if (!exists(it.id)) return false;
+    m_deferred.later([this, it] { replace(it); });
+    return true;
+}
+
+void Runner::replace(const Interaction &it)
+{
     const auto f = std::find_if(m_interactions.begin(), m_interactions.end(), [&](const Interaction &x) { return x.id == it.id; });
-    if (f == m_interactions.end()) return false;
+    if (f == m_interactions.end()) return; // removed by what was asked before
     // (its filters: each one's state is kept, made again when it becomes another kind of filter)
     const bool sourceChanged = !sameInputBinding(*f, it) || !sameXyInput(*f, it) || f->mode != it.mode;
     // An Action's test changed: tried again on the source's current value, from the answer it had (so that the change itself can make it
@@ -152,36 +182,39 @@ bool Runner::setInteraction(const Interaction &it)
             run->second.lastInternal = std::numeric_limits<double>::quiet_NaN();
             run->second.lastColorValid = false;
         }
-    return true;
 }
 
 bool Runner::removeInteraction(std::uint64_t id)
 {
-    if (m_stepping) return false;
-    const auto n = m_interactions.size();
-    m_interactions.erase(std::remove_if(m_interactions.begin(), m_interactions.end(), [id](const Interaction &x) { return x.id == id; }),
-                         m_interactions.end());
-    if (n == m_interactions.size()) return false;
-    m_run.erase(id);
+    if (!exists(id)) return false;
+    m_deferred.later([this, id] {
+        m_interactions.erase(std::remove_if(m_interactions.begin(), m_interactions.end(), [id](const Interaction &x) { return x.id == id; }),
+                             m_interactions.end());
+        m_run.erase(id);
+    });
     return true;
 }
 
-bool Runner::reset()
+void Runner::reset()
 {
-    if (m_stepping) return false;
-    m_run.clear();
-    m_graphTargets.clear();
-    m_graphLastOutputs.clear();
-    m_graphProcessor.configure({});
-    m_graphProcessor.configure(m_graph);
-    std::lock_guard<std::mutex> lock(m_eventsMutex);
-    m_events.clear();
-    return true;
+    m_deferred.later([this] {
+        m_run.clear();
+        m_graphTargets.clear();
+        m_graphLastOutputs.clear();
+        m_graphProcessor.configure({});
+        m_graphProcessor.configure(m_graph);
+        std::lock_guard<std::mutex> lock(m_eventsMutex);
+        m_events.clear();
+    });
 }
 
-bool Runner::invalidateOutputs(std::string_view prefix)
+void Runner::invalidateOutputs(std::string_view prefix)
 {
-    if (m_stepping) return false;
+    m_deferred.later([this, prefix = std::string(prefix)] { forgetOutputs(prefix); });
+}
+
+void Runner::forgetOutputs(std::string_view prefix)
+{
     for (const auto &it : m_interactions)
         if (!it.holder && std::string_view(it.path).substr(0, prefix.size()) == prefix)
             if (const auto run = m_run.find(it.id); run != m_run.end()) run->second.lastOut.reset();
@@ -189,7 +222,6 @@ bool Runner::invalidateOutputs(std::string_view prefix)
         if (node.kind == Graph::Kind::Destination && !node.settings.holder &&
             std::string_view(node.settings.path).substr(0, prefix.size()) == prefix)
             m_graphLastOutputs.erase(node.id);
-    return true;
 }
 
 void Runner::remapControlEvents(const std::function<void(std::string &)> &remap)
@@ -223,7 +255,6 @@ bool Runner::load(std::string_view text, std::string *error)
         if (error) *error = why;
         return false;
     };
-    if (m_stepping) return fail("The interactions cannot be changed while they step");
     if (text.size() > kMaxDocumentBytes) return fail("Document too large");
     const std::optional<json::Json> parsed = json::parse(text);
     if (!parsed || !parsed->is_object()) return fail("Not a JSON object within the limits");
@@ -260,7 +291,7 @@ bool Runner::load(std::string_view text, std::string *error)
             return false;
         }
     }
-    // Everything read: now applied
+    // Everything read: a graph that does not compile is the one thing that can still refuse, found out before anything is changed
     if (!setGraph(graph, error)) return false;
     setInteractions(interactions, groups);
     return true;
