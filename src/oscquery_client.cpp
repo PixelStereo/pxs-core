@@ -169,7 +169,7 @@ ValueList fromMessage(const osc::Message &m)
         else if (const auto *i = std::get_if<std::int32_t>(a)) out.emplace_back(std::int64_t(*i));
         else if (const auto *h = std::get_if<std::int64_t>(a)) out.emplace_back(*h);
         else if (const auto *u = std::get_if<std::uint32_t>(a)) out.emplace_back(double(*u));
-        else if (const auto *f = std::get_if<float>(a)) out.emplace_back(double(*f));
+        else if (const auto *f = std::get_if<float>(a)) out.emplace_back(*f);
         else if (const auto *d = std::get_if<double>(a)) out.emplace_back(*d);
         else if (const auto *b = std::get_if<osc::Blob>(a)) out.emplace_back(toHex(Blob(b->begin(), b->end()))); // binary data is told in hexadecimal
         else out.emplace_back();
@@ -230,6 +230,10 @@ osc::Message toMessage(const tree::RemoteNode &node, const ValueList &values)
 
 std::optional<Write> planWrite(const tree::RemoteNode &node, const ValueList &values)
 {
+    if (node.type == "ff" && values.size() == 1) {
+        if (const auto *v = values.front().get<Vec2>())
+            return planWrite(node, {(*v)[0], (*v)[1]});
+    }
     const bool action = isMomentaryAction(node);
     if ((node.type.empty() && !action) || !(node.access & 2)) return std::nullopt;
     // One value for each tag; an array's brackets may be left out, or be given a place each

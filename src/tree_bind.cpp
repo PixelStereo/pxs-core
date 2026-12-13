@@ -72,12 +72,16 @@ Binding Declaration::mount(Tree &tree) &&
         const bool numeric = e.type == "i" || e.type == "f" || e.type == "d";
         if (e.initial) {
             const auto &v = *e.initial;
+            const auto *pair = v.get<Vec2>();
+            const bool validPair = e.type == "ff" && pair && std::ranges::all_of(*pair, [&](float x) {
+                return std::isfinite(x) && (!e.limits || (x >= e.limits->first && x <= e.limits->second));
+            });
             const auto n = v.number();
             const bool validNumber = numeric && n && !v.is<bool>() && !v.is<std::string>() && std::isfinite(*n)
                 && (e.type != "i" || (std::trunc(*n) == *n && *n >= INT32_MIN && *n <= INT32_MAX))
                 && (e.type != "f" || std::abs(*n) <= std::numeric_limits<float>::max())
                 && (!e.limits || (*n >= e.limits->first && *n <= e.limits->second));
-            if (e.kind != Kind::Parameter || !(validNumber || (e.type == "s" && v.is<std::string>())
+            if (e.kind != Kind::Parameter || !(validPair || validNumber || (e.type == "s" && v.is<std::string>())
                 || ((e.type == "T" || e.type == "F") && v.is<bool>()))) {
                 m_error = "Invalid default: " + e.path;
                 break;
@@ -95,7 +99,7 @@ Binding Declaration::mount(Tree &tree) &&
             (e.kind == Kind::Action && !e.set) ||
             (e.increment && (!numeric || e.kind != Kind::Parameter || !std::isfinite(*e.increment) || *e.increment <= 0)) ||
             (e.limits && (e.limits->first > e.limits->second || !std::isfinite(e.limits->first)
-                          || !std::isfinite(e.limits->second) || !numeric || e.kind != Kind::Parameter)))
+                          || !std::isfinite(e.limits->second) || (!numeric && e.type != "ff") || e.kind != Kind::Parameter)))
             m_error = "Invalid descriptor: " + e.path;
     }
     if (!m_error.empty()) {
@@ -116,7 +120,7 @@ Binding Declaration::mount(Tree &tree) &&
         if (e.kind == Kind::Signal) tree.addSignal(e.path, e.type);
         node.description = std::move(e.description);
         if (!e.label.empty()) node.label = std::move(e.label);
-        if (!e.unit.empty()) node.unit = {e.unit};
+        if (!e.unit.empty()) node.unit.assign(e.type == "ff" ? 2 : 1, e.unit);
         if (e.kind != Kind::Parameter) continue;
         node.type = e.type;
         node.access = e.set ? 3 : 1;
@@ -138,10 +142,16 @@ Binding Declaration::mount(Tree &tree) &&
         }
         if (e.limits) {
             const auto [low, high] = *e.limits;
-            node.range = {ArgRange{Value(low), Value(high), {}, {}}};
+            node.range.assign(e.type.size(), ArgRange{Value(low), Value(high), {}, {}});
             if (node.set) {
                 node.clip = "both";
-                node.set = [set = std::move(node.set), low, high](const ValueList &args) {
+                node.set = [set = std::move(node.set), low, high, pair = e.type == "ff"](const ValueList &args) {
+                    if (pair) {
+                        auto v = binding_detail::position(args);
+                        if (!v) return false;
+                        for (float &x : *v) x = static_cast<float>(std::clamp(double(x), low, high));
+                        return set({(*v)[0], (*v)[1]});
+                    }
                     if (args.size() != 1) return false;
                     auto n = args.front().number();
                     return n && std::isfinite(*n) && set({Value(std::clamp(*n, low, high))});
@@ -149,7 +159,10 @@ Binding Declaration::mount(Tree &tree) &&
             }
         }
         if (e.initial) {
-            node.defaultValue = [v = *e.initial] { return ValueList{v}; };
+            node.defaultValue = [v = *e.initial] {
+                if (auto p = v.get<Vec2>()) return ValueList{(*p)[0], (*p)[1]};
+                return ValueList{v};
+            };
             if (node.set) node.reset = [&node] { return node.set(node.defaultValue()); };
         }
     }
