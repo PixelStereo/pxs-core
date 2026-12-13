@@ -99,8 +99,11 @@ Node &Tree::add(const std::string &path, std::unique_ptr<Parameter> parameter)
     if (extended.empty() && info.pointComponent >= 0 && info.pointComponent < 2) extended = std::string("position.cartesian.") + "xy"[info.pointComponent];
     if (!extended.empty()) node.extendedType = {extended};
     if (!info.domains.empty()) {
+        node.range.reserve(node.range.size() + info.domains.size());
         for (const auto &axis : info.domains) {
-            node.range.push_back({Value(axis.minimum), Value(axis.maximum), {}, {}});
+            auto &range = node.range.emplace_back();
+            range.min.emplace(axis.minimum);
+            range.max.emplace(axis.maximum);
             node.unit.push_back(axis.unit);
         }
         if (info.access & ParamInfo::Write) node.clip = "both";

@@ -162,8 +162,11 @@ Binding Declaration::mount(Tree &tree) &&
         if (!e.axes.empty()) {
             node.unit.clear();
             const bool hasUnits = std::ranges::any_of(e.axes, [](const auto &axis) { return !axis.unit.empty(); });
+            node.range.reserve(node.range.size() + e.axes.size());
             for (const auto &axis : e.axes) {
-                node.range.push_back({Value(axis.minimum), Value(axis.maximum), {}, {}});
+                auto &range = node.range.emplace_back();
+                range.min.emplace(axis.minimum);
+                range.max.emplace(axis.maximum);
                 if (hasUnits) node.unit.push_back(axis.unit);
             }
             if (node.set) {
