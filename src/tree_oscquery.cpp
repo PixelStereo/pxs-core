@@ -1,6 +1,7 @@
 #include <pxs/core/tree/oscquery.h>
 
 #include "tree_value_json.h"
+#include "json_bounded.h"
 
 namespace pxs::core::tree {
 namespace {
@@ -76,7 +77,7 @@ Json describe(const Node &n, bool contents)
     for (const auto &entry : n.attributes) {
         const std::optional<std::string> text = entry.second();
         if (!text) continue;
-        Json v = Json::parse(*text, nullptr, false);
+        Json v = jsonbound::parseBounded(*text);
         if (v.is_discarded() || v.is_null()) continue; // a value that is not JSON, or null: no value
         o[entry.first] = std::move(v);
     }

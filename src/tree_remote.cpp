@@ -1,6 +1,8 @@
 #include <pxs/core/tree/oscquery.h>
 #include <pxs/core/tree/remote.h>
 
+#include "json_bounded.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -238,7 +240,7 @@ bool RemoteNode::toParamInfo(ParamInfo *out) const
 
 bool RemoteTree::load(const std::string &json)
 {
-    const Json root = Json::parse(json, nullptr, false);
+    const Json root = jsonbound::parseBounded(json);
     if (!root.is_object() || (!root.contains("FULL_PATH") && !root.contains("CONTENTS"))) return false;
     RemoteNode node;
     if (!parse(root, std::string(), &node, 0)) return false;
@@ -274,7 +276,7 @@ bool RemoteTree::setValue(const std::string &path, ValueList value)
 
 std::optional<ValueList> valueAnswer(const std::string &json)
 {
-    const Json o = Json::parse(json, nullptr, false);
+    const Json o = jsonbound::parseBounded(json);
     if (!o.is_object()) return std::nullopt;
     const auto value = o.find("VALUE");
     if (value == o.end() || !value->is_array() || value->empty()) return std::nullopt;
@@ -285,7 +287,7 @@ std::optional<ValueList> valueAnswer(const std::string &json)
 
 bool RemoteTree::setValueJson(const std::string &path, const std::string &valueJson)
 {
-    const Json v = Json::parse(valueJson, nullptr, false);
+    const Json v = jsonbound::parseBounded(valueJson);
     if (!v.is_array()) return false;
     ValueList list;
     flatten(v, list);

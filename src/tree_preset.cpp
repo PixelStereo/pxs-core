@@ -2,6 +2,7 @@
 #include <pxs/core/timeline/timeline.h>
 
 #include "tree_value_json.h"
+#include "json_bounded.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,7 +43,7 @@ ValueList arguments(const std::string &arrayJson, std::vector<double> *numbers =
 {
     ValueList out;
     if (arrayJson.empty()) return out;
-    const Json a = Json::parse(arrayJson, nullptr, false);
+    const Json a = jsonbound::parseBounded(arrayJson);
     if (!a.is_array()) return out; // anything but an array is no arguments
     for (const Json &v : a) flatten(v, out);
     if (numbers && std::all_of(a.begin(), a.end(), [](const Json &v) { return v.is_number(); }))
@@ -67,14 +68,14 @@ std::string Preset::toJson() const
         Json o = Json::object();
         o["address"] = a.address;
         if (!a.args.empty()) {
-            const Json args = Json::parse(a.args, nullptr, false);
+            const Json args = jsonbound::parseBounded(a.args);
             if (args.is_array() && !args.empty()) o["args"] = args;
         }
         list.push_back(o);
     }
     Json v = Json::object();
     for (const auto &entry : values) {
-        const Json value = Json::parse(entry.second, nullptr, false);
+        const Json value = jsonbound::parseBounded(entry.second);
         v[entry.first] = value.is_discarded() ? Json::array() : value;
     }
     Json o = Json::object();
@@ -90,7 +91,7 @@ std::string Preset::toJson() const
     if (!animations.empty()) {
         Json animated = Json::object();
         for (const auto &entry : animations) {
-            const Json value = Json::parse(entry.second, nullptr, false);
+            const Json value = jsonbound::parseBounded(entry.second);
             if (value.is_object()) animated[entry.first] = value;
         }
         if (!animated.empty()) o["animations"] = animated;
@@ -102,7 +103,7 @@ std::string Preset::toJson() const
 Preset Preset::fromJson(const std::string &text)
 {
     Preset p;
-    const Json o = Json::parse(text, nullptr, false);
+    const Json o = jsonbound::parseBounded(text);
     if (!o.is_object()) return p;
     if (o.contains("id") && o["id"].is_string()) p.id = o["id"].get<std::string>();
     const auto seconds = [](const Json &v) { return v.is_number() ? std::clamp(v.get<double>(), 0.0, 3600.0) : 0.0; };

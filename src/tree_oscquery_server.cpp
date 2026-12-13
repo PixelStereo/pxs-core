@@ -1,5 +1,7 @@
 #include <pxs/core/tree/oscquery_server.h>
 
+#include "json_bounded.h"
+
 #include <nlohmann/json.hpp>
 
 namespace pxs::core::tree {
@@ -139,7 +141,7 @@ bool originAllowed(std::string_view origin, const std::vector<std::string> &ownA
 Command parseCommand(std::string_view json)
 {
     Command c;
-    const Json o = Json::parse(json, nullptr, false);
+    const Json o = jsonbound::parseBounded(json);
     if (!o.is_object()) return c;
     if (const auto it = o.find("COMMAND"); it != o.end() && it->is_string()) c.command = it->get<std::string>();
     if (const auto it = o.find("DATA"); it != o.end() && it->is_string()) c.data = it->get<std::string>();

@@ -1,5 +1,7 @@
 #include <pxs/core/oscquery/client.h>
 
+#include "json_bounded.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -111,7 +113,7 @@ bool isBracket(char tag) { return tag == '[' || tag == ']'; }
 
 std::optional<HostInfo> parseHostInfo(std::string_view json, int httpPort)
 {
-    const Json o = Json::parse(json, nullptr, false);
+    const Json o = jsonbound::parseBounded(json);
     if (!o.is_object()) return std::nullopt;
     HostInfo info;
     const auto port = [&o](const char *key, int otherwise) {
@@ -139,7 +141,7 @@ std::string commandJson(std::string_view command, std::string_view path)
 
 bool saysTreeChanged(std::string_view json)
 {
-    const Json o = Json::parse(json, nullptr, false);
+    const Json o = jsonbound::parseBounded(json);
     if (!o.is_object()) return false;
     const auto c = o.find("COMMAND");
     if (c == o.end() || !c->is_string()) return false;

@@ -34,6 +34,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   start when recalled; the others go on). `capture` and `recall` take an optional `tree::AnimationStore` (the registry); without one they
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
+### Fixed
+- A JSON text nested a few hundred thousand levels deep (a device's answer to GET /, a HOST_INFO, a WebSocket command, a preset, a device) overflowed the stack of the
+  process: copying and walking a value recurse. Every reader of a text from outside now refuses a nesting past 64 (`json_bounded.h`; it was only done for the
+  interactions and animations), as it does a text that is not JSON. A new fuzz target, `remote`, covers the client's side.
+
 ## 0.26.0
 
 ### Added
