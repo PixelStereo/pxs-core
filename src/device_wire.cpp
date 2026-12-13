@@ -32,25 +32,25 @@ double unit(const Address &a, double value)
 
 osc::Message oscMessage(const std::string &path, char type, double value)
 {
-    osc::Message m;
+    osc::Message m; // its arguments start empty: each kind adds its one
     m.address = path;
     if (!std::isfinite(value)) value = 0;
     switch (type) {
-    case 'T': m.types = value >= 0.5 ? "T" : "F"; m.args = {value >= 0.5}; break;
+    case 'T': m.types = value >= 0.5 ? "T" : "F"; m.args.emplace_back(value >= 0.5); break;
     case 'i': {
         const double r = std::clamp(std::round(value), double(std::numeric_limits<std::int32_t>::min()), double(std::numeric_limits<std::int32_t>::max()));
         m.types = "i";
-        m.args = {std::int32_t(r)};
+        m.args.emplace_back(std::int32_t(r));
         break;
     }
     case 'h': {
         const double r = std::clamp(std::round(value), -9.2e18, 9.2e18);
         m.types = "h";
-        m.args = {std::int64_t(r)};
+        m.args.emplace_back(std::int64_t(r));
         break;
     }
-    case 'd': m.types = "d"; m.args = {value}; break;
-    default: m.types = "f"; m.args = {float(value)}; break;
+    case 'd': m.types = "d"; m.args.emplace_back(value); break;
+    default: m.types = "f"; m.args.emplace_back(float(value)); break;
     }
     return m;
 }
