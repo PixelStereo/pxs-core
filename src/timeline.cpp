@@ -251,6 +251,7 @@ bool Transport::control(Action action, double time, Loop loopMode, int passes)
         toStart();
         return true;
     case Action::Seek: {
+        if (!std::isfinite(time)) return false; // not a place: the clock stays a number
         const bool fresh = state == State::Stopped;
         if (fresh) {
             state = State::Paused; // stays where it was sought
@@ -261,6 +262,7 @@ bool Transport::control(Action action, double time, Loop loopMode, int passes)
         return fresh;
     }
     case Action::Speed:
+        if (!std::isfinite(time)) return false;
         speed = std::clamp(time, 0.0, 10.0);
         return false;
     case Action::LoopMode:
