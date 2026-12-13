@@ -115,6 +115,14 @@ void sortKeys(Track &track);
 // clock). Read leniently (a value that is not of its type gives the default, every clamp kept) and bounded (kMax…): nothing for a text
 // that is not one or goes past a limit.
 std::string toJson(const Animation &animation);
+// One track alone, as the definition writes it (what it drives, its holder and its path, included), and back (its keys kept within
+// `duration`; nothing for a text that is not a track or goes past a limit)
+std::string toJson(const Track &track);
+std::optional<Track> trackFromJson(std::string_view json, double duration);
+// The names the files give to a wave and to a loop mode ("sine"… "smooth_random"; "once", "loop", "pingpong")
+const char *waveKey(timeline::Wave wave);
+const char *loopKey(timeline::Loop loop);
+std::optional<timeline::Loop> loopFromKey(std::string_view key);
 std::optional<Animation> animationFromJson(std::string_view json);
 std::string snapshotToJson(const Animation &animation);
 std::optional<Animation> animationSnapshotFromJson(std::string_view json);

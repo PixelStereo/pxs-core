@@ -368,6 +368,22 @@ void eventsOfEveryKind()
     CHECK(fired);
 }
 
+void aTrackAlone()
+{
+    Track t = curve();
+    t.holder = 9;
+    t.path = "a/b";
+    t.name = "Fade";
+    t.mode = Mode::Steps;
+    const std::string text = toJson(t);
+    const auto back = trackFromJson(text, 4);
+    CHECK(back && back->holder == 9 && back->path == "a/b" && back->name == "Fade" && back->mode == Mode::Steps);
+    CHECK(back && toJson(*back) == text);
+    CHECK(!trackFromJson("[1]", 4) && !trackFromJson("{}", 4)); // no path: not a track
+    CHECK(std::string(loopKey(timeline::Loop::PingPong)) == "pingpong" && loopFromKey("once") == timeline::Loop::Once && !loopFromKey("x"));
+    CHECK(std::string(waveKey(timeline::Wave::SmoothRandom)) == "smooth_random");
+}
+
 void keyAtTheStart()
 {
     Track t;
@@ -459,6 +475,7 @@ int main()
     oncePlaysItsLastValue();
     notInterpolated();
     steps();
+    aTrackAlone();
     eventsOfEveryKind();
     keyAtTheStart();
     currentValue();
