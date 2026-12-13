@@ -35,6 +35,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   behave as before. `PresetPlayback::drives(path)` says that a fade runs on an address.
 
 ### Fixed
+- `HttpResponse`: a chunked answer was read again from its start at every packet (quadratic): a 7 MiB answer kept the loop busy for 1 to 5 s (tens of
+  seconds under a sanitizer). Each chunk is decoded once.
 - `Tree`: a handler that removed its own node (or cleared the tree) while a write ran left the write reading a freed node, and the handler itself running in
   a destroyed closure. A node removed during a write is kept until the outermost write returns, and a node that is gone is not told.
 - `OscService`: a WebSocket peer that pings and never reads queued its pongs without limit. A client whose output is already past `kMaxBacklog` is dropped

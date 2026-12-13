@@ -82,6 +82,8 @@ public:
 private:
     State parse(bool closed);
     std::string m_raw, m_body;
+    std::string m_chunks;       // the chunks decoded so far (m_raw is read up to m_chunkAt)
+    std::size_t m_chunkAt = 0;
     std::map<std::string, std::string> m_headers;
     int m_status = 0;
     bool m_headed = false;

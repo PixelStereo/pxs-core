@@ -4,6 +4,9 @@
 
 #include "check.h"
 
+#include <algorithm>
+#include <chrono>
+
 using namespace pxs::core;
 using namespace pxs::core::oscquery;
 
@@ -218,8 +221,29 @@ static void hostile()
     CHECK(feed(flood, endless, t).close);
 }
 
+// A large chunked answer that arrives in small packets is read once, not again from its start at every packet (that took seconds)
+static void aLargeChunkedAnswerIsLinear()
+{
+    std::string wire = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+    std::string expected;
+    const std::string piece(100, 'x');
+    while (expected.size() < (4u << 20)) {
+        wire += "64\r\n" + piece + "\r\n";
+        expected += piece;
+    }
+    wire += "0\r\n\r\n";
+    const auto begin = std::chrono::steady_clock::now();
+    HttpResponse r;
+    HttpResponse::State state = HttpResponse::State::Reading;
+    for (std::size_t at = 0; at < wire.size() && state == HttpResponse::State::Reading; at += 1460)
+        state = r.add(reinterpret_cast<const std::uint8_t *>(wire.data()) + at, std::min<std::size_t>(1460, wire.size() - at));
+    CHECK(state == HttpResponse::State::Done && r.body() == expected);
+    CHECK(std::chrono::steady_clock::now() - begin < std::chrono::seconds(5)); // well under a second; quadratic, it was tens of seconds under a sanitizer
+}
+
 int main()
 {
+    aLargeChunkedAnswerIsLinear();
     hostile();
     server();
     client();
