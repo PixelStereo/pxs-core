@@ -62,60 +62,67 @@ Declaration::Entry &Declaration::add(std::string path, Kind kind, std::string ty
     return entry;
 }
 
+namespace {
+
+// What is wrong with one declared entry (its type, its default, its choices, its limits), or nothing
+std::string problemWith(const Declaration::Entry &e)
+{
+    const bool numeric = e.type == "i" || e.type == "f" || e.type == "d";
+    const bool vector = e.type == "ff" || e.type == "fff" || e.type == "ffff";
+    if (!e.axes.empty() && (e.kind != Kind::Parameter || !vector || e.axes.size() != e.type.size()
+        || e.limits || !e.unit.empty() || !std::ranges::all_of(e.axes, &ComponentDomain::valid))) {
+        return "Invalid domains: " + e.path;
+    }
+    if (e.initial) {
+        const auto &v = *e.initial;
+        bool validVector = false;
+        if (vector) {
+            const auto values = argumentsOf(v);
+            validVector = values.size() == e.type.size();
+            for (size_t i = 0; validVector && i < values.size(); ++i) {
+                const auto x = values[i].number();
+                validVector = x && std::isfinite(*x)
+                    && (!e.limits || (*x >= e.limits->first && *x <= e.limits->second))
+                    && (e.axes.empty() || (*x >= e.axes[i].minimum && *x <= e.axes[i].maximum));
+            }
+        }
+        const auto n = v.number();
+        const bool validNumber = numeric && n && !v.is<bool>() && !v.is<std::string>() && std::isfinite(*n)
+            && (e.type != "i" || (std::trunc(*n) == *n && *n >= INT32_MIN && *n <= INT32_MAX))
+            && (e.type != "f" || std::abs(*n) <= std::numeric_limits<float>::max())
+            && (!e.limits || (*n >= e.limits->first && *n <= e.limits->second));
+        if (e.kind != Kind::Parameter || !(validVector || validNumber || (e.type == "s" && v.is<std::string>())
+            || ((e.type == "T" || e.type == "F") && v.is<bool>()))) {
+            return "Invalid default: " + e.path;
+        }
+    }
+    if (!e.keys.empty()) {
+        const std::set<std::string> keys(e.keys.begin(), e.keys.end());
+        if (e.kind != Kind::Parameter || e.type != "s" || keys.size() != e.keys.size()
+            || (e.initial && (!e.initial->is<std::string>() || !keys.contains(e.initial->text())))) {
+            return "Invalid choices: " + e.path;
+        }
+    }
+    if ((e.kind == Kind::Parameter && (!e.get || e.type.empty())) ||
+        (e.kind == Kind::Action && !e.set) ||
+        (e.increment && (!numeric || e.kind != Kind::Parameter || !std::isfinite(*e.increment) || *e.increment <= 0)) ||
+        (e.limits && (e.limits->first > e.limits->second || !std::isfinite(e.limits->first)
+                      || (vector && (std::abs(e.limits->first) > std::numeric_limits<float>::max()
+                                  || std::abs(e.limits->second) > std::numeric_limits<float>::max()))
+                      || !std::isfinite(e.limits->second) || (!numeric && !vector) || e.kind != Kind::Parameter)))
+        return "Invalid descriptor: " + e.path;
+    return {};
+}
+
+} // namespace
+
 Binding Declaration::mount(Tree &tree) &&
 {
     Binding binding;
     if (tree.find(m_path)) m_error = "Occupied mount: " + m_path;
     for (const auto &entry : m_entries) {
-        const auto &e = *entry;
-        if (!m_error.empty()) break;
-        const bool numeric = e.type == "i" || e.type == "f" || e.type == "d";
-        const bool vector = e.type == "ff" || e.type == "fff" || e.type == "ffff";
-        if (!e.axes.empty() && (e.kind != Kind::Parameter || !vector || e.axes.size() != e.type.size()
-            || e.limits || !e.unit.empty() || !std::ranges::all_of(e.axes, &ComponentDomain::valid))) {
-            m_error = "Invalid domains: " + e.path;
-            break;
-        }
-        if (e.initial) {
-            const auto &v = *e.initial;
-            bool validVector = false;
-            if (vector) {
-                const auto values = argumentsOf(v);
-                validVector = values.size() == e.type.size();
-                for (size_t i = 0; validVector && i < values.size(); ++i) {
-                    const auto x = values[i].number();
-                    validVector = x && std::isfinite(*x)
-                        && (!e.limits || (*x >= e.limits->first && *x <= e.limits->second))
-                        && (e.axes.empty() || (*x >= e.axes[i].minimum && *x <= e.axes[i].maximum));
-                }
-            }
-            const auto n = v.number();
-            const bool validNumber = numeric && n && !v.is<bool>() && !v.is<std::string>() && std::isfinite(*n)
-                && (e.type != "i" || (std::trunc(*n) == *n && *n >= INT32_MIN && *n <= INT32_MAX))
-                && (e.type != "f" || std::abs(*n) <= std::numeric_limits<float>::max())
-                && (!e.limits || (*n >= e.limits->first && *n <= e.limits->second));
-            if (e.kind != Kind::Parameter || !(validVector || validNumber || (e.type == "s" && v.is<std::string>())
-                || ((e.type == "T" || e.type == "F") && v.is<bool>()))) {
-                m_error = "Invalid default: " + e.path;
-                break;
-            }
-        }
-        if (!e.keys.empty()) {
-            const std::set<std::string> keys(e.keys.begin(), e.keys.end());
-            if (e.kind != Kind::Parameter || e.type != "s" || keys.size() != e.keys.size()
-                || (e.initial && (!e.initial->is<std::string>() || !keys.contains(e.initial->text())))) {
-                m_error = "Invalid choices: " + e.path;
-                break;
-            }
-        }
-        if ((e.kind == Kind::Parameter && (!e.get || e.type.empty())) ||
-            (e.kind == Kind::Action && !e.set) ||
-            (e.increment && (!numeric || e.kind != Kind::Parameter || !std::isfinite(*e.increment) || *e.increment <= 0)) ||
-            (e.limits && (e.limits->first > e.limits->second || !std::isfinite(e.limits->first)
-                          || (vector && (std::abs(e.limits->first) > std::numeric_limits<float>::max()
-                                      || std::abs(e.limits->second) > std::numeric_limits<float>::max()))
-                          || !std::isfinite(e.limits->second) || (!numeric && !vector) || e.kind != Kind::Parameter)))
-            m_error = "Invalid descriptor: " + e.path;
+        if (!m_error.empty()) break; // the first problem is the one told
+        m_error = problemWith(*entry);
     }
     if (!m_error.empty()) {
         binding.m_error = m_error;
