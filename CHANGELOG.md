@@ -28,6 +28,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `osc/codec.h` for what you use. Public headers no longer name any application or toolkit.
 
 ### Added
+- `pxs-core::app` (`app/app.h`, `examples/lights.cpp`): `app::App`, an application in a few lines. It declares parameters, actions and animations, keeps
+  presets, saves and opens a project, serves the lot over OSC and OSCQuery and runs one frame loop. The same application on the pieces is
+  `examples/lights_lowlevel.cpp` (61 lines against 17).
 - `interaction_step_bench` (`bench/`, target `interaction_step_bench`): the time and the heap allocations of a `Runner::step` frame.
 - `deferred_test`: the order, the nesting and what an exception does to a `Deferred`.
 - `feed/deferred.h`: `Deferred`, the one way the structures a pass walks take the changes asked meanwhile: kept, made in order when the
