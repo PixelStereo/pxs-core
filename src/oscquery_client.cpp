@@ -230,9 +230,10 @@ osc::Message toMessage(const tree::RemoteNode &node, const ValueList &values)
 
 std::optional<Write> planWrite(const tree::RemoteNode &node, const ValueList &values)
 {
-    if (node.type == "ff" && values.size() == 1) {
-        if (const auto *v = values.front().get<Vec2>())
-            return planWrite(node, {(*v)[0], (*v)[1]});
+    if (values.size() == 1 && (node.type == "ff" || node.type == "fff" || node.type == "ffff")) {
+        const auto expanded = argumentsOf(values.front());
+        if (expanded.size() != node.type.size()) return std::nullopt;
+        return planWrite(node, expanded);
     }
     const bool action = isMomentaryAction(node);
     if ((node.type.empty() && !action) || !(node.access & 2)) return std::nullopt;

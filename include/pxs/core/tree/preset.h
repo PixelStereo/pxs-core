@@ -99,7 +99,9 @@ public:
 
 private:
     struct Job {
-        std::string from, to;
+        ValueList target, current;
+        std::vector<double> from, to;
+        bool started = false;
         double delay, time;
         int curve;
         double elapsed = 0;

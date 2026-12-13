@@ -129,6 +129,8 @@ t.write("/cursor/position", {pxs::core::Vec2{640.f, -120.f}});
 
 Both `field` and `property` expose `Vec2` as `ff`. The bound setter receives both coordinates together.
 A local write or OSCQuery client write accepts a single Vec2 or two floats. Values keep their native scale.
+For different axes, use `.domains({{0, 1920, "px"}, {0, 1080, "px"}})` on the field or Parameter.
+Provide one domain per component. Vec3 and Vec4 use the same convention with `fff` and `ffff`.
 An optional `range(low, high)` clamps each axis independently to the same bounds. The unit applies to both axes.
 
 For runtime declarations use `Declaration d("/fx/7")`, fill entries from `d.add("/fx/7/mix", Kind::Parameter, "f")`

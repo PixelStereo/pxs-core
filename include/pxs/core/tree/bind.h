@@ -51,6 +51,8 @@ public:
         std::string label, description, unit;
         std::optional<Value> initial;
         std::optional<std::pair<double, double>> limits;
+        std::vector<ComponentDomain> axes;
+        Entry &domains(std::vector<ComponentDomain> values) { axes = std::move(values); return *this; }
         std::optional<double> increment;
         std::vector<std::string> keys;
         Entry &step(double value) { increment = value; return *this; }
@@ -101,22 +103,6 @@ std::optional<T> convert(const Value &value)
     return {};
 }
 
-inline std::optional<Vec2> position(const ValueList &args)
-{
-    if (args.size() == 1) {
-        if (auto v = args.front().get<Vec2>(); v && std::isfinite((*v)[0]) && std::isfinite((*v)[1]))
-            return *v;
-    }
-    if (args.size() != 2) return {};
-    Vec2 result{};
-    for (size_t i = 0; i < result.size(); ++i) {
-        if (args[i].is<bool>() || args[i].is<std::string>()) return {};
-        auto component = convert<float>(args[i]);
-        if (!component) return {};
-        result[i] = *component;
-    }
-    return result;
-}
 } // namespace binding_detail
 
 template<class T>
@@ -130,14 +116,14 @@ public:
     Declaration::Entry &property(const std::string &name, Get get, Set set)
     {
         using V = std::remove_cvref_t<std::invoke_result_t<Get, T &>>;
-        if constexpr (std::same_as<V, Vec2>) {
-            auto &e = entry(name, Kind::Parameter, "ff");
+        if constexpr (std::same_as<V, Vec2> || std::same_as<V, Vec3> || std::same_as<V, Vec4>) {
+            auto &e = entry(name, Kind::Parameter, std::string(std::tuple_size_v<V>, 'f'));
             e.get = [obj = &m_object, get] {
                 const auto v = std::invoke(get, *obj);
-                return ValueList{v[0], v[1]};
+                return ValueList(v.begin(), v.end());
             };
             e.set = [obj = &m_object, set](const ValueList &args) {
-                auto v = binding_detail::position(args);
+                auto v = readComponents<V>(args);
                 return v && std::invoke(set, *obj, *v);
             };
             return e;

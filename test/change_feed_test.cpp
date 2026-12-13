@@ -1,3 +1,4 @@
+#include <pxs/core/feed/event_log.h>
 #include <pxs/core/feed/change_feed.h>
 
 #include "check.h"
@@ -115,6 +116,17 @@ void ignoreWaitsForCallbacksInFlight()
 
 int main()
 {
+    pxs::core::EventLog<std::string> log(2, 2);
+    auto same = [](const auto &a, const auto &b) { return a == b; };
+    log.append(0, "x", 100, same);
+    log.append(0, "x", 101, same);
+    log.append(1, "x", 102, same);
+    log.append(1, "y", 103, same);
+    CHECK(log.counters().merged == 1 && log.counters().discarded == 1);
+    log.append(0, "z", 1100, same);
+    CHECK(log.counters().overwritten == 1 && log.entries().front().channel == 1);
+    log.clear();
+    CHECK(log.entries().empty() && log.counters().received == 0);
     nobodyListening();
     theListenerHearsInOrder();
     ignoringAnotherListenerChangesNothing();

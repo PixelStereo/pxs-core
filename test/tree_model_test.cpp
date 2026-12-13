@@ -11,8 +11,12 @@ using Log = std::vector<std::pair<std::string, Change>>;
 struct Cursor {
     float angle{};
     Vec2 position{};
+    Vec3 point{};
+    Vec4 color{};
     static void describe(Builder<Cursor> &b)
     {
+        b.field("point", &Cursor::point).range(-10, 10);
+        b.field("color", &Cursor::color).byDefault(Vec4{255, 0, 0, 255});
         b.field("angle", &Cursor::angle);
         b.field("position", &Cursor::position).range(-500, 500).byDefault(Vec2{-20, 40}).unit = "distance.m";
     }
@@ -27,6 +31,10 @@ void positions()
     auto *node = t.find("/cursor/position");
     CHECK(node && node->type == "ff" && node->range.size() == 2 && node->unit.size() == 2);
     CHECK(t.write("/cursor/angle", {90.f}) == WriteResult::Changed && cursor.angle == 90.f);
+    CHECK(t.write("/cursor/point", {Vec3{-12, 4, 8}}) == WriteResult::Changed);
+    CHECK(cursor.point == Vec3({-10, 4, 8}));
+    CHECK(t.write("/cursor/color", {42.f, 0.f, 30.f, 255.f}) == WriteResult::Changed);
+    CHECK(t.reset("/cursor/color") && cursor.color == Vec4({255, 0, 0, 255}));
     int events = 0;
     t.addObserver([&](const Node &, const ValueList &) { ++events; });
     CHECK(t.write("/cursor/position", {125.f, -80.f}) == WriteResult::Changed);
@@ -39,6 +47,13 @@ void positions()
     CHECK(cursor.position[0] == -500 && cursor.position[1] == 500);
     CHECK(t.reset("/cursor/position"));
     CHECK(cursor.position[0] == -20 && cursor.position[1] == 40);
+    Declaration screen("/screen");
+    Builder<Cursor> xy(screen, screen.path(), cursor);
+    xy.field("xy", &Cursor::position).domains({{0, 1920, "px"}, {0, 1080, "px"}});
+    auto mounted = std::move(screen).mount(t);
+    CHECK(mounted);
+    CHECK(t.write("/screen/xy", {1900.f, 1400.f}) == WriteResult::Changed);
+    CHECK(cursor.position[0] == 1900 && cursor.position[1] == 1080);
     Declaration d("/invalid");
     Builder<Cursor> builder(d, d.path(), cursor);
     builder.field("position", &Cursor::position).range(-100, 100).byDefault(Vec2{0, 101});

@@ -114,6 +114,11 @@ void everyStatusByteIsHandled()
 
 int main()
 {
+    CHECK(native::noteOn(16, 60, 127) == Bytes({0x9f, 60, 127}));
+    CHECK(native::controlChange(1, 7, 1) == Bytes({0xb0, 7, 1}));
+    CHECK(native::pitchBend(1, 0) == Bytes({0xe0, 0, 0}));
+    CHECK(native::pitchBend(1, 8192) == Bytes({0xe0, 0, 64}));
+    CHECK(native::pitchBend(16, 16383) == Bytes({0xef, 127, 127}));
     goldenBuilders();
     goldenParser();
     builtIsReadBack();

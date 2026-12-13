@@ -179,6 +179,9 @@ const char *typeName(ParamInfo::Type t)
     case ParamInfo::Type::Bool: return "bool";
     case ParamInfo::Type::Choice: return "choice";
     case ParamInfo::Type::Text: return "text";
+    case ParamInfo::Type::Vec2: return "vec2";
+    case ParamInfo::Type::Vec3: return "vec3";
+    case ParamInfo::Type::Vec4: return "vec4";
     case ParamInfo::Type::Trigger: return "trigger";
     }
     return "float";

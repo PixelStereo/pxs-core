@@ -545,6 +545,19 @@ void fireIfChangedSparesTheListeners()
 
 int main()
 {
+    {
+        Cell point{Vec2{0, 0}};
+        Tree tree;
+        auto p = make(point, "point", Type::Vec2);
+        p->domains({{-270, 270, "deg"}, {-90, 90, "deg"}}).byDefault(Vec2{-12, 72});
+        auto &node = tree.add("/point", std::move(p));
+        CHECK(node.type == "ff" && node.range.size() == 2 && node.unit.size() == 2);
+        CHECK(tree.write("/point", {-250.f, 720.f}) == WriteResult::Changed);
+        CHECK(node.get() == ValueList({-250.f, 90.f}));
+        CHECK(tree.write("/point", {1.f}) == WriteResult::Rejected);
+        CHECK(tree.reset("/point"));
+        CHECK(node.get() == ValueList({-12.f, 72.f}));
+    }
     floatWritesAreHeldWithinTheLimits();
     frequencyDisplayScaleKeepsPhysicalValues();
     intWritesGoToTheNearestValue();
