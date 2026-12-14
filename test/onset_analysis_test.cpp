@@ -15,11 +15,12 @@ namespace onset = pxs::core::interaction::onset;
 namespace {
 
 constexpr int rate = 48000;
+constexpr double pi = 3.14159265358979323846; // M_PI is not standard (MSVC has it only with _USE_MATH_DEFINES)
 
 std::vector<float> stereo(int frames, double hz, double gain)
 {
     std::vector<float> s(std::size_t(frames) * 2);
-    for (int i = 0; i < frames; ++i) s[std::size_t(2 * i)] = s[std::size_t(2 * i + 1)] = float(gain * std::sin(2 * M_PI * hz * i / rate));
+    for (int i = 0; i < frames; ++i) s[std::size_t(2 * i)] = s[std::size_t(2 * i + 1)] = float(gain * std::sin(2 * pi * hz * i / rate));
     return s;
 }
 
