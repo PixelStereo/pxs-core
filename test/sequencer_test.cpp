@@ -645,6 +645,37 @@ void snapshots()
     CHECK(seq3.backWithoutTiming());
 }
 
+void active()
+{
+    // A GO that leaves something on its way says so, so that whoever moves time starts its clock; one that leaves nothing does not
+    TestHost host;
+    Sequencer seq(host);
+    Sequence s;
+    s.steps = {snapshotStep(10, 1), snapshotStep(11)};
+    seq.add(s);
+    int told = 0;
+    seq.onActive = [&] { ++told; };
+    seq.go();
+    CHECK_EQ(told, 1); // a pre-wait
+    host.pass(seq, 2);
+    CHECK(!seq.anyActive());
+    seq.go();
+    CHECK_EQ(told, 1); // a snapshot of no duration: over at once
+    // A host that starts a GO from inside a recall, while time moves
+    TestHost chained;
+    Sequencer other(chained);
+    Sequence t;
+    t.steps = {snapshotStep(10), snapshotStep(11, 1)};
+    other.add(t);
+    int again = 0;
+    other.onActive = [&] { ++again; };
+    chained.onRecall = [&](std::uint64_t id) {
+        if (id == 10) other.go();
+    };
+    other.go();
+    CHECK(again >= 1 && other.anyActive());
+}
+
 void stepElapsed()
 {
     TestHost host;
@@ -716,6 +747,7 @@ int main()
     beats();
     hostCallsBack();
     snapshots();
+    active();
     stepElapsed();
     persistence();
     return pxs_test::finish("sequencer");

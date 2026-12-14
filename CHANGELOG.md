@@ -17,7 +17,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   AutoFollow, groups, loops, tracking (a jump first plays what the steps before it leave), sequences that start sequences (a cycle is refused), "load as next",
   the startup step, and the playheads that follow their step through edits. It asks a `Host` for the snapshots, presets and timelines. One thread, no lock and no
   clock of its own: time moves when `advance(seconds)` is called, so the waits are exact to the time given and tests do not sleep. A host's recall may call back
-  into it (stop, go, edit, remove). A `fuzz_sequencer` target drives it with random edits and plays.
+  into it (stop, go, edit, remove). `onActive` tells whoever moves time that something is on its way.
+  A `fuzz_sequencer` target drives it with random edits and plays.
 - `interaction::referencedHolders` (for a list of interactions and for a `Graph`) and `animation::referencedHolders`: the holders (a device, a layer…)
   that interactions, graph nodes and animation tracks name. A holder that is gone does not take them with it: they stay, write nothing and write again
   when it is back; an application gives this set to what lists its devices so that one it uses stays known while it is away.

@@ -218,6 +218,7 @@ bool Sequencer::goToSequence(std::uint64_t owner, int step, bool chain, std::uin
     if (m_advancing) m_again = true; // the first step of a GO the host made while time moved: the loop plays it
     else advance(0);                 // else it plays now
     positionChanged();
+    if (onActive && !m_runs.empty()) onActive();
     return true;
 }
 

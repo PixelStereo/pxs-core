@@ -183,6 +183,9 @@ public:
     // Told when the definitions change (steps, sequences, profiles, the startup) and when a playhead or the selection moves. Not from inside an
     // edit: the caller has finished it
     std::function<void()> onChanged, onPositionChanged;
+    // Told when a GO leaves something on its way (a wait, a follow, a timeline played): the caller that moves time with advance() starts its
+    // clock, and stops it once anyActive() is false again
+    std::function<void()> onActive;
 
 private:
     bool valid(const Run &r) const;
