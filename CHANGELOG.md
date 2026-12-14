@@ -5,6 +5,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+### Changed
+- `app::App`'s frame timer runs only while something moves (an animation plays, a preset fades): an application at rest has no timer due, so a
+  host that sleeps on `nextDueMs()` sleeps until a packet or a timer of its own, instead of waking at `frameRate` for nothing.
+  `animation::Registry::playing()` and `onActivity()` tell a host that steps the registry itself when to start and stop.
+
 ### Breaking
 - `animation::Track::interpolate` (a bool) is `Track::mode`: `Mode::Interpolated`, `Mode::Steps` (the value of the last key reached, for a number, a
   colour or an axis) or `Mode::Events` (each key applied once; what `interpolate = false` was). The JSON is unchanged: `"interpolate": false` is steps,

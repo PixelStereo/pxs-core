@@ -13,6 +13,7 @@
 #include <pxs/core/tree/preset.h>
 #include <pxs/core/tree/model.h>
 
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -55,6 +56,12 @@ public:
     // One frame: every animation that is playing moves on by dt and writes its value. Those just made start first (their first values now)
     void step(double dt, Sink &sink);
 
+    // Is one playing (or about to start)? A host that steps the registry only while something moves asks this after each step
+    bool playing() const;
+    // Told, from where it was asked, each time an animation may have begun to play (set, control, load, rewind, a preset's recall): a host
+    // that stopped stepping while nothing moved starts again. Not told of one that stops: playing() says so after the step.
+    void onActivity(std::function<void()> woken) { m_woken = std::move(woken); }
+
     // Every animation, as the project keeps them: {"animations": {"<address>": {…}, …}}. All or nothing on load
     std::string toJson() const;
     bool load(std::string_view json);
@@ -71,6 +78,11 @@ private:
     void put(const std::string &address, Animation animation, bool rewind);
     // What the calls above ask while a step runs (the application, written to, may ask from where it is called) is made when it ends
     Deferred m_deferred;
+    std::function<void()> m_woken;
+    void wake() const
+    {
+        if (m_woken) m_woken();
+    }
     std::map<std::string, Animation> m_animations;
     std::set<std::string> m_starting; // made or rewound since the last step: to start with the next one
     Player m_player;

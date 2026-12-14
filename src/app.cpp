@@ -75,14 +75,26 @@ template class Handle<std::string>;
 App::App(std::string name, Options options)
     : m_options(options), m_tree(), m_sink(m_tree, &m_playback), m_service(m_loop, m_tree, std::move(name))
 {
-    // The frame: the clock the animations and the fades move on. The time that really went by, so that a late frame is caught up.
-    auto last = std::make_shared<std::int64_t>(net::Loop::nowMs());
+    // The frame: the clock the animations and the fades move on. It runs only while something moves (an animation plays, a fade runs), so
+    // that an application at rest sleeps until a packet or a timer of its own: nothing wakes it sixty times a second for nothing.
+    m_animations.onActivity([this] { wakeFrame(); });
+}
+
+void App::wakeFrame()
+{
+    if (m_frame) return;
+    m_last = net::Loop::nowMs();
     const int every = std::max(1, int(std::lround(1000.0 / std::clamp(m_options.frameRate, 1.0, 1000.0))));
-    m_loop.every(every, [this, last] {
+    m_frame = m_loop.every(every, [this] {
+        // The time that really went by, so that a late frame is caught up
         const std::int64_t now = net::Loop::nowMs();
-        const double dt = double(now - *last) / 1000.0;
-        *last = now;
+        const double dt = double(now - m_last) / 1000.0;
+        m_last = now;
         step(dt);
+        if (!m_playback.active() && !m_animations.playing()) {
+            m_loop.cancel(m_frame);
+            m_frame = 0;
+        }
     });
 }
 
@@ -211,6 +223,7 @@ bool App::recall(const std::string &name, double fade)
     if (fade > 0) {
         p.fade = fade;
         m_playback.start(m_tree, p, &m_animations);
+        wakeFrame();
     } else {
         tree::recall(m_tree, p, &m_animations);
     }

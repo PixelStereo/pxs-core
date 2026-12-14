@@ -105,6 +105,7 @@ void Registry::put(const std::string &address, Animation animation, bool rewind)
     // One that is on starts with the next frame; one that was playing, brought back by a preset, starts again from where it was
     if (animation.state == timeline::State::Playing) m_starting.insert(address);
     m_animations[address] = std::move(animation);
+    wake();
 }
 
 bool Registry::remove(const std::string &address)
@@ -139,6 +140,15 @@ void Registry::control(const std::string &address, timeline::Action action, doub
     if (it == m_animations.end()) return;
     m_starting.erase(address);
     m_player.control(it->second, action, time, loop, repeat, sink); // at once: the sink is the caller's, and the map does not change meanwhile
+    wake();
+}
+
+bool Registry::playing() const
+{
+    if (!m_starting.empty()) return true;
+    for (const auto &entry : m_animations)
+        if (entry.second.state == timeline::State::Playing) return true;
+    return false;
 }
 
 void Registry::step(double dt, Sink &sink)
@@ -186,6 +196,7 @@ bool Registry::load(std::string_view json)
         m_starting = std::move(starting);
         m_nextId = next;
         m_player.clear();
+        wake();
     });
     return true;
 }
@@ -215,6 +226,7 @@ void Registry::rewindAnimation(const std::string &address)
         a.oscillatorOffset = 0;
         a.reversed = false;
         if (a.state == timeline::State::Playing) m_starting.insert(address);
+        wake();
     });
 }
 
