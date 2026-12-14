@@ -147,6 +147,9 @@ private:
     bool write(const std::string &path, const Value &v);
     void declared(const std::string &path);
 
+    void wakeFrame();
+    int m_frame = 0; // the loop's timer of the frames, while something moves; 0: none
+    std::int64_t m_last = 0;
     Options m_options;
     net::Loop m_loop; // first: the tree belongs to the thread that made it
     tree::Tree m_tree;

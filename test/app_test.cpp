@@ -206,15 +206,26 @@ void isPumpedByAnotherLoop()
     CHECK(changes > 0); // the sockets of the service
     const auto sockets = a.waitingOn();
     CHECK(sockets.size() >= 3); // the wake-up, OSC, HTTP
+    const int rest = a.nextDueMs(); // nothing moves: no frame is due (the service has timers of its own, none this short)
+    CHECK(rest < 0 || rest > 1000 / 60 + 1);
+    a.ramp("/level", 0, 1, 0.1);
     const int due = a.nextDueMs(); // the frame
     CHECK(due >= 0 && due <= 1000 / 60 + 1);
-    a.ramp("/level", 0, 1, 0.1);
     // What a toolkit does: sleeps until a socket or the clock, then pumps without waiting
     for (int i = 0; i < 200 && level.value() < 1; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(std::max(0, a.nextDueMs())));
         a.pump(0);
     }
     CHECK(near(level.value(), 1));
+    for (int i = 0; i < 5; ++i) a.pump(0); // the ramp is over: the frames stop, and an application at rest sleeps again
+    const int after = a.nextDueMs();
+    CHECK(after < 0 || after > 1000 / 60 + 1);
+    a.recall("nothing"); // no such preset: nothing starts
+    a.store("one");
+    level = 0;
+    CHECK(a.recall("one", 0.1));
+    const int fading = a.nextDueMs(); // a fade moves on the frames
+    CHECK(fading >= 0 && fading <= 1000 / 60 + 1);
     a.shutdown();
     CHECK(a.waitingOn().size() == 1); // only the wake-up is left
 }
