@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -174,6 +175,13 @@ struct Interaction {
     // A new one, set for its kind of source (MIDI and OSC: pick-up)
     static Interaction made(Source s);
 };
+
+// ---- who is referred to
+
+// The holders (a device, a layer…) the interactions name: their target, their Internal source, the targets of their actions and of their XY
+// inputs. 0, the application's own, is none. An interaction whose holder is gone is not removed with it: it stays, writes nothing (the host
+// answers false) and writes again when the holder is back; this set is what keeps that holder known meanwhile
+std::set<std::uint64_t> referencedHolders(const std::vector<Interaction> &interactions);
 
 // ---- JSON: one format for every application
 

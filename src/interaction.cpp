@@ -102,6 +102,25 @@ bool Stage::operator==(const Stage &o) const
     return true;
 }
 
+namespace {
+void addHolders(const Interaction &it, std::set<std::uint64_t> &out)
+{
+    for (const std::uint64_t id : {it.holder, it.sourceHolder})
+        if (id) out.insert(id);
+    for (const std::vector<Consequence> *list : {&it.onTrue, &it.onFalse})
+        for (const Consequence &c : *list)
+            if (c.holder) out.insert(c.holder);
+    for (const Interaction &input : it.xyInputs) addHolders(input, out);
+}
+} // namespace
+
+std::set<std::uint64_t> referencedHolders(const std::vector<Interaction> &interactions)
+{
+    std::set<std::uint64_t> out;
+    for (const Interaction &it : interactions) addHolders(it, out);
+    return out;
+}
+
 bool Interaction::drives(const std::string &p) const
 {
     if (p == path) return true;

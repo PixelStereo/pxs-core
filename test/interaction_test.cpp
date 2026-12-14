@@ -21,6 +21,34 @@ Stage times(double a)
     return s;
 }
 
+void holders()
+{
+    Interaction a = Interaction::made(Source::Keyboard);
+    a.holder = 7; // its target
+    Interaction b = Interaction::made(Source::Internal);
+    b.sourceHolder = 8;
+    Interaction c = Interaction::made(Source::Osc); // holder 0: the application's own
+    Consequence act;
+    act.holder = 9;
+    c.onTrue.push_back(act);
+    Consequence off;
+    off.holder = 11;
+    c.onFalse.push_back(off);
+    Interaction xy = Interaction::made(Source::Midi);
+    Interaction y = Interaction::made(Source::Midi);
+    y.sourceHolder = 10;
+    xy.xyInputs.push_back(y);
+    CHECK((referencedHolders(std::vector<Interaction>{a, b, c, xy}) == std::set<std::uint64_t>{7, 8, 9, 10, 11}));
+    CHECK(referencedHolders(std::vector<Interaction>{}).empty());
+    CHECK(referencedHolders(std::vector<Interaction>{Interaction::made(Source::Osc)}).empty());
+    Graph graph;
+    Graph::Node node;
+    node.id = 1;
+    node.settings = a;
+    graph.nodes.push_back(node);
+    CHECK((referencedHolders(graph) == std::set<std::uint64_t>{7}));
+}
+
 void conditions()
 {
     CHECK((Condition{ConditionOp::Equal, 0.5, 1}.test(0.5000001)));
@@ -328,6 +356,7 @@ void detector()
 
 int main()
 {
+    holders();
     conditions();
     matching();
     chain();

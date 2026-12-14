@@ -384,6 +384,18 @@ void aTrackAlone()
     CHECK(std::string(waveKey(timeline::Wave::SmoothRandom)) == "smooth_random");
 }
 
+void holders()
+{
+    Animation a, b;
+    a.tracks.resize(2);
+    a.tracks[0].holder = 3;
+    a.tracks[1].holder = 0; // the application's own
+    b.tracks.resize(1);
+    b.tracks[0].holder = 5;
+    CHECK((referencedHolders({a, b}) == std::set<std::uint64_t>{3, 5}));
+    CHECK(referencedHolders({}).empty());
+}
+
 void keyAtTheStart()
 {
     Track t;
@@ -477,6 +489,7 @@ int main()
     steps();
     aTrackAlone();
     eventsOfEveryKind();
+    holders();
     keyAtTheStart();
     currentValue();
     filtered();

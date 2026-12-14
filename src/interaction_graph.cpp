@@ -205,4 +205,12 @@ std::optional<double> GraphProcessor::value(std::uint64_t id) const
     return at == m_index.end() ? std::nullopt : m_values[at->second];
 }
 
+std::set<std::uint64_t> referencedHolders(const Graph &graph)
+{
+    std::vector<Interaction> inside;
+    inside.reserve(graph.nodes.size());
+    for (const Graph::Node &node : graph.nodes) inside.push_back(node.settings);
+    return referencedHolders(inside);
+}
+
 } // namespace pxs::core::interaction

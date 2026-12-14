@@ -45,6 +45,9 @@ struct Graph {
     bool connect(std::uint64_t from, std::uint64_t to, std::string *error = nullptr, int port = -1);
 };
 
+// The holders its nodes name (see the interactions')
+std::set<std::uint64_t> referencedHolders(const Graph &graph);
+
 // As a JSON object ({"version": 1, "nodes": […], "edges": […]}); nothing when it is not one, is past a limit or does not compile
 std::string toJson(const Graph &graph);
 std::optional<Graph> graphFromJson(std::string_view json, std::string *error = nullptr);
