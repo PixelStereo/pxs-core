@@ -95,20 +95,27 @@ void readersSeeWholeValues()
 {
     pxs::core::feed::Published<Pair> p;
     std::atomic<bool> stop{false};
-    std::atomic<long> torn{0};
+    std::atomic<long> torn{0}, backwards{0};
     std::vector<std::thread> readers;
     for (int i = 0; i < 3; ++i)
         readers.emplace_back([&] {
+            long last = 0;
             while (!stop.load()) {
                 const Pair v = p.read();
                 if (v.a != v.b) ++torn;
+                if (v.a != 0 && v.a < last) ++backwards; // 0: a read that gave up under contention
+                if (v.a != 0) last = v.a;
             }
         });
     for (long n = 1; n <= 200000; ++n) p.publish({n, n});
     stop = true;
     for (auto &t : readers) t.join();
     CHECK(torn.load() == 0);
-    CHECK(p.read().a == 200000);
+    CHECK(backwards.load() == 0);
+    // under contention the producer may keep the previous publication instead of waiting (the audio thread never waits): once the readers
+    // are gone, a publication goes through
+    p.publish({200001, 200001});
+    CHECK(p.read().a == 200001);
 }
 
 } // namespace

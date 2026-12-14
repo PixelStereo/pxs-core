@@ -12,10 +12,14 @@ public:
     {
         // A pin protects the whole snapshot. The writer can never recycle a pinned slot. Acquisition is bounded for
         // render-thread readers too: extreme contention returns a cleared value.
+        // The slot is checked to still be the published one once it is pinned: a reader that holds an index from before the writer
+        // recycled that slot would otherwise read the next value before it is published, and the read after it, of the published
+        // slot, would go back to the one before (a value seen after its successor).
         for (int attempt = 0; attempt < 3; ++attempt) {
-            auto &slot = m_slots[m_published.load(std::memory_order_acquire)];
+            const unsigned index = m_published.load(std::memory_order_acquire);
+            auto &slot = m_slots[index];
             const unsigned state = slot.users.fetch_add(1, std::memory_order_acquire);
-            if (!(state & writing)) {
+            if (!(state & writing) && m_published.load(std::memory_order_acquire) == index) {
                 T result = slot.value;
                 slot.users.fetch_sub(1, std::memory_order_release);
                 return result;

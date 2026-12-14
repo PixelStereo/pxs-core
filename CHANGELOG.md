@@ -6,6 +6,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `oscquery::RemoteNode::hits`: how many values were told for a node (`RemoteTree::setValue` counts each, also one that does not change), so that a signal with no value is seen by its count changing.
 - `interaction::OnsetAnalysis` (`pxs/core/interaction/onset_analysis.h`) and `feed::Published<T>` (`pxs/core/feed/published.h`): the audio thread's half of hit detection (a 1024-sample spectrum, the flux of 24 bands per hop, published to any reader without a lock), moved here from pxs-qt with a test (silence makes no flux, a hit lands in its band, a steady tone is no attack, readers see whole values).
 - `.clang-format` (the style, checked on the lines a change touches), `.clang-tidy` (bug and waste checks, none left over `src/`), and `tools/coverage.py` (line coverage of the library from a `--coverage` build; CI keeps it at 90 % or more, it is 92 % now). Three new CI jobs: format, clang-tidy, coverage.
 - `PresetLibrary::toJson` / `fromJson`: the presets, custom scopes, locks and default fade as one text; tolerant (members of another type are left out, ids made unique, locks on absent ids dropped), within limits, and covered by `fuzz_preset`.
@@ -111,6 +112,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- `feed::Published::read` could return a value and then, on the next read, the one before it: a reader holding an index from before the writer recycled that slot read the next value before it was published. It now checks that the slot it pinned is still the published one (found by a test of readers against one producer: about 1 000 backward reads per 200 000 publications before, none after).
 - `pxs_tree_free` and `pxs_interactions_free` called from a callback of the object (a parameter's setter, an action, a host's write) freed it
   under the running call: it is now released when that call returns (`capi::Call`).
 - `interaction::Runner` wrote the chain's result as it was, outside the range the target declared (a filter can overshoot, `-0.03` for 0..1) and

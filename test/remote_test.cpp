@@ -122,6 +122,10 @@ void valuesAreFollowed()
     CHECK(t.setValueJson("/color/tint", "[0.75]") && t.find("/color/tint")->value[0].number().value_or(9) == 0.75);
     CHECK(t.setValueJson("/color/add", "[0.5, 0.6, 0.7]") && t.find("/color/add")->value.size() == 3);
     CHECK(!t.setValueJson("/nope", "[1]") && !t.setValueJson("/color/tint", "not json"));
+    // every value told is counted, also one that does not change: a signal with no value is seen by its count
+    const auto hitsBefore = t.find("/color/tint")->hits;
+    CHECK(t.setValueJson("/color/tint", "[0.75]") && t.find("/color/tint")->hits == hitsBefore + 1);
+    CHECK(t.setValue("/color/tint", {}) && t.find("/color/tint")->hits == hitsBefore + 2);
     CHECK_EQ(t.signature(), before); // the signature is of what the tree is made of, not of its values
 }
 

@@ -273,6 +273,7 @@ bool RemoteTree::setValue(const std::string &path, ValueList value)
     RemoteNode *n = const_cast<RemoteNode *>(find(path));
     if (!n) return false;
     n->value = std::move(value);
+    ++n->hits;
     return true;
 }
 
