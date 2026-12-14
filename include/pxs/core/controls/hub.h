@@ -7,7 +7,8 @@
 //
 // What it is, and is not: it moves the controls the application gives it and nothing else. It asks a code (the "PIN": 4 to 32 letters or
 // digits, chosen by the operator, or none), compared in constant time; an address that gets it wrong eight times is refused for a minute.
-// A WebSocket is accepted only from the page this hub served (same origin). No encryption: the PIN and the values cross the network in
+// A WebSocket is accepted only from the page this hub served (same origin). With no PIN, that page has also to have been reached by an
+// address or a name of this network (one word, .local, .localhost): another name can be pointed here by its owner. No encryption: the PIN and the values cross the network in
 // clear, as OSC does.
 //
 // Protocol (text frames, JSON), for those who want their own client:

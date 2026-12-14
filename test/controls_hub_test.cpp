@@ -338,6 +338,20 @@ void origin()
     ClientId same = r.open();
     r.feed(same, bytes(Rig::upgrade("/ws", "Origin: http://10.0.0.9:8000\r\n")));
     CHECK(text(r.wire[same]).rfind("HTTP/1.1 101", 0) == 0);
+    // With no code, a name its owner can point here is not let in, although the page and the host agree (DNS rebinding)
+    const auto answerTo = [](const std::string &host, const std::string &pin) {
+        Rig fresh;
+        fresh.hub.setPin(pin);
+        const std::string query = pin.empty() ? std::string() : "?pin=" + pin;
+        return fresh.http("GET /ws" + query + " HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://" + host +
+                          "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n")
+            .substr(0, 12);
+    };
+    for (const char *host : {"10.0.0.9:8000", "[fe80::1]:8000", "localhost:8000", "show-mac:8000", "Show-Mac.local:8000", "a.localhost"})
+        CHECK(answerTo(host, "") == "HTTP/1.1 101");
+    for (const char *host : {"evil.example:8000", "10.0.0.9.evil.example", "127.0.0.1.evil.example:8000", "local.evil.example", ".local"})
+        CHECK(answerTo(host, "") == "HTTP/1.1 403");
+    CHECK(answerTo("show.lan:8000", "secret") == "HTTP/1.1 101"); // the code is asked: any name of the machine will do
     ClientId path = r.open();
     r.feed(path, bytes(Rig::upgrade("/elsewhere")));
     CHECK(text(r.wire[path]).rfind("HTTP/1.1 403", 0) == 0);

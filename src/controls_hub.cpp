@@ -122,6 +122,19 @@ std::string authorityOf(const std::string &origin)
     return detail::asciiLower(origin.substr(from, end - from));
 }
 
+// Whether no name server of the Internet can point this "host[:port]" here: an address, a name of this network's own (one word, .local,
+// .localhost). Any other name can be pointed at this machine by whoever owns it (DNS rebinding), and its page is then "of the same origin"
+bool cannotBeRebound(const std::string &authority)
+{
+    if (!authority.empty() && authority.front() == '[') return true; // an IPv6 address
+    const std::string host = authority.substr(0, authority.find(':'));
+    if (host.empty()) return false;
+    const auto endsWith = [&host](std::string_view end) {
+        return host.size() > end.size() && host.compare(host.size() - end.size(), end.size(), end) == 0;
+    };
+    return detail::isIpv4(host) || host.find('.') == std::string::npos || endsWith(".local") || endsWith(".localhost");
+}
+
 Json parseObject(std::string_view text)
 {
     Json v = jsonbound::parseBounded(text);
@@ -650,7 +663,9 @@ void Hub::Impl::httpRequest(Client &c, const std::string &headText)
         if (a.until > now) return refuse(c, response(429, {}, "text/plain", "Retry-After: 60\r\n"));
         // Only the page this hub served opens it: a page of another site must not reach the application from a phone's browser
         const std::string origin = head.header("origin");
-        const bool sameOrigin = origin.empty() || authorityOf(origin) == detail::asciiLower(head.header("host"));
+        const std::string host = detail::asciiLower(head.header("host"));
+        // With a code, a rebound page has still to know it; with none, the name it was reached by is all that tells it apart
+        const bool sameOrigin = origin.empty() || (authorityOf(origin) == host && (!pin.empty() || cannotBeRebound(host)));
         if (path != "/ws" || !sameOrigin || !authorized(queryValue(target.query, "pin"))) {
             if (path == "/ws" && sameOrigin && ++a.failures >= Hub::kMaxFailures) {
                 a.failures = 0;

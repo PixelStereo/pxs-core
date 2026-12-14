@@ -17,6 +17,21 @@ inline std::string asciiLower(std::string s)
     return s;
 }
 
+// An IPv4 address written in full, a.b.c.d: a name may begin with one (127.0.0.1.example.com), and anyone can register it
+inline bool isIpv4(std::string_view text)
+{
+    std::size_t at = 0;
+    for (int part = 0; part < 4; ++part) {
+        unsigned value = 0;
+        std::size_t digits = 0;
+        for (; at < text.size() && digits < 3 && text[at] >= '0' && text[at] <= '9'; ++at, ++digits)
+            value = value * 10 + unsigned(text[at] - '0');
+        if (digits == 0 || value > 255) return false;
+        if (part < 3 && (at >= text.size() || text[at++] != '.')) return false;
+    }
+    return at == text.size();
+}
+
 inline void append(std::vector<std::uint8_t> &to, std::string_view text) { to.insert(to.end(), text.begin(), text.end()); }
 inline void append(std::vector<std::uint8_t> &to, const std::vector<std::uint8_t> &more) { to.insert(to.end(), more.begin(), more.end()); }
 
