@@ -13,6 +13,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `StepFade` and the shared `TimingProfile`s, all in one `Document` whose JSON (`toJson`, `documentFromJson`; one step alone for the clipboard) is read leniently and
   within limits. The profiles are written and read with the sequences, so there is no order to respect; every sequence has an id, none given twice. `resolved` gives a
   step's fade over its profile's. A `fuzz_sequence` target checks that a document read writes and reads back the same.
+- `pxs/core/sequence/sequencer.h`: the sequencer. GO and GO BACK, pre-waits and post-waits (in seconds or beats, quantized to the clock's beat or bar),
+  AutoFollow, groups, loops, tracking (a jump first plays what the steps before it leave), sequences that start sequences (a cycle is refused), "load as next",
+  the startup step, and the playheads that follow their step through edits. It asks a `Host` for the snapshots, presets and timelines. One thread, no lock and no
+  clock of its own: time moves when `advance(seconds)` is called, so the waits are exact to the time given and tests do not sleep. A host's recall may call back
+  into it (stop, go, edit, remove). A `fuzz_sequencer` target drives it with random edits and plays.
 - `interaction::referencedHolders` (for a list of interactions and for a `Graph`) and `animation::referencedHolders`: the holders (a device, a layer…)
   that interactions, graph nodes and animation tracks name. A holder that is gone does not take them with it: they stay, write nothing and write again
   when it is back; an application gives this set to what lists its devices so that one it uses stays known while it is away.

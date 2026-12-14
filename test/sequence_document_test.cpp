@@ -135,6 +135,25 @@ void oneLevel()
     CHECK_EQ(stepFromJson(many)->actions.size(), kMaxGroup);
 }
 
+void groupMembers()
+{
+    // A step of a group neither follows nor has a timecode of its own, and a group holds no group: written as it is read (the fuzzer found a
+    // document that did not read back the same)
+    Step group;
+    Step member = snapshot(1);
+    member.next = Continue::AutoFollow;
+    member.at = 3;
+    Step nested = snapshot(2);
+    nested.actions = {snapshot(3)};
+    group.actions = {member, nested};
+    const std::string text = toJson(group);
+    CHECK(text.find("follow") == std::string::npos && text.find("\"at\"") == std::string::npos);
+    const auto back = stepFromJson(text);
+    CHECK(back && back->actions.size() == 2 && back->actions[0].next == Continue::Wait && back->actions[0].at == -1);
+    CHECK(back && back->actions[1].actions.empty() && back->actions[1].snapshot == 2);
+    CHECK(back && toJson(*back) == text);
+}
+
 void lenient()
 {
     CHECK(!stepFromJson("not json"));
@@ -310,6 +329,7 @@ int main()
 {
     steps();
     oneLevel();
+    groupMembers();
     lenient();
     document();
     ids();

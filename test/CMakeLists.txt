@@ -41,6 +41,7 @@ target_include_directories(interaction_document_test SYSTEM PRIVATE ${PROJECT_SO
 target_compile_definitions(interaction_document_test PRIVATE PXS_INTERACTION_DOCUMENT="${CMAKE_CURRENT_SOURCE_DIR}/interaction_document.json")
 pxs_core_test(sequence_clock pxs-core::sequence)
 pxs_core_test(sequence_document pxs-core::sequence)
+pxs_core_test(sequencer pxs-core::sequence)
 pxs_core_test(animation pxs-core::animation)
 pxs_core_test(animation_registry pxs-core::animation)
 pxs_core_test(device pxs-core::device)

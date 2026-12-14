@@ -109,9 +109,10 @@ StepFade readFade(const Json &o)
 
 enum class Kind { Snapshot, Preset, Timeline, Sequence, Group };
 
-Kind kindOf(const Step &st)
+// A group has one level: what a group holds is never one itself
+Kind kindOf(const Step &st, bool inGroup)
 {
-    if (!st.actions.empty()) return Kind::Group;
+    if (!st.actions.empty() && !inGroup) return Kind::Group;
     if (st.sequence) return Kind::Sequence;
     if (st.preset) return Kind::Preset;
     if (st.timeline) return Kind::Timeline;
@@ -131,7 +132,7 @@ const char *kindKey(Kind k)
 
 Json writeStep(const Step &st, bool inGroup)
 {
-    const Kind kind = kindOf(st);
+    const Kind kind = kindOf(st, inGroup);
     Json o = Json::object();
     o["kind"] = kindKey(kind);
     switch (kind) {
@@ -163,8 +164,10 @@ Json writeStep(const Step &st, bool inGroup)
     if (st.preWait > 0) o["pre_wait"] = st.preWait;
     if (st.postWait > 0) o["post_wait"] = st.postWait;
     if (st.quantize > 0) o["quantize"] = st.quantize;
-    if (st.next == Continue::AutoFollow) o["follow"] = true;
-    if (st.at >= 0) o["at"] = st.at;
+    if (!inGroup) { // a step of a group neither follows nor has a timecode of its own: its group does
+        if (st.next == Continue::AutoFollow) o["follow"] = true;
+        if (st.at >= 0) o["at"] = st.at;
+    }
     if (!st.open) o["closed"] = true;
     if (st.folder) o["folder"] = idJson(st.folder);
     if (kind == Kind::Group && !inGroup) {

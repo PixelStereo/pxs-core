@@ -4,6 +4,7 @@
 #include <pxs/core/animation/registry.h>
 #include <pxs/core/sequence/beat_clock.h>
 #include <pxs/core/sequence/document.h>
+#include <pxs/core/sequence/sequencer.h>
 #include <pxs/core/sequence/timing_histogram.h>
 #include <pxs/core/device/device.h>
 #include <pxs/core/device/patching.h>

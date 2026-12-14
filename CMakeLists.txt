@@ -149,8 +149,9 @@ target_link_libraries(pxs_core_animation PUBLIC pxs-core::timeline pxs-core::int
 # Sequences: the show's musical clock and the timing histograms the cue clock reports with. The logic; what a step recalls and drives is the
 # application's
 pxs_core_module(sequence
-    SOURCES src/beat_clock.cpp src/timing_histogram.cpp src/sequence_document.cpp
-    HEADERS include/pxs/core/sequence/beat_clock.h include/pxs/core/sequence/timing_histogram.h include/pxs/core/sequence/document.h)
+    SOURCES src/beat_clock.cpp src/timing_histogram.cpp src/sequence_document.cpp src/sequencer.cpp src/sequencer_play.cpp
+    HEADERS include/pxs/core/sequence/beat_clock.h include/pxs/core/sequence/timing_histogram.h include/pxs/core/sequence/document.h
+            include/pxs/core/sequence/sequencer.h)
 target_include_directories(pxs_core_sequence SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_include_directories(pxs_core_sequence PRIVATE src)
 target_link_libraries(pxs_core_sequence PUBLIC pxs-core::feed pxs-core::timeline pxs-core::show_control)
