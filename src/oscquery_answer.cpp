@@ -18,6 +18,22 @@ int hexValue(char c)
     return -1;
 }
 
+// 127.a.b.c written in full: a name may begin with "127." too (127.0.0.1.example.com), and anyone can register one
+bool isLoopbackIpv4(std::string_view host)
+{
+    if (host.substr(0, 4) != "127.") return false;
+    std::size_t at = 4;
+    for (int part = 0; part < 3; ++part) {
+        unsigned value = 0;
+        std::size_t digits = 0;
+        for (; at < host.size() && digits < 3 && host[at] >= '0' && host[at] <= '9'; ++at, ++digits)
+            value = value * 10 + unsigned(host[at] - '0');
+        if (digits == 0 || value > 255) return false;
+        if (part < 2 && (at >= host.size() || host[at++] != '.')) return false;
+    }
+    return at == host.size();
+}
+
 std::string percentDecode(std::string_view s)
 {
     std::string out;
@@ -133,7 +149,7 @@ bool originAllowed(std::string_view origin, const std::vector<std::string> &ownA
     if (host.empty()) return false; // "null": a sandboxed frame of any page sends it
     host = lowerAscii(host);
     if (host == "localhost") return true;
-    if (host == "::1" || host.rfind("127.", 0) == 0) return true; // a loopback address
+    if (host == "::1" || isLoopbackIpv4(host)) return true; // a loopback address
     for (const std::string &own : ownAddresses)
         if (lowerAscii(own) == host) return true;
     return false; // a name too: a rebound DNS name reaches this machine as well
