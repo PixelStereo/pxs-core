@@ -183,7 +183,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: sudo apt-get install -y --no-install-recommends clang-format-18 git-clang-format-18
+      - run: sudo apt-get install -y --no-install-recommends clang-format-18
       - name: Only the lines of this change
         run: |
           base=$(git merge-base origin/${{ github.base_ref }} HEAD)
