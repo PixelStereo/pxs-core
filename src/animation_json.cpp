@@ -190,7 +190,10 @@ void writeTrack(const Track &t, Json &o)
         return;
     }
     if (t.color) o["type"] = "color";
-    else if (!t.interpolate) o["interpolate"] = false;
+    if (t.mode != Mode::Interpolated) {
+        o["interpolate"] = false;
+        if (t.mode == Mode::Events) o["hold"] = false;
+    }
     if (!t.enabled) o["enable"] = false;
     if (t.oscillating) {
         const timeline::Oscillator &w = t.oscillator;
@@ -234,7 +237,9 @@ bool readTrack(const Json &o, Track *out, double duration, bool axis = false)
         return true;
     }
     t.color = type == "color" && !axis;
-    t.interpolate = t.color || boolean(o, "interpolate", true);
+    // "interpolate": false is steps, and events with "hold": false
+    if (boolean(o, "interpolate", true)) t.mode = Mode::Interpolated;
+    else t.mode = boolean(o, "hold", true) ? Mode::Steps : Mode::Events;
     if (o.contains("oscillator")) {
         const Json &w = objectOf(member(o, "oscillator"));
         t.oscillating = true;
@@ -306,20 +311,45 @@ void readTransport(const Json &o, Animation *a)
     a->speed = std::clamp(finite(number(o, "speed", 1), 1), 0.0, 10.0);
 }
 
+// A track with what it drives: the definition's entry
+Json writeOwnedTrack(const Track &t)
+{
+    Json data = Json::object();
+    writeTrack(t, data);
+    data["name"] = t.name;
+    data["slug"] = t.slug;
+    data["holder"] = double(t.holder);
+    data["path"] = t.path;
+    return data;
+}
+
+bool readOwnedTrack(const Json &data, double duration, Track *out)
+{
+    std::uint64_t holder = 0;
+    const Json &h = member(data, "holder");
+    if (!data.is_object() || !member(data, "path").is_string() || (!h.is_null() && !wholeId(h, &holder))) return false;
+    Track t;
+    if (!readTrack(data, &t, duration)) return false;
+    t.name = text(data, "name");
+    t.slug = text(data, "slug");
+    t.holder = holder;
+    t.path = text(data, "path");
+    if (!fits(t.name) || !fits(t.slug) || !fits(t.path)) return false;
+    if (t.isPoint())
+        for (std::size_t c = 0; c < 2; ++c) {
+            t.axes[c].holder = t.holder;
+            t.axes[c].path = t.path + (c ? "/y" : "/x");
+        }
+    *out = std::move(t);
+    return true;
+}
+
 Json writeDefinition(const Animation &a)
 {
     Json o{{"id", double(a.id)}, {"name", a.name}};
     writeTransport(a, o);
     Json tracks = Json::array();
-    for (const Track &t : a.tracks) {
-        Json data = Json::object();
-        writeTrack(t, data);
-        data["name"] = t.name;
-        data["slug"] = t.slug;
-        data["holder"] = double(t.holder);
-        data["path"] = t.path;
-        tracks.push_back(std::move(data));
-    }
+    for (const Track &t : a.tracks) tracks.push_back(writeOwnedTrack(t));
     o["tracks"] = std::move(tracks);
     return o;
 }
@@ -336,21 +366,8 @@ bool readDefinition(const Json &o, Animation *out)
     if (!fits(a.name)) return false;
     readTransport(o, &a);
     for (const Json &data : tracks) {
-        std::uint64_t holder = 0;
-        const Json &h = member(data, "holder");
-        if (!data.is_object() || !member(data, "path").is_string() || (!h.is_null() && !wholeId(h, &holder))) return false;
         Track t;
-        if (!readTrack(data, &t, a.duration)) return false;
-        t.name = text(data, "name");
-        t.slug = text(data, "slug");
-        t.holder = holder;
-        t.path = text(data, "path");
-        if (!fits(t.name) || !fits(t.slug) || !fits(t.path)) return false;
-        if (t.isPoint())
-            for (std::size_t c = 0; c < 2; ++c) {
-                t.axes[c].holder = t.holder;
-                t.axes[c].path = t.path + (c ? "/y" : "/x");
-            }
+        if (!readOwnedTrack(data, a.duration, &t)) return false;
         a.tracks.push_back(std::move(t));
     }
     *out = std::move(a);
@@ -360,6 +377,25 @@ bool readDefinition(const Json &o, Animation *out)
 } // namespace
 
 std::string toJson(const Animation &animation) { return ij::dump(writeDefinition(animation)); }
+
+std::string toJson(const Track &track) { return ij::dump(writeOwnedTrack(track)); }
+
+std::optional<Track> trackFromJson(std::string_view json, double duration)
+{
+    const auto v = ij::parse(json);
+    Track t;
+    if (!v || !readOwnedTrack(*v, std::clamp(duration, timeline::Transport::kMinDuration, kMaxDuration), &t)) return std::nullopt;
+    return t;
+}
+
+const char *waveKey(timeline::Wave wave) { return kWaveKeys[std::clamp(int(wave), 0, timeline::kWaveCount - 1)]; }
+const char *loopKey(timeline::Loop loop) { return kLoopKeys[std::clamp(int(loop), 0, 2)]; }
+std::optional<timeline::Loop> loopFromKey(std::string_view key)
+{
+    for (int i = 0; i < 3; ++i)
+        if (key == kLoopKeys[i]) return timeline::Loop(i);
+    return std::nullopt;
+}
 
 std::optional<Animation> animationFromJson(std::string_view json)
 {

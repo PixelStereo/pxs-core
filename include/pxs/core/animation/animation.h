@@ -9,9 +9,10 @@
 //   - a curve: keys over the duration, each eased towards the next one (the pattern repeats when it loops);
 //   - an oscillator: a wave of its own period, on the time played so that it goes on without a jump across the loops;
 //   - a colour (the keys carry an RGB) or a point (two scalar tracks, the axes, at path/x and path/y).
-// A track is interpolated or not. Interpolated (the default): the value between its keys is written each frame, through the track's
-// filters. Not interpolated: nothing is written between the keys; each key is applied once, as the playhead reaches it, with its typed
-// arguments: it fires an action (a Trigger), or sets a switch, a choice or a number to the key's value.
+// A track has a mode (Mode). Interpolated (the default): the value between its keys is written each frame, through the track's filters.
+// Steps: the value of the last key reached is written each frame, until the next one (a number, a colour, an axis). Events: nothing is
+// written between the keys; each key is applied once, as the playhead reaches it, with its typed arguments: it fires an action (a
+// Trigger), or sets a switch, a choice or a number to the key's value.
 //
 // Filters are the interactions' (interaction::Stage): the value of a track goes through them before it reaches its destination.
 #include <pxs/core/interaction/interaction.h>
@@ -41,15 +42,20 @@ inline constexpr double kMaxDuration = 36000;      // seconds
 
 // ---- the model
 
+enum class Mode : std::uint8_t {
+    Interpolated, // the value between the keys, by each key's curve
+    Steps,        // the value of the last key reached, until the next one
+    Events,       // each key applied once, as the playhead reaches it
+};
+
 struct Track {
     std::string name;  // display name, independent of the destination
     std::string slug;  // stable address segment
     std::uint64_t holder = 0; // the holder driven (a layer's id; 0: the application's own)
     std::string path;  // the number (an event track: the action or the switch) at that holder; empty: none, the value is only computed
     bool enabled = true;
-    // Interpolated: written each frame, through the filters. Not: each key is applied once, when the playhead reaches it (a colour or a
-    // point is always interpolated)
-    bool interpolate = true;
+    // What is written between the keys (see the top of this file). An oscillator writes its wave whatever its mode (the keys are kept)
+    Mode mode = Mode::Interpolated;
     bool oscillating = false; // an oscillator instead of keys (the keys are kept, should it go back to them)
     timeline::Oscillator oscillator;
     bool unitCurve = false;   // the curve's scale starts as 0..1, independent of the output
@@ -62,14 +68,28 @@ struct Track {
     std::array<double, 3> capturedRgb = timeline::kNoColor;
 
     bool isPoint() const { return axes.size() == 2; }
+    // The key a stepped track is at: the last one reached (the first, before it)
+    std::size_t stepAt(double position) const
+    {
+        std::size_t k = 0;
+        while (k + 1 < keys.size() && keys[k + 1].t <= position) ++k;
+        return k;
+    }
+    bool steps() const { return mode == Mode::Steps && !keys.empty(); }
     // nan: no value (a curve without keys)
     double valueAt(double position, double played) const
     {
-        return oscillating ? oscillator.valueAt(played) : timeline::curveAt(keys, position, captured);
+        if (oscillating) return oscillator.valueAt(played);
+        return steps() ? timeline::keyValue(keys, stepAt(position), captured) : timeline::curveAt(keys, position, captured);
     }
     double keyValue(std::size_t k) const { return timeline::keyValue(keys, k, captured); }
     std::array<double, 3> keyColor(std::size_t k) const { return timeline::keyColor(keys, k, capturedRgb); }
-    std::array<double, 3> colorAt(double position) const { return timeline::colorAt(keys, position, capturedRgb); }
+    std::array<double, 3> colorAt(double position) const
+    {
+        return steps() ? timeline::keyColor(keys, stepAt(position), capturedRgb) : timeline::colorAt(keys, position, capturedRgb);
+    }
+    // Its keys are applied one by one, not written as a value (a point's own mode is its axes')
+    bool isEvents() const { return mode == Mode::Events && !oscillating && !isPoint(); }
     // The addresses it writes: path; path/r, path/g, path/b; path/x, path/y (an axis that is on)
     std::vector<std::string> drivenPaths() const;
     bool drives(const std::string &p) const;
@@ -87,7 +107,7 @@ void sortKeys(Track &track);
 // ---- saved
 //
 // A track as JSON: its keys [t, v, curve, "current", {"in": [dt, dv], "out": [dt, dv], "args": [...]}] (all but t and v only when they
-// matter), its oscillator, its filters, "interpolate": false when it is not. A colour: "type": "color" and an [r, g, b] in place of v;
+// matter), its oscillator, its filters, and its mode: "interpolate": false when it does not glide (then "hold": false when it fires its keys as events, not steps). A colour: "type": "color" and an [r, g, b] in place of v;
 // a point: "type": "point2d" and its two axes. What a track drives (its holder and its path) is written beside them. The arguments of a
 // key are typed pairs with OSC's tags: ["N"], ["T"], ["F"], ["i", n], ["h", "text"], ["f", x], ["d", x], ["s", text], ["b", base64].
 //
@@ -95,6 +115,14 @@ void sortKeys(Track &track);
 // clock). Read leniently (a value that is not of its type gives the default, every clamp kept) and bounded (kMax…): nothing for a text
 // that is not one or goes past a limit.
 std::string toJson(const Animation &animation);
+// One track alone, as the definition writes it (what it drives, its holder and its path, included), and back (its keys kept within
+// `duration`; nothing for a text that is not a track or goes past a limit)
+std::string toJson(const Track &track);
+std::optional<Track> trackFromJson(std::string_view json, double duration);
+// The names the files give to a wave and to a loop mode ("sine"… "smooth_random"; "once", "loop", "pingpong")
+const char *waveKey(timeline::Wave wave);
+const char *loopKey(timeline::Loop loop);
+std::optional<timeline::Loop> loopFromKey(std::string_view key);
 std::optional<Animation> animationFromJson(std::string_view json);
 std::string snapshotToJson(const Animation &animation);
 std::optional<Animation> animationSnapshotFromJson(std::string_view json);

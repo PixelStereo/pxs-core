@@ -54,6 +54,8 @@ pxs_core_test(c_api pxs-core::c)
 if(TARGET pxs-core::net)
     pxs_core_test(net pxs-core::net)
     set_tests_properties(net PROPERTIES TIMEOUT 120)
+    pxs_core_test(app pxs-core::app)
+    set_tests_properties(app PROPERTIES TIMEOUT 120)
 endif()
 
 # The sound cards, when they are built: on miniaudio's silent device

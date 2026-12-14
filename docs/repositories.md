@@ -14,3 +14,7 @@ and what is specific to phones (packaging the native library, Bonjour, the socke
 The rule for what goes where: if it decides what the bytes or the nodes *mean*, it is in pxs-core, once. If it only moves them (a socket) or shows them (a widget),
 it is in the layer of the application's toolkit. An application with no toolkit (a command-line tool, a service) takes the core's own sockets,
 `pxs-core::net`.
+
+Whatever the toolkit, the application stays **complete without it**: its logic, its state, its network and its clock are the core's, and the toolkit
+is only a face on them (see "The rule of every application" in [design.md](design.md)). pxs-qt's own Qt sockets (OSC over UDP, OSCQuery over HTTP and
+WebSocket, mDNS) are a transitional second stack, to be retired in favour of `pxs-core::net` driven by Qt's loop (`pxs::App`).

@@ -1,0 +1,234 @@
+// The App: what it declares, animates, keeps and saves, and what a client does to it over the network
+#include <pxs/core/app/app.h>
+#include <pxs/core/net/client.h>
+
+#include "check.h"
+
+#include <cmath>
+#include <thread>
+#include <vector>
+
+using namespace pxs::core;
+
+namespace {
+
+app::Options local()
+{
+    app::Options o;
+    o.localOnly = true;
+    return o;
+}
+
+bool near(double a, double b, double e = 1e-6) { return std::fabs(a - b) <= e; }
+
+void declares()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/mix/level", 0.5, 0, 1);
+    auto &on = a.toggle("/mix/on", true);
+    auto &name = a.text("/mix/name", "Front");
+    CHECK(near(level, 0.5) && on.value() && name.value() == "Front");
+    CHECK(a.tree().find("/mix/level") != nullptr);
+    CHECK(a.tree().check().empty()); // what a client counts on: type, access, value, range
+
+    std::vector<double> told;
+    level.onChange([&](double v) { told.push_back(v); });
+    level = 0.25;
+    CHECK(near(level, 0.25) && told.size() == 1 && near(told[0], 0.25));
+    level = 0.25; // the same: nobody is told
+    CHECK(told.size() == 1);
+    level = 7;    // held in its range
+    CHECK(near(level, 1) && told.size() == 2);
+
+    int flashed = 0;
+    a.action("/mix/flash", [&] { ++flashed; });
+    CHECK(a.tree().write("/mix/flash", {}) != tree::WriteResult::Rejected && flashed == 1);
+
+    // a path with a space: OSC's rule, the container is made
+    a.number("/a b/x", 0, 0, 1);
+    CHECK(a.tree().find("/a_b/x") != nullptr);
+}
+
+void animates()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/level", 0.5, 0, 1);
+    std::vector<double> told;
+    level.onChange([&](double v) { told.push_back(v); });
+
+    CHECK(!a.oscillate("/nothing", 4, 0, 1));
+    CHECK(!a.oscillate("/level", 0, 0, 1));
+    CHECK(a.oscillate("/level", 4, 0.2, 0.8));
+    double lo = 1, hi = 0;
+    for (int i = 0; i < 400; ++i) {
+        a.step(0.01);
+        lo = std::min(lo, level.value());
+        hi = std::max(hi, level.value());
+    }
+    CHECK(!told.empty());
+    CHECK(lo >= 0.2 - 1e-9 && hi <= 0.8 + 1e-9);
+    CHECK(hi - lo > 0.5); // a whole turn (4 s) was played: nearly the whole span
+
+    CHECK(a.stopAnimation("/level"));
+    a.step(0.01); // takes the removal
+    const double held = level.value();
+    a.step(1);
+    CHECK(near(level, held));
+
+    // a ramp, once: ends where it says and stays
+    CHECK(a.ramp("/level", 0, 1, 2));
+    a.step(0.001);
+    for (int i = 0; i < 300; ++i) a.step(0.01);
+    CHECK(near(level, 1, 1e-3));
+}
+
+void keepsPresets()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/level", 0.1, 0, 1);
+    auto &name = a.text("/name", "A");
+    a.store("low");
+    level = 0.9;
+    name = "B";
+    a.store("high");
+    CHECK(a.presets() == (std::vector<std::string>{"high", "low"}));
+    CHECK(!a.recall("nothing"));
+
+    CHECK(a.recall("low"));
+    CHECK(near(level, 0.1) && name.value() == "A");
+
+    // over a fade: on its way, then there
+    CHECK(a.recall("high", 1));
+    a.step(0.5);
+    CHECK(level.value() > 0.1 && level.value() < 0.9);
+    a.step(0.6);
+    CHECK(near(level, 0.9));
+    CHECK(a.forget("low") && !a.recall("low"));
+}
+
+void savesTheProject()
+{
+    std::string project;
+    double saved = 0;
+    {
+        app::App a("Test", local());
+        auto &level = a.number("/level", 0.1, 0, 1);
+        a.text("/name", "Front");
+        a.store("start");
+        level = 0.7;
+        CHECK(a.oscillate("/level", 4, 0.2, 0.8));
+        a.step(0.01);
+        saved = level.value(); // the oscillator took it from 0.7 to where it is
+        project = a.toJson();
+    }
+    app::App b("Other", local());
+    auto &level = b.number("/level", 0, 0, 1);
+    auto &name = b.text("/name", "");
+    CHECK(b.load(project));
+    CHECK(near(level, saved) && name.value() == "Front");
+    CHECK(b.presets() == std::vector<std::string>{"start"});
+    CHECK(b.animations().find("/level") != nullptr);
+    CHECK(b.recall("start") && b.animations().find("/level") != nullptr);
+
+    // all or nothing: a text that is not a project changes nothing
+    const double before = level.value();
+    CHECK(!b.load("not json") && !b.load("{}") && !b.load(R"({"version":99,"state":{}})"));
+    CHECK(near(level, before));
+
+    const std::string file = "app_test_project.json";
+    CHECK(b.save(file));
+    app::App c("Third", local());
+    auto &third = c.number("/level", 0, 0, 1);
+    c.text("/name", "");
+    CHECK(c.open(file) && near(third, before)); // what b held when it saved
+    CHECK(!c.open("a file that is not there"));
+    std::remove(file.c_str());
+}
+
+void isOnTheNetwork()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/mix/level", 0.5, 0, 1);
+    int goes = 0;
+    a.action("/mix/go", [&] { ++goes; });
+    net::ServiceOptions options;
+    options.localOnly = true;
+    CHECK(a.service().start(options));
+
+    net::OscQueryClient client(a.loop());
+    bool ready = false;
+    std::vector<ValueList> heard;
+    client.ready = [&] { ready = true; };
+    client.valueChanged = [&](const std::string &path, const ValueList &v) {
+        if (path == "/mix/level") heard.push_back(v);
+    };
+    client.open("localhost", a.httpPort());
+    CHECK(a.loop().runUntil([&] { return ready; }, 5000));
+    CHECK(client.tree().find("/mix/level") != nullptr && client.tree().find("/mix/go") != nullptr);
+    client.listen("/mix/level");
+    CHECK(a.loop().runUntil([&] { return !heard.empty(); }, 5000));
+
+    // the client writes, over OSC: the handle has it
+    CHECK(client.write("/mix/level", {Value(0.25)}));
+    CHECK(client.write("/mix/go", {}));
+    CHECK(a.loop().runUntil([&] { return near(level, 0.25) && goes == 1; }, 3000));
+
+    // the code writes: the listener is told
+    heard.clear();
+    level = 0.75;
+    CHECK(a.loop().runUntil([&] { return !heard.empty() && heard.back() == ValueList{Value(0.75)}; }, 3000));
+
+    // another thread asks, and it is done on the App's
+    bool onOwner = false;
+    std::thread([&] { a.post([&] { level = 0.5; onOwner = true; }); }).join();
+    CHECK(a.loop().runUntil([&] { return onOwner; }, 3000));
+    CHECK(near(level, 0.5));
+}
+
+void runsAndStops()
+{
+    app::App a("Test", local());
+    a.number("/level", 0.5, 0, 1);
+    std::thread([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        a.stop();
+    }).detach();
+    CHECK_EQ(a.run(), 0); // until it is stopped
+}
+
+void isPumpedByAnotherLoop()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/level", 0, 0, 1);
+    int changes = 0;
+    a.onChange([&] { ++changes; });
+    CHECK(a.start());
+    CHECK(changes > 0); // the sockets of the service
+    const auto sockets = a.waitingOn();
+    CHECK(sockets.size() >= 3); // the wake-up, OSC, HTTP
+    const int due = a.nextDueMs(); // the frame
+    CHECK(due >= 0 && due <= 1000 / 60 + 1);
+    a.ramp("/level", 0, 1, 0.1);
+    // What a toolkit does: sleeps until a socket or the clock, then pumps without waiting
+    for (int i = 0; i < 200 && level.value() < 1; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::max(0, a.nextDueMs())));
+        a.pump(0);
+    }
+    CHECK(near(level.value(), 1));
+    a.shutdown();
+    CHECK(a.waitingOn().size() == 1); // only the wake-up is left
+}
+
+} // namespace
+
+int main()
+{
+    declares();
+    animates();
+    keepsPresets();
+    savesTheProject();
+    isOnTheNetwork();
+    runsAndStops();
+    isPumpedByAnotherLoop();
+    return pxs_test::finish("app");
+}

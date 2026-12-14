@@ -20,6 +20,22 @@ No module uses Qt. Only `pxs-core::audio` opens a sound card, and no other modul
 audio device the application gives. The sound cards are here, apart from the video transports of pxs-av, so that an
 application takes them without the rest, and `miniaudio` exists once.
 
+## The rule of every application: it is complete without a face
+
+A Pixel Stereo application is its core. Everything it **does** (its parameters, animations, interactions, presets, project file, devices, its
+clock, and its network: OSC, OSCQuery, mDNS) lives in pxs-core and runs with no window, no toolkit and no display: `pxs-core::app` is that
+application, and `pxs-headless` is one. The interface (Qt, Flutter, a web page, nothing) is a **face** put on it:
+
+1. **The face only shows and edits.** It reads and writes through the tree and the handles of the application. It owns no state the
+   application needs to run, so removing it removes nothing but the pictures.
+2. **The network and the clock are the core's.** An application has one network stack, `pxs-core::net`, and one cadence, decided by the
+   core (`app::Options::frameRate`). A toolkit lends the core only what it must: a wait on the sockets and the time the core says
+   (`App::waitingOn`, `App::nextDueMs`, then `App::pump`) and its widgets. It does not run its own sockets, discovery or timers for what the core already does, and it never decides a rate.
+3. **Anything an application does is reachable without its face**: over OSC and OSCQuery, from `pxs-headless`, from a test. A feature that
+   only works through a widget is not finished.
+4. **The proof is a test with no UI**: the application starts, answers OSCQuery, takes a write and animates, with no widget created. Every
+   application has one before its face is written.
+
 ## Rules for every module
 
 1. **Bounded by construction.** Every length read from input is compared against the room left (never `pos + n`); loops and

@@ -61,13 +61,13 @@ void Player::capture(Animation &a, Sink &sink)
 {
     for (Track &t : a.tracks) {
         double v = 0;
-        const bool current = !t.oscillating && !t.keys.empty() && t.keys.front().isCurrentValue;
+        const bool current = !t.oscillating && !t.isEvents() && !t.keys.empty() && t.keys.front().isCurrentValue;
         t.captured = current && !t.color && sink.currentNumber(t.holder, t.path, &v) ? v : kNoValueD;
         t.capturedRgb = timeline::kNoColor;
         if (current && t.color) sink.currentColor(t.holder, t.path, &t.capturedRgb);
         if (t.isPoint())
             for (Track &axis : t.axes) {
-                const bool axisCurrent = !axis.oscillating && !axis.keys.empty() && axis.keys.front().isCurrentValue;
+                const bool axisCurrent = !axis.oscillating && !axis.isEvents() && !axis.keys.empty() && axis.keys.front().isCurrentValue;
                 axis.captured = axisCurrent && sink.currentNumber(t.holder, axis.path, &v) ? v : kNoValueD;
             }
     }
@@ -79,18 +79,17 @@ void Player::apply(const Animation &a, double dt, Sink &sink, std::vector<double
     if (values) values->assign(a.tracks.size(), kNoValueD);
     for (std::size_t index = 0; index < a.tracks.size(); ++index) {
         const Track &t = a.tracks[index];
-        const bool stepped = !t.interpolate && !t.color && !t.isPoint();
-        if (!t.enabled || stepped) continue;
+        if (!t.enabled || t.isEvents()) continue;
         // Its value is computed whether or not it has a destination: it is also at its own address, where interactions read it
         const bool destination = !t.path.empty();
         if (t.isPoint()) {
             std::array<double, 2> v{kNoValueD, kNoValueD};
             for (std::size_t c = 0; c < 2; ++c) {
                 const Track &axis = t.axes[c];
-                if (axis.enabled)
+                if (axis.enabled && !axis.isEvents())
                     v[c] = filter(filterKey(t.holder, a.id, index, c ? Key::Part::Y : Key::Part::X), axis.filters, axis.valueAt(pos, played), dt, played);
             }
-            if (destination) sink.setPoint(t.holder, t.path, v[0], v[1]);
+            if (destination && !(t.axes[0].isEvents() && t.axes[1].isEvents())) sink.setPoint(t.holder, t.path, v[0], v[1]);
             continue;
         }
         if (t.color) {
@@ -113,12 +112,10 @@ void Player::fireKeys(const Animation &a, double from, double to, bool fromInclu
     // The passes the clock goes through (the last one of a finite count ends at length(): no pass after it)
     const double passes = a.loop == timeline::Loop::Once ? 1 : a.repeat > 0 ? a.repeat : std::numeric_limits<double>::infinity();
     const double first = std::min(std::floor(from / d), passes - 1), last = std::min(std::floor(end / d), passes - 1);
-    for (const Track &t : a.tracks) {
-        // A track that is not interpolated applies its keys whatever its target is: the sink takes the key where it goes (no target:
-        // nowhere, and that is fine)
-        if (t.interpolate || t.color || t.isPoint() || !t.enabled || t.keys.empty()) continue;
+    // The keys of a track of events reached in this step, in the order of the clock
+    const auto reached = [&](const Track &t) {
         std::vector<double> fired(t.keys.size(), -1); // a ping-pong's turn: the same key ends one pass and starts the next
-        std::vector<std::pair<double, std::size_t>> due; // the keys reached in this step, in the order of the clock
+        std::vector<std::pair<double, std::size_t>> due;
         for (double pass = first; pass <= last && pass - first < 1000; ++pass) {
             const bool back = a.backwardsAt(pass * d + d / 2);
             for (std::size_t k = 0; k < t.keys.size(); ++k) {
@@ -130,8 +127,26 @@ void Player::fireKeys(const Animation &a, double from, double to, bool fromInclu
             }
         }
         std::stable_sort(due.begin(), due.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
-        for (const auto &entry : due) {
-            sink.setEvent(t.holder, t.path, t.keys[entry.second]);
+        return due;
+    };
+    for (const Track &t : a.tracks) {
+        if (!t.enabled) continue;
+        if (t.isPoint()) { // each axis has its own mode: the other one is left alone
+            for (std::size_t c = 0; c < 2; ++c) {
+                const Track &axis = t.axes[c];
+                if (!axis.enabled || !axis.isEvents() || t.path.empty()) continue;
+                for (const auto &[time, k] : reached(axis)) {
+                    sink.setPoint(t.holder, t.path, c ? kNoValueD : axis.keys[k].v, c ? axis.keys[k].v : kNoValueD);
+                    sink.eventFired(a.id, t.holder, axis.path);
+                }
+            }
+            continue;
+        }
+        // Events fire whatever their target is: the sink takes the key where it goes (no target: nowhere, and that is fine)
+        if (!t.isEvents()) continue;
+        for (const auto &[time, k] : reached(t)) {
+            if (!t.color) sink.setEvent(t.holder, t.path, t.keys[k]);
+            else if (!t.path.empty()) sink.setColor(t.holder, t.path, t.keys[k].rgb);
             sink.eventFired(a.id, t.holder, t.path);
         }
     }

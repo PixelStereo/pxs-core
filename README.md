@@ -24,6 +24,7 @@ them without `net`.
 
 | Target | Header | What it does |
 |---|---|---|
+| `pxs-core::app` | `pxs/core/app/app.h` | an application in a few lines: parameters, actions, animations, presets, a project file, OSC and OSCQuery served, one frame loop (`examples/lights.cpp`) |
 | `pxs-core::osc` | `pxs/core/osc/codec.h` | OSC 1.0 packets (messages, bundles) and address-pattern matching |
 | | `pxs/core/osc/names.h` | OSC-safe address segments (`safeName`, `SegmentNamer`, `uniqueSegments`) |
 | `pxs-core::dmx` | `pxs/core/dmx/frame.h` | Art-Net (OpDmx) and sACN (E1.31) frames |

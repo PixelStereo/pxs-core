@@ -237,6 +237,19 @@ if(PXS_CORE_BUILD_NET)
         target_link_libraries(pxs_core_net PRIVATE ws2_32 iphlpapi)
     endif()
 
+    # An application in a few lines: what it declares, animates and keeps, on the network (include/pxs/core/app/app.h)
+    pxs_core_module(app
+        SOURCES src/app.cpp
+        HEADERS include/pxs/core/app/app.h)
+    target_include_directories(pxs_core_app SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+    target_link_libraries(pxs_core_app PUBLIC pxs-core::net pxs-core::animation pxs-core::tree pxs-core::timeline PRIVATE pxs-core::interaction)
+    add_executable(pxs-example-lights examples/lights.cpp)
+    target_link_libraries(pxs-example-lights PRIVATE pxs-core::app)
+    pxs_core_harden(pxs-example-lights)
+    add_executable(pxs-example-lights-lowlevel examples/lights_lowlevel.cpp)
+    target_link_libraries(pxs-example-lights-lowlevel PRIVATE pxs-core::app)
+    pxs_core_harden(pxs-example-lights-lowlevel)
+
     # An application without a user interface, on pxs-core alone: serve, browse, discover, run a timecode
     add_executable(pxs-headless tools/pxs_headless.cpp)
     target_link_libraries(pxs-headless PRIVATE pxs-core::net pxs-core::timecode)

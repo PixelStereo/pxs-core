@@ -1,3 +1,4 @@
+#include <optional>
 #include <pxs/core/net/server.h>
 
 #include <pxs/core/osc/codec.h>
@@ -17,11 +18,11 @@ struct Endpoint {
 };
 
 // TCP on every interface, IPv6 and IPv4 ("localhost" is either), or IPv4 alone (the loopback)
-Fd listenOn(std::uint16_t port, bool localOnly, int &error)
+Fd listenOn(std::uint16_t port, bool localOnly, std::optional<std::uint32_t> only, int &error)
 {
     const int off = 0;
     for (const int family : {AF_INET6, AF_INET}) {
-        if (localOnly && family == AF_INET6) continue;
+        if ((localOnly || only) && family == AF_INET6) continue;
         Fd fd = makeSocket(family, SOCK_STREAM);
         if (!fd) continue;
         claimPort(fd.get());
@@ -34,7 +35,7 @@ Fd listenOn(std::uint16_t port, bool localOnly, int &error)
             a.sin6_addr = in6addr_any;
             bound = bindTo(fd.get(), a);
         } else {
-            bound = bindTo(fd.get(), ipv4(localOnly ? INADDR_LOOPBACK : 0, port));
+            bound = bindTo(fd.get(), ipv4(localOnly ? INADDR_LOOPBACK : only.value_or(0), port));
         }
         if (bound && ::listen(fd.get(), 64) == 0) return fd;
         error = lastError();
@@ -275,7 +276,16 @@ bool OscService::start(const ServiceOptions &options)
     const auto say = [this](const std::string &text) {
         if (log) log(text);
     };
-    const std::uint32_t where = options.localOnly ? INADDR_LOOPBACK : 0;
+    std::optional<std::uint32_t> only; // an interface of its own
+    if (!options.bindAddress.empty()) {
+        in_addr a{};
+        if (::inet_pton(AF_INET, options.bindAddress.c_str(), &a) != 1) {
+            say("OSC: '" + options.bindAddress + "' is not an IPv4 address");
+            return false;
+        }
+        only = ntohl(a.s_addr);
+    }
+    const std::uint32_t where = options.localOnly ? INADDR_LOOPBACK : only.value_or(0);
     const auto bindUdp = [where](std::uint16_t port, int &error) {
         Fd fd = makeSocket(AF_INET, SOCK_DGRAM);
         if (fd && bindTo(fd.get(), ipv4(where, port))) return fd;
@@ -289,10 +299,10 @@ bool OscService::start(const ServiceOptions &options)
         if (!addressTaken(error) || !(s.udp = bindUdp(0, error))) return false;
         say("OSC: using UDP " + std::to_string(boundPort(s.udp.get())) + " instead");
     }
-    s.listener = listenOn(options.httpPort, options.localOnly, error);
+    s.listener = listenOn(options.httpPort, options.localOnly, only, error);
     if (!s.listener) {
         say("OSCQuery: cannot listen on TCP port " + std::to_string(options.httpPort) + ": " + systemError(error));
-        if (!options.httpPort || !addressTaken(error) || !(s.listener = listenOn(0, options.localOnly, error))) {
+        if (!options.httpPort || !addressTaken(error) || !(s.listener = listenOn(0, options.localOnly, only, error))) {
             s.udp.reset();
             return false;
         }
@@ -303,8 +313,8 @@ bool OscService::start(const ServiceOptions &options)
     s.settings.cors = !options.localOnly;
     s.settings.info.name = s.name;
     s.settings.info.oscPort = s.oscPort;
-    s.settings.info.extensionsJson = oscquery::serviceExtensionsJson();
-    s.settings.info.moreJson = "{\"WS_PORT\":" + std::to_string(s.httpPort) + "}";
+    s.settings.info.extensionsJson = options.extensionsJson.empty() ? oscquery::serviceExtensionsJson() : options.extensionsJson;
+    s.settings.info.moreJson = options.moreJson.empty() ? "{\"WS_PORT\":" + std::to_string(s.httpPort) + "}" : options.moreJson;
     s.settings.ownAddresses = [] {
         std::vector<std::string> own;
         for (std::uint32_t a : localAddresses()) own.push_back(mdns::ipv4Text(a));
