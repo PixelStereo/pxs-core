@@ -21,7 +21,7 @@ public:
     ~Binding() { reset(); }
     void reset();
     // Prepare and execute on the owner thread. Other threads may post the returned callable. A replacement at the same path cannot receive the write.
-    [[nodiscard]] std::function<WriteResult()> queuedWrite(std::string relativePath, ValueList args) const;
+    [[nodiscard]] std::function<WriteResult()> queuedWrite(const std::string &relativePath, ValueList args) const;
     explicit operator bool() const { return !m_token.expired(); }
     const std::string &error() const { return m_error; }
 
@@ -44,7 +44,7 @@ public:
     struct Entry {
         explicit Entry(std::string address) : path(std::move(address)) {}
         const std::string path;
-        Kind kind;
+        Kind kind{};
         std::string type;
         std::function<ValueList()> get;
         std::function<bool(const ValueList &)> set;

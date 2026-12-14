@@ -166,7 +166,7 @@ void pxs_tree_set_output(pxs_tree *t, pxs_output_fn output, void *user)
             const core::osc::Bytes bytes = core::osc::encode(m);
             self->output(self->outputUser, bytes.data(), bytes.size());
         });
-    } catch (...) {
+    } catch (...) { // NOLINT(bugprone-empty-catch): nothing crosses the C interface; the output stays as it was
     }
 }
 

@@ -175,13 +175,13 @@ const std::uint8_t kSync[16] = {0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1};
 
 void put(std::array<std::uint8_t, 80> &b, int at, int bits, int v)
 {
-    for (int i = 0; i < bits; ++i) b[std::size_t(at + i)] = std::uint8_t((v >> i) & 1);
+    for (int i = 0; i < bits; ++i) b[std::size_t(at) + std::size_t(i)] = std::uint8_t((v >> i) & 1);
 }
 
 int get(const std::array<std::uint8_t, 80> &b, int at, int bits)
 {
     int v = 0;
-    for (int i = 0; i < bits; ++i) v |= b[std::size_t(at + i)] << i;
+    for (int i = 0; i < bits; ++i) v |= b[std::size_t(at) + std::size_t(i)] << i;
     return v;
 }
 } // namespace
@@ -285,10 +285,7 @@ void Decoder::bit(std::uint8_t b)
     if (m_have < 80) return;
     // Its rate: told by the drop-frame flag, else measured
     const double f = fps();
-    TcRate hint = m_hint;
-    if (f < 24.5) hint = TcRate::Fps24;
-    else if (f < 27.5) hint = TcRate::Fps25;
-    else hint = TcRate::Fps30;
+    const TcRate hint = f < 24.5 ? TcRate::Fps24 : f < 27.5 ? TcRate::Fps25 : TcRate::Fps30;
     if (auto t = decodeFrame(m_bits, hint)) {
         m_last = t;
         m_have = 0;
@@ -321,6 +318,7 @@ std::uint8_t quarterFrame(const Timecode &tc, int piece)
     case 5: v = (tc.m >> 4) & 0x03; break;
     case 6: v = tc.h & 0x0F; break;
     case 7: v = ((tc.h >> 4) & 0x01) | (int(tc.rate) << 1); break;
+    default: break; // (piece & 7) is 0..7
     }
     return std::uint8_t(((piece & 7) << 4) | v);
 }

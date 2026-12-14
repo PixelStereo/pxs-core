@@ -56,8 +56,8 @@ template <typename Real, typename Bits> Real realOf(Bits bits)
 
 // A bounded cursor over a packet from the network: no check may overflow, so the room left is compared, never pos + n.
 struct Reader {
-    const std::uint8_t *data;
-    std::size_t size;
+    const std::uint8_t *data = nullptr;
+    std::size_t size = 0;
     std::size_t pos = 0;
     bool ok = true;
 

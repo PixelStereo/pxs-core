@@ -24,7 +24,7 @@ namespace pxs::core::audio {
 namespace {
 
 struct Context {
-    ma_context context;
+    ma_context context{};
     bool ok = false;
     Context(bool nullBackend, std::string *error)
     {

@@ -88,7 +88,7 @@ public:
     // ---- declare. Each returns the handle, which lives as long as the App. A path is OSC's: "/mix/level"; the containers are made.
     Number &number(const std::string &path, double value, double min, double max);
     Switch &toggle(const std::string &path, bool value);
-    Text &text(const std::string &path, std::string value);
+    Text &text(const std::string &path, const std::string &value);
     // Something to do, with no value of its own (a button): a preset can hold it, a client can send it
     void action(const std::string &path, std::function<void()> run);
 

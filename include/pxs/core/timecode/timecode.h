@@ -91,13 +91,11 @@ public:
     void push(const float *samples, std::size_t n);
     std::optional<Timecode> take(); // the last whole frame read since the previous call (the frame it names)
     double fps() const;             // the frame rate measured
-    void setRateHint(TcRate r) { m_hint = r; }
 
 private:
     void edge(double length);
     void bit(std::uint8_t b);
     int m_rate;
-    TcRate m_hint = TcRate::Fps25;
     bool m_high = false;
     double m_count = 0;   // samples since the last transition
     double m_period;      // samples per bit, adapted

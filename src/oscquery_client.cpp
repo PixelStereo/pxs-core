@@ -15,7 +15,7 @@ namespace {
 
 using Json = nlohmann::json;
 
-constexpr std::size_t kMaxHeaderBytes = 32 * 1024;
+constexpr std::size_t kMaxHeaderBytes = std::size_t{32} * 1024;
 
 double number(const Value &v) { return v.is<std::string>() || v.is<bool>() ? 0.0 : v.number().value_or(0.0); }
 
@@ -159,7 +159,7 @@ ValueList fromMessage(const osc::Message &m)
         const osc::Value *a = k < m.args.size() ? &m.args[k] : nullptr;
         if (tag == 'T') out.emplace_back(true);
         else if (tag == 'F') out.emplace_back(false);
-        else if (!a || tag == 'N' || tag == 'I') out.emplace_back();
+        else if (!a || tag == 'N' || tag == 'I') out.emplace_back(); // NOLINT(bugprone-branch-clone): before the others, which read `*a`
         else if (tag == 'c' && std::holds_alternative<std::uint32_t>(*a)) out.emplace_back(utf8Of(std::get<std::uint32_t>(*a)));
         else if (const auto *s = std::get_if<std::string>(a)) out.emplace_back(*s);
         else if (const auto *i = std::get_if<std::int32_t>(a)) out.emplace_back(std::int64_t(*i));

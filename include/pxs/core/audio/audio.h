@@ -14,14 +14,14 @@ namespace pxs::core::audio {
 enum class Direction { Input, Output };
 
 struct DeviceInfo {
-    std::string name;
+    std::string name{};
     bool isDefault = false;
 };
 // The default one first. `nullBackend`: miniaudio's silent device, for tests and machines without a sound card.
 std::vector<DeviceInfo> devices(Direction direction, std::string *error = nullptr, bool nullBackend = false);
 
 struct StreamOptions {
-    std::string device;  // DeviceInfo::name; empty: the system's default
+    std::string device{}; // DeviceInfo::name; empty: the system's default
     int sampleRate = 48000;
     int channels = 2;  // 1 to 32, the device's channels are mixed to this; 0: the device's own (see Stream::channels)
     bool nullBackend = false;
@@ -54,7 +54,9 @@ public:
     unsigned long long underruns() const { return m_underruns.load(); }
 
 private:
-    const size_t m_channels, m_capacity, m_maxQueued;
+    const size_t m_channels;
+    const size_t m_capacity;
+    const size_t m_maxQueued;
     std::vector<float> m_data;
     std::atomic<size_t> m_head{0}, m_tail{0};  // frames written, frames read
     std::atomic<unsigned long long> m_overruns{0}, m_underruns{0};

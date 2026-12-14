@@ -91,8 +91,8 @@ int pxs_filter_chain_step(pxs_filter_chain *chain, const pxs_filter_stage *stage
             const pxs_filter_stage &s = stages[i];
             if (!validKind(s.kind) || !validOp(s.op) || (s.curve_count && !s.curve)) return PXS_ERR_ARGUMENT;
             std::vector<pxs::core::timeline::Key> &keys = chain->curves[i];
-            keys.resize(s.curve ? s.curve_count : 0);
-            for (size_t k = 0; k < keys.size(); ++k) {
+            if (s.curve) keys.resize(s.curve_count);
+            for (size_t k = 0; s.curve && k < keys.size(); ++k) {
                 const pxs_curve_key &c = s.curve[k];
                 keys[k] = pxs::core::timeline::Key{};
                 keys[k].t = c.t;

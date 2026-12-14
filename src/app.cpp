@@ -131,7 +131,7 @@ Switch &App::toggle(const std::string &path, bool value)
     return handle;
 }
 
-Text &App::text(const std::string &path, std::string value)
+Text &App::text(const std::string &path, const std::string &value)
 {
     m_texts.push_back(Text(*this, path, value));
     Text &handle = m_texts.back();

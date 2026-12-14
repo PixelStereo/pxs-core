@@ -46,7 +46,7 @@ bool readDouble(const std::string &token, double &out, bool &overflow, bool &und
     static _locale_t classic = _create_locale(LC_NUMERIC, "C");
     out = _strtod_l(token.c_str(), &end, classic);
 #elif defined(__unix__) || defined(__APPLE__)
-    static const locale_t classic = newlocale(LC_NUMERIC_MASK, "C", locale_t(0));
+    static const locale_t classic = newlocale(LC_NUMERIC_MASK, "C", nullptr);
     out = strtod_l(token.c_str(), &end, classic);
 #else
     std::istringstream in(token);
