@@ -6,6 +6,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `oscquery::describeNode(tree, path, &node)` (`pxs/core/oscquery/description.h`): what a server would say of one node of a tree, read as a client reads a device's answer (a `RemoteNode`), so that what is edited of a remote device can be edited of a local tree.
 - `oscquery::RemoteNode::hits`: how many values were told for a node (`RemoteTree::setValue` counts each, also one that does not change), so that a signal with no value is seen by its count changing.
 - `interaction::OnsetAnalysis` (`pxs/core/interaction/onset_analysis.h`) and `feed::Published<T>` (`pxs/core/feed/published.h`): the audio thread's half of hit detection (a 1024-sample spectrum, the flux of 24 bands per hop, published to any reader without a lock), moved here from pxs-qt with a test (silence makes no flux, a hit lands in its band, a steady tone is no attack, readers see whole values).
 - `.clang-format` (the style, checked on the lines a change touches), `.clang-tidy` (bug and waste checks, none left over `src/`), and `tools/coverage.py` (line coverage of the library from a `--coverage` build; CI keeps it at 90 % or more, it is 92 % now). Three new CI jobs: format, clang-tidy, coverage.

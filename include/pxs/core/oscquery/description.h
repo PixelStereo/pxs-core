@@ -3,6 +3,7 @@
 // listeners belong to the layer that has sockets; this is what they say.) The JSON is returned as text so that nothing of the
 // library that writes it is in a header, and so that every binding (a C ABI included) can read it with its own parser. Keys come in
 // alphabetical order, numbers in their shortest form.
+#include <pxs/core/oscquery/remote.h>
 #include <pxs/core/tree/model.h>
 
 #include <string>
@@ -13,6 +14,10 @@ namespace pxs::core::oscquery {
 // The description of a node and of everything below it (FULL_PATH, CONTENTS, ACCESS, TYPE, VALUE, RANGE, STEP_SIZE, CLIPMODE, DESCRIPTION,
 // EXTENDED_TYPE, UNIT, DEFAULT_VALUE, TAGS, PXS_LOCKED and the node's own attributes); "{}" when there is no such node.
 std::string describeJson(const tree::Tree &tree, const std::string &path = "/");
+
+// What a server would say of one node of a tree, read as a client reads a device's answer: so that what is edited of a remote device can be
+// edited of a local tree, and of what is stored of it. Its path and name are the ones asked. False: no such node.
+bool describeNode(const tree::Tree &tree, const std::string &path, RemoteNode *out);
 
 // One attribute of a node (?VALUE, ?TYPE…): false when there is no such node. `out` is "{}" when the node has no value for it (the
 // HTTP answer is then 204), else `{"NAME": value}`. The name is matched in upper case.

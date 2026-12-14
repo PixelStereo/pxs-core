@@ -36,6 +36,24 @@ void aParameterIsDescribed()
                          "\"RANGE\":[{\"MAX\":2.0,\"MIN\":0.0}],\"STEP_SIZE\":0.01,\"TYPE\":\"f\",\"UNIT\":[\"gain.db\"],\"VALUE\":[0.5]}"));
 }
 
+void aNodeIsReadAsAClientReadsIt()
+{
+    Tree t;
+    Cell c;
+    c.value = Value(0.5);
+    auto p = make(c, "level", Type::Float);
+    p->range(0, 2).byDefault(Value(1.0)).unit("gain.db");
+    t.add("/mix/level", std::move(p));
+    RemoteNode n;
+    CHECK(describeNode(t, "/mix/level", &n));
+    CHECK_EQ(n.path, std::string("/mix/level"));
+    CHECK_EQ(n.name, std::string("level"));
+    CHECK_EQ(n.type, std::string("f"));
+    CHECK(n.hasValue() && n.range.size() == 1 && n.range[0].max && n.range[0].max->number().value_or(0) == 2.0);
+    CHECK(n.unit.size() == 1 && n.unit[0] == "gain.db");
+    CHECK(!describeNode(t, "/mix/nope", &n));
+}
+
 void aContainerHasItsContents()
 {
     Tree t;
@@ -173,6 +191,7 @@ void textThatIsNotUtf8DoesNotThrow()
 int main()
 {
     aParameterIsDescribed();
+    aNodeIsReadAsAClientReadsIt();
     aContainerHasItsContents();
     anArrayHasANestedRange();
     choicesAreListed();
