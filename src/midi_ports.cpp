@@ -418,13 +418,17 @@ Input::Input() : d(std::make_unique<Impl>())
 {
 }
 Input::~Input() = default;
-bool Input::open(const std::string &, Callback, std::string *error)
+bool Input::open(const std::string &, Callback callback, std::string *error)
 {
+    const Callback released = std::move(callback); // never called: there is no port
+    static_cast<void>(released);
     if (error) *error = "built without MIDI";
     return false;
 }
-bool Input::openVirtual(const std::string &, Callback, std::string *error)
+bool Input::openVirtual(const std::string &, Callback callback, std::string *error)
 {
+    const Callback released = std::move(callback); // never called: there is no port
+    static_cast<void>(released);
     if (error) *error = "built without MIDI";
     return false;
 }
