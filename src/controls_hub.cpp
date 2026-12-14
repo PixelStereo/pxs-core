@@ -836,6 +836,19 @@ void Hub::closed(ClientId client)
     if (was) s.changedClients();
 }
 
+void Hub::reset()
+{
+    Impl &s = *m_impl;
+    std::vector<ClientId> ids;
+    ids.reserve(s.clients.size());
+    for (const auto &entry : s.clients) ids.push_back(entry.first);
+    for (const ClientId id : ids) closed(id);
+    s.clients.clear();
+    s.attempts.clear();
+    s.bodies.clear();
+    s.out.clear();
+}
+
 std::vector<Out> Hub::drain()
 {
     std::vector<Out> out;

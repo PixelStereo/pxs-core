@@ -58,7 +58,7 @@ public:
     virtual bool setText(std::uint64_t id, const std::string &words)
     {
         return static_cast<void>(id), static_cast<void>(words), false;
-    }                                                                                                 // a Text control's words
+    } // a Text control's words
     virtual bool setLayouts(const std::unordered_map<std::uint64_t, std::array<int, 4>> &places) = 0; // id -> x, y, w, h
     virtual bool update(std::uint64_t id, const Control &changed) = 0; // a control's settings changed on the page
     virtual bool remove(std::uint64_t id) = 0;
@@ -146,7 +146,10 @@ public:
     // A connection accepted from `peer` (its address, for the lock on wrong codes). 0: no room, close it
     ClientId open(const std::string &peer, std::int64_t nowMs);
     void receive(ClientId client, const std::uint8_t *data, std::size_t size, std::int64_t nowMs);
-    void closed(ClientId client);  // the transport lost it
+    void closed(ClientId client); // the transport lost it
+    // The transport stops: every connection is forgotten (clientGone for each), as are the wrong codes counted and what the physics was
+    // doing. What was said and not drained is dropped. The settings stay
+    void reset();
     std::vector<Out> drain();      // what to write, in order; call after every call above and below
     void tick(std::int64_t nowMs); // every 50 ms: the controls and what changed to each client, and the connections that said nothing
     bool physicsActive() const;

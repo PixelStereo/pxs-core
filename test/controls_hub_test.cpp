@@ -606,6 +606,20 @@ void physics()
     CHECK(r.backend.calls.back() == "set 1 200");
 }
 
+void reset()
+{
+    Rig r;
+    r.hub.setPin("secret");
+    for (int i = 0; i < 8; ++i) r.feed(r.open(), bytes(Rig::upgrade("/ws?pin=wrong")));
+    CHECK(text(r.wire[r.connect("secret")]).rfind("HTTP/1.1 429", 0) == 0); // locked
+    r.hub.setPin("");
+    const ClientId a = r.connect("", "10.0.0.2");
+    r.say(a, Json{{"t", "set"}, {"id", "1"}, {"v", 1}});
+    r.hub.reset();
+    CHECK(r.hub.clientCount() == 0 && r.delegate.count("gone " + std::to_string(a)) == 1 && !r.hub.physicsActive());
+    CHECK(text(r.wire[r.connect("", "10.0.0.1")]).rfind("HTTP/1.1 101", 0) == 0); // the lock is forgotten with the rest
+}
+
 void gone()
 {
     Rig r;
@@ -633,6 +647,7 @@ int main()
     pagesShared();
     watching();
     physics();
+    reset();
     gone();
     return pxs_test::finish("controls_hub");
 }
