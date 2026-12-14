@@ -6,6 +6,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `signal::TestSignal` (`pxs/core/signal/test_signal.h`, module `pxs-core::signal`): the test signal of an audio output (white and pink noise, a tone, a beep of 200 ms each second), one mono stream at -30 dB by default, no sound card needed; moved here from pxs-qt's audio test player, with a test of its frequency, its beep, its centring and its pink slope.
 - `RemoteNode::toParamInfo` reads a colour published one node each: a number at `<colour>/r|g|b` that says `color.rgb.r|g|b` has `colorComponent` set, so a view of it is a view of the whole colour (what pxs-qt's own client tree did).
 - `RemoteTree` test of the shorthand a device may write (one `RANGE`, `UNIT` or `DEFAULT_VALUE` for every argument of `TYPE "ff"`, `null` in `EXTENDED_TYPE`), moved here from pxs-qt's Qt test.
 - `oscquery::describeNode(tree, path, &node)` (`pxs/core/oscquery/description.h`): what a server would say of one node of a tree, read as a client reads a device's answer (a `RemoteNode`), so that what is edited of a remote device can be edited of a local tree.
