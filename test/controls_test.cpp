@@ -1,5 +1,6 @@
 #include <pxs/core/controls/control.h>
 #include <pxs/core/controls/filter_runner.h>
+#include <pxs/core/controls/motion.h>
 
 #include "check.h"
 
@@ -276,6 +277,41 @@ void runner()
     CHECK(!run.active());
 }
 
+// The body of a control: its numbers in the 0..1 of their range, each by its own physics
+void bodies()
+{
+    Control slider = made(Kind::Slider);
+    slider.min = 10, slider.max = 30;
+    CHECK(motion::toUnits(slider, {20}) == std::vector<double>{0.5});
+    CHECK(motion::fromUnits(slider, {0.25}) == std::vector<double>{15});
+
+    Control points = made(Kind::Points);
+    Ball a, b;
+    a.minX = 0, a.maxX = 10, a.minY = 0, a.maxY = 100;
+    b.minX = 100, b.maxX = 200, b.minY = -1, b.maxY = 1;
+    b.own = true;
+    b.physics.mode = pxs::core::physics::Settings::Interpolate;
+    points.balls = {a, b};
+    double lo = 0, hi = 0;
+    motion::rangeOf(points, 1, &lo, &hi); // the first ball's Y
+    CHECK(lo == 0 && hi == 100);
+    motion::rangeOf(points, 2, &lo, &hi); // the second ball's X
+    CHECK(lo == 100 && hi == 200);
+    CHECK(!motion::of(points, 1).on()); // the control's, which has none
+    CHECK(motion::of(points, 3).on());  // the second ball's own
+    CHECK(points.moving());
+
+    // A slider with Interpolate follows where the hand is, and stops there
+    slider.physics.mode = pxs::core::physics::Settings::Interpolate;
+    motion::Body body;
+    body.pos = {0}, body.vel = {0}, body.target = {1};
+    body.held = true;
+    bool moving = true;
+    for (int i = 0; i < 400 && moving; ++i) moving = motion::step(slider, body, 0.01);
+    CHECK(!moving);
+    CHECK(std::abs(body.pos[0] - 1) < 0.01);
+}
+
 } // namespace
 
 int main()
@@ -290,5 +326,6 @@ int main()
     filters();
     catalog();
     runner();
+    bodies();
     return pxs_test::finish("controls");
 }
