@@ -1,10 +1,65 @@
 # pxs-core
 
-What Pixel Stereo applications have in common, in portable C++20, with no Qt: the **address space** they expose (parameters,
-actions, signals), the **protocols** that drive it (OSC, OSCQuery, mDNS, MIDI, DMX), **timecode**, and the logic of what moves
-values (timelines, animations, filters, interactions). A command-line tool, a service or a gateway runs on pxs-core alone; the
-Qt applications use the same code through [pxs-qt](https://github.com/PixelStereo/pxs-qt), the Flutter ones through its C
-interface ([pxs-flutter](https://github.com/PixelStereo/pxs-flutter)).
+**Build OSC, MIDI, timecode and DMX apps in a few lines of C++20.**
+
+Expose a fader over OSC, map it to a MIDI controller or a DMX channel, and synchronize playback with SMPTE timecode.
+pxs-core runs on macOS, Linux and Windows without Qt.
+
+## Run an OSC fader
+
+Link `pxs-core::app` and run this program. Send an OSC float to `/lights/level` or call `/lights/blackout`
+to bring the level to zero. OSCQuery clients can discover the app and inspect the fader's range.
+
+```cpp
+#include <pxs/core/app/app.h>
+#include <cstdio>
+
+int main()
+{
+    pxs::core::app::App app("Lights");
+    auto &level = app.number("/lights/level", 0.5, 0, 1);
+    level.onChange([](double v) { std::printf("Level %.2f\n", v); });
+    app.action("/lights/blackout", [&] { level = 0.0; });
+    return app.run();
+}
+```
+
+See [lights.cpp](examples/lights.cpp) for animation, presets and a Ctrl-C handler.
+
+## Map the fader to MIDI and DMX
+
+Add the MIDI and DMX headers listed below and replace the `onChange` callback with this one.
+The same value drives MIDI CC 7 on channel 1 and DMX channel 1 in Art-Net universe 0.
+
+```cpp
+level.onChange([](double v) {
+    using namespace pxs::core;
+    auto volume = midi::controlChange(1, 7, v);
+    dmx::Frame frame;
+    frame.values = {static_cast<std::uint8_t>(v * 255 + 0.5)};
+    auto lights = dmx::encode(frame);
+    // Write volume to your MIDI port and send lights over UDP to port 6454.
+});
+```
+
+These calls build packets. Your app handles delivery and any periodic refresh. The DMX encoder fills the
+remaining channels with zeros.
+
+## Cue playback with MIDI timecode
+
+To locate a device at ten seconds, convert the position to a full-frame MTC message.
+Send the result to your MIDI port. For continuous sync, see the [clock and output router](docs/timecode.md).
+
+```cpp
+using namespace pxs::core::timecode;
+auto cue = Timecode::fromSeconds(10.0, TcRate::Fps25);
+auto locate = mtc::fullFrame(cue);
+```
+
+## Guides
+
+Use [pxs-qt](https://github.com/PixelStereo/pxs-qt) for Qt or
+[pxs-flutter](https://github.com/PixelStereo/pxs-flutter) for Flutter.
 
 pxs-core does its own networking. `pxs-core::net` serves and consumes OSCQuery, discovery included, on macOS, Linux and
 Windows, with no toolkit. The protocols stay apart from the sockets: an application with its own transport (Qt, Dart) links
