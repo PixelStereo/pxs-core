@@ -294,6 +294,7 @@ std::vector<Browser::Event> Browser::expire(std::int64_t nowMs)
 std::vector<Device> Browser::devices() const
 {
     std::vector<Device> out;
+    out.reserve(m_devices.size());
     for (const auto &d : m_devices) out.push_back(d.second);
     return out;
 }

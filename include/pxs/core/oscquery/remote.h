@@ -37,6 +37,7 @@ struct RemoteNode {
     std::vector<std::string> clip;
     std::vector<tree::ArgRange> range;     // one entry per argument
     ValueList value;                 // the last one known, one entry per argument (empty: none known)
+    std::uint64_t hits = 0;          // how many values were told: a message with no value (a signal "N") is seen by this count changing
     ValueList defaultValue;          // DEFAULT_VALUE: what a reset puts back, one entry per argument (empty: none)
     std::vector<std::string> extendedType; // EXTENDED_TYPE, one per argument ("" for none): "color.rgb.r", "filepath"…
     std::vector<std::string> unit;         // UNIT, one per argument ("" for none): "distance.m"

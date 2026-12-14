@@ -82,7 +82,7 @@ std::vector<std::uint8_t> dmxBytes(const Address &a, double value)
 bool writeDmx(const Device &d, const Patch &p, const Address &a, double value, std::uint8_t *universe, std::size_t size)
 {
     const auto [first, width] = dmxChannels(d, p, a);
-    if (first == 0 || !universe || std::size_t(first - 1 + width) > size) return false;
+    if (first == 0 || !universe || std::size_t(first - 1) + std::size_t(width) > size) return false;
     const auto bytes = dmxBytes(a, value);
     std::copy(bytes.begin(), bytes.end(), universe + (first - 1));
     return true;

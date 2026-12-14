@@ -114,6 +114,7 @@ const Endpoint *Registry::findEndpoint(std::uint64_t id) const
 std::vector<const Device *> Registry::devices() const
 {
     std::vector<const Device *> out;
+    out.reserve(m_devices.size());
     for (const auto &[id, d] : m_devices) out.push_back(&d);
     std::stable_sort(out.begin(), out.end(), [](const Device *a, const Device *b) { return std::tie(a->kind, a->name) < std::tie(b->kind, b->name); });
     return out;
@@ -122,6 +123,7 @@ std::vector<const Device *> Registry::devices() const
 std::vector<const Endpoint *> Registry::endpoints() const
 {
     std::vector<const Endpoint *> out;
+    out.reserve(m_endpoints.size());
     for (const auto &[id, e] : m_endpoints) out.push_back(&e);
     std::stable_sort(out.begin(), out.end(), [](const Endpoint *a, const Endpoint *b) {
         return std::tie(a->kind, a->name) < std::tie(b->kind, b->name);

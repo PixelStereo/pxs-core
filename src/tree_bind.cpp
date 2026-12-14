@@ -29,7 +29,7 @@ bool validPath(const std::string &path)
 }
 } // namespace
 
-std::function<WriteResult()> Binding::queuedWrite(std::string relativePath, ValueList args) const
+std::function<WriteResult()> Binding::queuedWrite(const std::string &relativePath, ValueList args) const
 {
     const auto reject = [] { return WriteResult::Rejected; };
     if (m_token.expired()) return reject;

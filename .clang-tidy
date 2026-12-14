@@ -1,0 +1,23 @@
+# What CI refuses (clang-tidy 18, over src/): the checks that find bugs and waste, all clean today. A finding that is a false positive gets
+# a NOLINT with its reason next to it, not a check turned off for everybody.
+#
+# Left out, and why:
+#   bugprone-unchecked-optional-access  the checker does not follow a guard made by a different call (`if (!x.level()) return; *x.level()`)
+#   bugprone-easily-swappable-parameters, bugprone-exception-escape, performance-enum-size  noise for this code
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-unchecked-optional-access,
+  performance-*,
+  -performance-enum-size,
+  clang-analyzer-*,
+  -clang-analyzer-optin.performance.Padding,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-pro-type-member-init,
+  modernize-use-nullptr,
+  misc-redundant-expression,
+  misc-unused-using-decls
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/pxs-core/(src|include)/.*'

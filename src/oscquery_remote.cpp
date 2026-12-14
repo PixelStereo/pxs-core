@@ -236,6 +236,14 @@ bool RemoteNode::toParamInfo(ParamInfo *out) const
     if (!defaultValue.empty()) info.defaultValue = defaultValue[0];
     if (!unit.empty()) info.unit = unit[0];
     if (!extendedType.empty()) info.extendedType = extendedType[0];
+    // A channel of a colour published one node each ("…/r" said "color.rgb.r"): a view of it is a view of the whole colour
+    for (int k = 0; k < 3; ++k) {
+        const char letter = "rgb"[k];
+        const std::string suffix = std::string("/") + letter;
+        if (info.isNumber() && info.extendedType == std::string("color.rgb.") + letter && path.size() > suffix.size() &&
+            path.compare(path.size() - suffix.size(), suffix.size(), suffix) == 0)
+            info.colorComponent = k;
+    }
     *out = info;
     return true;
 }
@@ -273,6 +281,7 @@ bool RemoteTree::setValue(const std::string &path, ValueList value)
     RemoteNode *n = const_cast<RemoteNode *>(find(path));
     if (!n) return false;
     n->value = std::move(value);
+    ++n->hits;
     return true;
 }
 

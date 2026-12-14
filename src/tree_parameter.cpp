@@ -254,7 +254,7 @@ bool Parameter::isStored() const
 
 Value Parameter::stored() const
 {
-    const Value v = value();
+    Value v = value();
     switch (m_info.type) {
     case Type::Vec2: case Type::Vec3: case Type::Vec4: return v;
     case Type::Float: return Value(v.number().value_or(0.0));

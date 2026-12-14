@@ -106,6 +106,19 @@ std::string describeJson(const Tree &tree, const std::string &path)
     return n ? describe(*n, true).dump(-1, ' ', false, Json::error_handler_t::replace) : "{}";
 }
 
+bool describeNode(const Tree &tree, const std::string &path, RemoteNode *out)
+{
+    const std::string json = describeJson(tree, path);
+    if (json == "{}") return false;
+    RemoteTree remote; // the node is the root of its own answer, its address the one asked
+    if (!remote.load(json)) return false;
+    *out = remote.root();
+    out->path = path;
+    const auto slash = path.rfind('/');
+    out->name = slash == std::string::npos ? path : path.substr(slash + 1);
+    return true;
+}
+
 bool attributeJson(const Tree &tree, const std::string &path, const std::string &name, std::string &out)
 {
     const Node *n = tree.find(path);

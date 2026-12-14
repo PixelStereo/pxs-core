@@ -18,7 +18,7 @@ namespace pxs::core::oscquery {
 
 using Bytes = std::vector<std::uint8_t>;
 
-constexpr std::size_t kMaxRequestBytes = 16 * 1024; // the headers of a request
+constexpr std::size_t kMaxRequestBytes = std::size_t{16} * 1024; // the headers of a request
 constexpr std::uint64_t kMaxFrame = 1 << 20;        // a WebSocket frame from a client
 constexpr std::size_t kMaxWebSockets = 32;
 constexpr std::size_t kMaxBacklog = 1 << 20;        // what a WebSocket client may be behind before it misses a frame

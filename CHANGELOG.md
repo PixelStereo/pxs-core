@@ -6,6 +6,15 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `interaction::label`, `describe`, `sourceName`, `midiKindName`, `conditionOpName`, `stageName` and `stageSpan` (`pxs/core/interaction/describe.h`): how an interaction, an event and a filter stage are told in words, and the range a stage lets out. Plain UTF-8, so a Qt panel, a web page and a terminal read the same text.
+- `dmx::Sources` (`pxs/core/dmx/sources.h`): the streams of the DMX sources of a network and the level of a universe they make: Art-Net senders (address and port) and sACN sources (CID) kept per universe, the packets that come late refused, a stream that ends forgotten, the live ones merged by sACN priority and then HTP or LTP, the application's own told from the others. No sockets and no clock (the caller says the time), moved here from pxs-qt's DMX monitor, with a test of each rule.
+- `signal::TestSignal` (`pxs/core/signal/test_signal.h`, module `pxs-core::signal`): the test signal of an audio output (white and pink noise, a tone, a beep of 200 ms each second), one mono stream at -30 dB by default, no sound card needed; moved here from pxs-qt's audio test player, with a test of its frequency, its beep, its centring and its pink slope.
+- `RemoteNode::toParamInfo` reads a colour published one node each: a number at `<colour>/r|g|b` that says `color.rgb.r|g|b` has `colorComponent` set, so a view of it is a view of the whole colour (what pxs-qt's own client tree did).
+- `RemoteTree` test of the shorthand a device may write (one `RANGE`, `UNIT` or `DEFAULT_VALUE` for every argument of `TYPE "ff"`, `null` in `EXTENDED_TYPE`), moved here from pxs-qt's Qt test.
+- `oscquery::describeNode(tree, path, &node)` (`pxs/core/oscquery/description.h`): what a server would say of one node of a tree, read as a client reads a device's answer (a `RemoteNode`), so that what is edited of a remote device can be edited of a local tree.
+- `oscquery::RemoteNode::hits`: how many values were told for a node (`RemoteTree::setValue` counts each, also one that does not change), so that a signal with no value is seen by its count changing.
+- `interaction::OnsetAnalysis` (`pxs/core/interaction/onset_analysis.h`) and `feed::Published<T>` (`pxs/core/feed/published.h`): the audio thread's half of hit detection (a 1024-sample spectrum, the flux of 24 bands per hop, published to any reader without a lock), moved here from pxs-qt with a test (silence makes no flux, a hit lands in its band, a steady tone is no attack, readers see whole values).
+- `.clang-format` (the style, checked on the lines a change touches), `.clang-tidy` (bug and waste checks, none left over `src/`), and `tools/coverage.py` (line coverage of the library from a `--coverage` build; CI keeps it at 90 % or more, it is 92 % now). Three new CI jobs: format, clang-tidy, coverage.
 - `PresetLibrary::toJson` / `fromJson`: the presets, custom scopes, locks and default fade as one text; tolerant (members of another type are left out, ids made unique, locks on absent ids dropped), within limits, and covered by `fuzz_preset`.
 - `pxs/core/tree/preset_library.h`: `PresetLibrary`, the presets of a show as an editor keeps them. Capture a scope of a tree (built-in, or a custom one of the user's own: a name and addresses), add, duplicate, remove, update from the live values, add or take away a parameter, and lock a preset or all of them (a lock takes the editing away, not the recall). Ids that locks hold on to are random and survive a duplicate.
 - `pxs-core::sequence` (`pxs/core/sequence/beat_clock.h`, `timing_histogram.h`): the show's musical clock (`BeatClock`: tempo, bar length, tap, external sync, the next
@@ -31,6 +40,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `animation::Registry::playing()` and `onActivity()` tell a host that steps the registry itself when to start and stop.
 
 ### Breaking
+- `timecode::Decoder::setRateHint()` is gone: it set a rate that nothing read (the rate is the one measured). `app::App::text()` takes its value by reference.
 - **`app::App` keeps its presets in a `tree::PresetLibrary`** (`library()`): they are ordered (`presets()` lists them in the order stored, no longer sorted), `store()` returns false for a locked preset and keeps the id and the fade of the one it replaces, `forget()` refuses a locked one. The project file is version 2: `presets` is the library's JSON (an array of presets with scopes and locks), not an object of presets by name; version 1 files are refused.
 - `animation::Track::interpolate` (a bool) is `Track::mode`: `Mode::Interpolated`, `Mode::Steps` (the value of the last key reached, for a number, a
   colour or an axis) or `Mode::Events` (each key applied once; what `interpolate = false` was). The JSON is unchanged: `"interpolate": false` is steps,
@@ -108,6 +118,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- `feed::Published::read` could return a value and then, on the next read, the one before it: a reader holding an index from before the writer recycled that slot read the next value before it was published. It now checks that the slot it pinned is still the published one (found by a test of readers against one producer: about 1 000 backward reads per 200 000 publications before, none after).
 - `pxs_tree_free` and `pxs_interactions_free` called from a callback of the object (a parameter's setter, an action, a host's write) freed it
   under the running call: it is now released when that call returns (`capi::Call`).
 - `interaction::Runner` wrote the chain's result as it was, outside the range the target declared (a filter can overshoot, `-0.03` for 0..1) and

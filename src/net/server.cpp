@@ -296,13 +296,16 @@ bool OscService::start(const ServiceOptions &options)
     s.udp = bindUdp(options.oscPort, error);
     if (!s.udp) {
         say("OSC: cannot listen on UDP port " + std::to_string(options.oscPort) + ": " + systemError(error));
-        if (!addressTaken(error) || !(s.udp = bindUdp(0, error))) return false;
+        if (!addressTaken(error)) return false;
+        s.udp = bindUdp(0, error);
+        if (!s.udp) return false;
         say("OSC: using UDP " + std::to_string(boundPort(s.udp.get())) + " instead");
     }
     s.listener = listenOn(options.httpPort, options.localOnly, only, error);
     if (!s.listener) {
         say("OSCQuery: cannot listen on TCP port " + std::to_string(options.httpPort) + ": " + systemError(error));
-        if (!options.httpPort || !addressTaken(error) || !(s.listener = listenOn(0, options.localOnly, only, error))) {
+        if (options.httpPort && addressTaken(error)) s.listener = listenOn(0, options.localOnly, only, error);
+        if (!s.listener) {
             s.udp.reset();
             return false;
         }

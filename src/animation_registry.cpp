@@ -130,6 +130,7 @@ const Animation *Registry::find(const std::string &address) const
 std::vector<std::string> Registry::addresses() const
 {
     std::vector<std::string> out;
+    out.reserve(m_animations.size());
     for (const auto &entry : m_animations) out.push_back(entry.first);
     return out;
 }

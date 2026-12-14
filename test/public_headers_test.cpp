@@ -2,7 +2,9 @@
 #include <pxs/c/pxs.h>
 #include <pxs/core/animation/animation.h>
 #include <pxs/core/animation/registry.h>
+#include <pxs/core/dmx/sources.h>
 #include <pxs/core/sequence/beat_clock.h>
+#include <pxs/core/signal/test_signal.h>
 #include <pxs/core/sequence/document.h>
 #include <pxs/core/sequence/sequencer.h>
 #include <pxs/core/sequence/timing_histogram.h>
@@ -12,6 +14,9 @@
 #include <pxs/core/device/store.h>
 #include <pxs/core/dmx/frame.h>
 #include <pxs/core/feed/change_feed.h>
+#include <pxs/core/feed/published.h>
+#include <pxs/core/interaction/describe.h>
+#include <pxs/core/interaction/onset_analysis.h>
 #include <pxs/core/filter/filter.h>
 #include <pxs/core/interaction/graph.h>
 #include <pxs/core/interaction/interaction.h>

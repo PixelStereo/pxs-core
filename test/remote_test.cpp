@@ -114,6 +114,34 @@ void accessOfAnySize()
     CHECK(t.find("/a")->access == 3 && t.find("/b")->access == 0 && t.find("/c")->access == 2);
 }
 
+// What the proposal lets a device write: one range and one unit for every argument, a null for "none", what an argument is, tags
+void oneValueForEveryArgument()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"FULL_PATH": "/", "CONTENTS": {"p": {"FULL_PATH": "/p", "TYPE": "ff", "ACCESS": 3,
+      "RANGE": {"MIN": 0, "MAX": 1}, "UNIT": "distance.m", "VALUE": [0.5, 0.25],
+      "EXTENDED_TYPE": ["position.cartesian.x", null], "TAGS": ["a"], "DEFAULT_VALUE": [0.5, 0.5]}}})"));
+    const auto *n = t.find("/p");
+    CHECK(n && n->range.size() == 2 && n->range[1].max && n->range[1].max->number().value_or(0) == 1);
+    CHECK(n && n->unit == std::vector<std::string>({"distance.m", "distance.m"}));
+    CHECK(n && n->extendedType == std::vector<std::string>({"position.cartesian.x", ""}) && n->tags == std::vector<std::string>{"a"});
+    CHECK(n && n->defaultValue.size() == 2 && n->value.size() == 2);
+}
+
+// A colour published one node each: "/color/r" says "color.rgb.r", and a view of it is a view of the whole colour
+void aChannelOfAColour()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"FULL_PATH": "/", "CONTENTS": {"color": {"FULL_PATH": "/color", "CONTENTS": {
+      "r": {"FULL_PATH": "/color/r", "TYPE": "f", "ACCESS": 3, "EXTENDED_TYPE": "color.rgb.r"},
+      "b": {"FULL_PATH": "/color/b", "TYPE": "f", "ACCESS": 3, "EXTENDED_TYPE": "color.rgb.b"},
+      "x": {"FULL_PATH": "/color/x", "TYPE": "f", "ACCESS": 3, "EXTENDED_TYPE": "color.rgb.r"}}}}})"));
+    ParamInfo info;
+    CHECK(t.find("/color/r")->toParamInfo(&info) && info.colorComponent == 0);
+    CHECK(t.find("/color/b")->toParamInfo(&info) && info.colorComponent == 2);
+    CHECK(t.find("/color/x")->toParamInfo(&info) && info.colorComponent == -1); // its name is not its channel's
+}
+
 void valuesAreFollowed()
 {
     RemoteTree t;
@@ -122,6 +150,10 @@ void valuesAreFollowed()
     CHECK(t.setValueJson("/color/tint", "[0.75]") && t.find("/color/tint")->value[0].number().value_or(9) == 0.75);
     CHECK(t.setValueJson("/color/add", "[0.5, 0.6, 0.7]") && t.find("/color/add")->value.size() == 3);
     CHECK(!t.setValueJson("/nope", "[1]") && !t.setValueJson("/color/tint", "not json"));
+    // every value told is counted, also one that does not change: a signal with no value is seen by its count
+    const auto hitsBefore = t.find("/color/tint")->hits;
+    CHECK(t.setValueJson("/color/tint", "[0.75]") && t.find("/color/tint")->hits == hitsBefore + 1);
+    CHECK(t.setValue("/color/tint", {}) && t.find("/color/tint")->hits == hitsBefore + 2);
     CHECK_EQ(t.signature(), before); // the signature is of what the tree is made of, not of its values
 }
 
@@ -180,6 +212,8 @@ int main()
     momentaryActions();
     signalsWithNoValue();
     alternateStrings();
+    oneValueForEveryArgument();
+    aChannelOfAColour();
     valuesAreFollowed();
     whatAServerSaysIsWhatAClientReads();
     return pxs_test::finish("remote");

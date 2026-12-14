@@ -76,9 +76,12 @@ endfunction()
 pxs_core_module(osc
     SOURCES src/osc_codec.cpp src/osc_names.cpp
     HEADERS include/pxs/core/osc/codec.h include/pxs/core/osc/names.h)
+pxs_core_module(signal
+    SOURCES src/signal_test_signal.cpp
+    HEADERS include/pxs/core/signal/test_signal.h)
 pxs_core_module(dmx
-    SOURCES src/dmx_frame.cpp
-    HEADERS include/pxs/core/dmx/frame.h)
+    SOURCES src/dmx_frame.cpp src/dmx_sources.cpp
+    HEADERS include/pxs/core/dmx/frame.h include/pxs/core/dmx/sources.h)
 pxs_core_module(websocket
     SOURCES src/websocket_frame.cpp src/detail/sha1.cpp src/detail/base64.cpp
     HEADERS include/pxs/core/websocket/frame.h src/detail/sha1.h src/detail/base64.h)
@@ -132,9 +135,9 @@ target_link_libraries(pxs_core_filter PUBLIC pxs-core::timeline pxs-core::physic
 # the runner that steps them each frame. The logic; where the values are, how they are written and how they are edited is the application's
 pxs_core_module(interaction
     SOURCES src/interaction.cpp src/interaction_json.cpp src/interaction_graph.cpp src/interaction_host.cpp src/interaction_runner.cpp
-            src/interaction_runner_step.cpp src/interaction_runner_graph.cpp
+            src/interaction_runner_step.cpp src/interaction_runner_graph.cpp src/interaction_describe.cpp
     HEADERS include/pxs/core/interaction/interaction.h include/pxs/core/interaction/onset.h include/pxs/core/interaction/graph.h
-            include/pxs/core/interaction/runner.h src/interaction_json.h)
+            include/pxs/core/interaction/runner.h include/pxs/core/interaction/onset_analysis.h include/pxs/core/interaction/describe.h src/interaction_json.h)
 target_include_directories(pxs_core_interaction SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_interaction PUBLIC pxs-core::filter pxs-core::value pxs-core::feed)
 
@@ -305,7 +308,7 @@ if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_audio)
         install(TARGETS pxs_core_audio EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_physics pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/pxs DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h

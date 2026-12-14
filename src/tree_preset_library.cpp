@@ -110,6 +110,7 @@ bool PresetLibrary::updateFromLive(const Tree &tree, std::size_t index, const An
     if (index >= m_presets.size() || isLocked(index)) return false;
     auto &preset = m_presets[index];
     std::vector<std::string> paths;
+    paths.reserve(preset.values.size());
     for (const auto &entry : preset.values) paths.push_back(entry.first);
     if (paths.empty()) return false;
     const auto captured = tree::capture(tree, paths, {}, animations);
