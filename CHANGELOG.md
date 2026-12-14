@@ -6,6 +6,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `interaction::OnsetAnalysis` (`pxs/core/interaction/onset_analysis.h`) and `feed::Published<T>` (`pxs/core/feed/published.h`): the audio thread's half of hit detection (a 1024-sample spectrum, the flux of 24 bands per hop, published to any reader without a lock), moved here from pxs-qt with a test (silence makes no flux, a hit lands in its band, a steady tone is no attack, readers see whole values).
 - `.clang-format` (the style, checked on the lines a change touches), `.clang-tidy` (bug and waste checks, none left over `src/`), and `tools/coverage.py` (line coverage of the library from a `--coverage` build; CI keeps it at 90 % or more, it is 92 % now). Three new CI jobs: format, clang-tidy, coverage.
 - `PresetLibrary::toJson` / `fromJson`: the presets, custom scopes, locks and default fade as one text; tolerant (members of another type are left out, ids made unique, locks on absent ids dropped), within limits, and covered by `fuzz_preset`.
 - `pxs/core/tree/preset_library.h`: `PresetLibrary`, the presets of a show as an editor keeps them. Capture a scope of a tree (built-in, or a custom one of the user's own: a name and addresses), add, duplicate, remove, update from the live values, add or take away a parameter, and lock a preset or all of them (a lock takes the editing away, not the recall). Ids that locks hold on to are random and survive a duplicate.

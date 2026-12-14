@@ -12,6 +12,8 @@
 #include <pxs/core/device/store.h>
 #include <pxs/core/dmx/frame.h>
 #include <pxs/core/feed/change_feed.h>
+#include <pxs/core/feed/published.h>
+#include <pxs/core/interaction/onset_analysis.h>
 #include <pxs/core/filter/filter.h>
 #include <pxs/core/interaction/graph.h>
 #include <pxs/core/interaction/interaction.h>

@@ -134,7 +134,7 @@ pxs_core_module(interaction
     SOURCES src/interaction.cpp src/interaction_json.cpp src/interaction_graph.cpp src/interaction_host.cpp src/interaction_runner.cpp
             src/interaction_runner_step.cpp src/interaction_runner_graph.cpp
     HEADERS include/pxs/core/interaction/interaction.h include/pxs/core/interaction/onset.h include/pxs/core/interaction/graph.h
-            include/pxs/core/interaction/runner.h src/interaction_json.h)
+            include/pxs/core/interaction/runner.h include/pxs/core/interaction/onset_analysis.h src/interaction_json.h)
 target_include_directories(pxs_core_interaction SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_interaction PUBLIC pxs-core::filter pxs-core::value pxs-core::feed)
 
