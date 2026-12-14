@@ -114,6 +114,20 @@ void accessOfAnySize()
     CHECK(t.find("/a")->access == 3 && t.find("/b")->access == 0 && t.find("/c")->access == 2);
 }
 
+// What the proposal lets a device write: one range and one unit for every argument, a null for "none", what an argument is, tags
+void oneValueForEveryArgument()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"FULL_PATH": "/", "CONTENTS": {"p": {"FULL_PATH": "/p", "TYPE": "ff", "ACCESS": 3,
+      "RANGE": {"MIN": 0, "MAX": 1}, "UNIT": "distance.m", "VALUE": [0.5, 0.25],
+      "EXTENDED_TYPE": ["position.cartesian.x", null], "TAGS": ["a"], "DEFAULT_VALUE": [0.5, 0.5]}}})"));
+    const auto *n = t.find("/p");
+    CHECK(n && n->range.size() == 2 && n->range[1].max && n->range[1].max->number().value_or(0) == 1);
+    CHECK(n && n->unit == std::vector<std::string>({"distance.m", "distance.m"}));
+    CHECK(n && n->extendedType == std::vector<std::string>({"position.cartesian.x", ""}) && n->tags == std::vector<std::string>{"a"});
+    CHECK(n && n->defaultValue.size() == 2 && n->value.size() == 2);
+}
+
 void valuesAreFollowed()
 {
     RemoteTree t;
@@ -184,6 +198,7 @@ int main()
     momentaryActions();
     signalsWithNoValue();
     alternateStrings();
+    oneValueForEveryArgument();
     valuesAreFollowed();
     whatAServerSaysIsWhatAClientReads();
     return pxs_test::finish("remote");
