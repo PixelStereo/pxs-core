@@ -231,7 +231,14 @@ void views()
     const auto slider = forParameter(fake, 7, "gain", 0);
     CHECK(slider && slider->kind == Kind::Slider && slider->boundScope == 7 && slider->boundParam == "gain");
     CHECK(slider && slider->min == -60 && slider->value == -12 && slider->unit == " dB");
-    CHECK(forParameter(fake, 0, "on", 0)->kind == Kind::Toggle);
+    CHECK(forParameter(fake, 0, "on", 0)->kind == Kind::Toggle && forParameter(fake, 0, "on", 0)->value == 1);
+    { // a switch that holds a number (OSC says a switch as an integer): on when it is not 0
+        fake.values["on"] = Value(0);
+        CHECK(forParameter(fake, 0, "on", 0)->value == 0);
+        fake.values["on"] = Value(1);
+        CHECK(forParameter(fake, 0, "on", 0)->value == 1);
+        fake.values["on"] = Value(true);
+    }
     const auto choice = forParameter(fake, 0, "mode", 0);
     CHECK(choice && choice->kind == Kind::Choice && choice->value == 1);
     {
