@@ -137,9 +137,9 @@ endif()
 
 # The controls of a page an operator plays (a slider, a switch, a pad…), their JSON, the filters of a tile and their run
 pxs_core_module(controls
-    SOURCES src/controls_control.cpp src/controls_filters.cpp
-    HEADERS include/pxs/core/controls/control.h include/pxs/core/controls/filter_runner.h include/pxs/core/controls/motion.h)
-target_link_libraries(pxs_core_controls PUBLIC pxs-core::interaction pxs-core::physics pxs-core::filter pxs-core::timeline)
+    SOURCES src/controls_control.cpp src/controls_filters.cpp src/controls_list.cpp
+    HEADERS include/pxs/core/controls/control.h include/pxs/core/controls/list.h include/pxs/core/controls/filter_runner.h include/pxs/core/controls/motion.h)
+target_link_libraries(pxs_core_controls PUBLIC pxs-core::interaction pxs-core::physics pxs-core::filter pxs-core::timeline pxs-core::show_control)
 target_include_directories(pxs_core_controls SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_include_directories(pxs_core_controls PRIVATE src)
 

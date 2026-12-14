@@ -32,6 +32,7 @@ pxs_core_test(json_depth pxs-core::tree pxs-core::device pxs-core::animation pxs
 pxs_core_test(midi pxs-core::midi)
 pxs_core_test(midi_ports pxs-core::midi_ports)
 pxs_core_test(controls pxs-core::controls)
+pxs_core_test(controls_list pxs-core::controls)
 pxs_core_test(timeline pxs-core::timeline)
 pxs_core_test(timecode pxs-core::timecode)
 pxs_core_test(mdns pxs-core::mdns)

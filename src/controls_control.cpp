@@ -1,6 +1,7 @@
 #include <pxs/core/controls/control.h>
 
 #include "json_bounded.h"
+#include "controls_text.h"
 #include "json_read.h"
 
 #include <algorithm>
@@ -23,25 +24,9 @@ std::string dumpText(const Json &j)
     return j.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
-// The first `n` characters of a UTF-8 text (never half of one)
-std::string left(const std::string &s, std::size_t n)
-{
-    std::size_t i = 0, chars = 0;
-    while (i < s.size() && chars < n) {
-        ++i;
-        while (i < s.size() && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) ++i;
-        ++chars;
-    }
-    return s.substr(0, i);
-}
+using text::left;
 
-std::size_t characters(const std::string &s)
-{
-    std::size_t n = 0;
-    for (const char ch : s)
-        if ((static_cast<unsigned char>(ch) & 0xC0) != 0x80) ++n;
-    return n;
-}
+using text::characters;
 
 // An id is written as a string (a JSON number would lose a 64-bit one); anything that is not one is 0
 std::uint64_t idOf(const Json &o, const char *k)
