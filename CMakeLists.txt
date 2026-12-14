@@ -119,6 +119,22 @@ pxs_core_module(midi
     SOURCES src/midi_message.cpp
     HEADERS include/pxs/core/midi/message.h)
 
+# The MIDI ports of the machine and the inputs to listen to. They need an RtMidi: the bundled one (PXS_CORE_BUILD_RTMIDI) or the
+# application's own, named before add_subdirectory with set(PXS_CORE_RTMIDI_TARGET <target>). Without one the module still builds, and
+# `available()` is false.
+find_package(Threads REQUIRED)
+pxs_core_module(midi_ports
+    SOURCES src/midi_ports.cpp
+    HEADERS include/pxs/core/midi/ports.h)
+target_link_libraries(pxs_core_midi_ports PUBLIC pxs-core::midi Threads::Threads)
+if(NOT PXS_CORE_RTMIDI_TARGET AND TARGET pxs-core::rtmidi)
+    set(PXS_CORE_RTMIDI_TARGET pxs-core::rtmidi)
+endif()
+if(PXS_CORE_RTMIDI_TARGET)
+    target_link_libraries(pxs_core_midi_ports PUBLIC ${PXS_CORE_RTMIDI_TARGET})
+    target_compile_definitions(pxs_core_midi_ports PRIVATE PXS_CORE_HAS_RTMIDI)
+endif()
+
 # Timelines: curves, oscillators and their transport (the logic; what they drive and how they are edited is the application's)
 pxs_core_module(timeline
     SOURCES src/timeline.cpp
@@ -308,7 +324,10 @@ if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_audio)
         install(TARGETS pxs_core_audio EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    if(TARGET pxs_core_rtmidi AND TARGET pxs_core_midi_ports)
+        install(TARGETS pxs_core_rtmidi EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    endif()
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/pxs DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h

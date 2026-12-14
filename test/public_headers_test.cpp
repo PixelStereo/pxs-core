@@ -24,6 +24,7 @@
 #include <pxs/core/interaction/runner.h>
 #include <pxs/core/mdns/mdns.h>
 #include <pxs/core/midi/message.h>
+#include <pxs/core/midi/ports.h>
 #include <pxs/core/osc/codec.h>
 #include <pxs/core/osc/names.h>
 #include <pxs/core/oscquery/answer.h>
