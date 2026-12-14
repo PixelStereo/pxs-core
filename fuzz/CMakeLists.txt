@@ -3,7 +3,7 @@
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "PXS_CORE_BUILD_FUZZERS needs clang (libFuzzer)")
 endif()
-foreach(target osc dmx websocket midi value tree preset answer interaction animation remote mdns http device)
+foreach(target osc dmx websocket midi value tree preset answer interaction animation remote mdns http device sequence)
     set(module ${target})
     if(target STREQUAL "preset" OR target STREQUAL "answer" OR target STREQUAL "remote" OR target STREQUAL "http")
         set(module oscquery) # the presets, the OSCQuery answers and the remote tree (oscquery links the tree)
