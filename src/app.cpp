@@ -16,7 +16,7 @@ using ij::Json;
 
 namespace {
 
-constexpr int kProjectVersion = 1;
+constexpr int kProjectVersion = 2;
 
 std::string nameOf(const std::string &path)
 {
@@ -208,18 +208,39 @@ bool App::stopAnimation(const std::string &path) { return m_animations.remove(pa
 
 // ---- presets
 
-void App::store(const std::string &name)
+namespace {
+
+std::size_t indexOfName(const tree::PresetLibrary &library, const std::string &name)
+{
+    const auto &all = library.presets();
+    const auto it = std::find_if(all.begin(), all.end(), [&](const tree::Preset &p) { return p.name == name; });
+    return std::size_t(it - all.begin());
+}
+
+} // namespace
+
+bool App::store(const std::string &name)
 {
     tree::Preset p = tree::capture(m_tree, {}, {}, &m_animations);
     p.name = name;
-    m_presets[name] = std::move(p);
+    const auto at = indexOfName(m_library, name);
+    if (at >= m_library.size()) {
+        m_library.add(std::move(p));
+        return true;
+    }
+    if (m_library.isLocked(at)) return false;
+    auto *kept = m_library.at(at);
+    p.id = kept->id;
+    p.fade = kept->fade;
+    *kept = std::move(p);
+    return true;
 }
 
 bool App::recall(const std::string &name, double fade)
 {
-    const auto found = m_presets.find(name);
-    if (found == m_presets.end()) return false;
-    tree::Preset p = found->second;
+    const auto at = indexOfName(m_library, name);
+    if (at >= m_library.size()) return false;
+    tree::Preset p = m_library.presets()[at];
     if (fade > 0) {
         p.fade = fade;
         m_playback.start(m_tree, p, &m_animations);
@@ -230,12 +251,16 @@ bool App::recall(const std::string &name, double fade)
     return true;
 }
 
-bool App::forget(const std::string &name) { return m_presets.erase(name) > 0; }
+bool App::forget(const std::string &name)
+{
+    const auto at = indexOfName(m_library, name);
+    return at < m_library.size() && m_library.remove(at);
+}
 
 std::vector<std::string> App::presets() const
 {
     std::vector<std::string> names;
-    for (const auto &entry : m_presets) names.push_back(entry.first);
+    for (const auto &preset : m_library.presets()) names.push_back(preset.name);
     return names;
 }
 
@@ -243,27 +268,22 @@ std::vector<std::string> App::presets() const
 
 std::string App::toJson() const
 {
-    Json presets = Json::object();
-    for (const auto &entry : m_presets) {
-        const auto parsed = ij::parse(entry.second.toJson());
-        if (parsed) presets[entry.first] = *parsed;
-    }
+    const auto presets = ij::parse(m_library.toJson());
     const auto state = ij::parse(tree::capture(m_tree, {}, {}, &m_animations).toJson());
-    return ij::dump(Json{{"version", kProjectVersion}, {"state", state ? *state : Json::object()}, {"presets", std::move(presets)}});
+    return ij::dump(Json{{"version", kProjectVersion}, {"state", state ? *state : Json::object()}, {"presets", presets ? *presets : Json::object()}});
 }
 
 bool App::load(std::string_view json)
 {
     const auto parsed = ij::parse(json);
     if (!parsed || !parsed->is_object() || parsed->value("version", 0) != kProjectVersion) return false;
-    std::map<std::string, tree::Preset> presets;
+    tree::PresetLibrary library;
     const auto given = parsed->find("presets");
-    if (given != parsed->end() && given->is_object())
-        for (auto it = given->begin(); it != given->end(); ++it) presets[it.key()] = tree::Preset::fromJson(ij::dump(it.value()));
+    if (given != parsed->end() && given->is_object() && !library.fromJson(ij::dump(*given))) return false;
     const auto state = parsed->find("state");
     if (state == parsed->end() || !state->is_object()) return false;
     // Everything was read: now it is made
-    m_presets = std::move(presets);
+    m_library = std::move(library);
     tree::recall(m_tree, tree::Preset::fromJson(ij::dump(*state)), &m_animations);
     return true;
 }

@@ -19,6 +19,7 @@
 #include <pxs/core/timeline/timeline.h>
 #include <pxs/core/tree/model.h>
 #include <pxs/core/tree/preset.h>
+#include <pxs/core/tree/preset_library.h>
 
 #include <cstdint>
 #include <deque>
@@ -101,11 +102,17 @@ public:
     bool stopAnimation(const std::string &path);
 
     // ---- presets: the values (and the animations) of the declared parameters, named, kept with the project
-    void store(const std::string &name);
+    // Keeps the values now under this name; a preset of that name is replaced (its id, its fade and its lock stay). False: that preset is locked.
+    bool store(const std::string &name);
     // Recalls it over `fade` seconds (0: at once). False: no such preset.
     bool recall(const std::string &name, double fade = 0);
+    // False: no such preset, or it is locked
     bool forget(const std::string &name);
+    // Their names, in the order of the library
     std::vector<std::string> presets() const;
+    // The library behind them: ordered, with scopes and locks. What an editor (a PresetView) lists and edits is this.
+    tree::PresetLibrary &library() { return m_library; }
+    const tree::PresetLibrary &library() const { return m_library; }
 
     // ---- the project: every value, animation and preset as JSON text, and back. All or nothing on load.
     std::string toJson() const;
@@ -160,7 +167,7 @@ private:
     std::deque<Number> m_numbers;
     std::deque<Switch> m_switches;
     std::deque<Text> m_texts;
-    std::map<std::string, tree::Preset> m_presets;
+    tree::PresetLibrary m_library;
 };
 
 } // namespace pxs::core::app

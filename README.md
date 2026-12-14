@@ -86,6 +86,7 @@ them without `net`.
 | `pxs-core::websocket` | `pxs/core/websocket/frame.h` | RFC 6455 frames and the handshake accept key |
 | `pxs-core::midi` | `pxs/core/midi/message.h` | MIDI channel messages (control change, notes, pitch bend, program change): parse and build |
 | `pxs-core::timeline` | `pxs/core/timeline/timeline.h` | timelines: the keys of a curve and their easings, the waves of an oscillator, the transport (once, loop, ping-pong, passes, speed) |
+| `pxs-core::sequence` | `pxs/core/sequence/beat_clock.h`, `timing_histogram.h`, `document.h`, `sequencer.h` | the show's musical clock (tempo, bar, tap, external sync, quantize), the timing histograms, the cue lists (steps, groups, timing profiles, their JSON document) and the sequencer that plays them: GO, waits, follows, tracking, one thread, time moved by `advance()` |
 | `pxs-core::animation` | `pxs/core/animation/animation.h`, `registry.h` | animations of parameters: curve, oscillator, colour and point tracks, the player, one animation per address |
 | `pxs-core::interaction` | `pxs/core/interaction/interaction.h`, `graph.h`, `runner.h` | a value driven by a key, MIDI, OSC, the sound or another value, through filters, directly or through a graph |
 | `pxs-core::filter` | `pxs/core/filter/filter.h` | filters: a value through a chain of stages, frame by frame (smoothing, shape, timing, triggers, physics: 19 of them, their settings and keys) |

@@ -199,7 +199,7 @@ jobs:
       - run: cmake --build build --parallel
       - name: Run
         run: |
-          for t in osc dmx websocket midi value tree preset answer interaction animation remote mdns http device; do
+          for t in osc dmx websocket midi value tree preset answer interaction animation remote mdns http device sequence sequencer; do
             mkdir -p "work/$t"
             ./build/fuzz/fuzz_$t -max_total_time=60 -timeout=5 -max_len=262144 "work/$t" fuzz/corpus/$t
           done

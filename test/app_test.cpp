@@ -91,7 +91,7 @@ void keepsPresets()
     level = 0.9;
     name = "B";
     a.store("high");
-    CHECK(a.presets() == (std::vector<std::string>{"high", "low"}));
+    CHECK(a.presets() == (std::vector<std::string>{"low", "high"})); // in the order they were stored
     CHECK(!a.recall("nothing"));
 
     CHECK(a.recall("low"));
@@ -104,6 +104,39 @@ void keepsPresets()
     a.step(0.6);
     CHECK(near(level, 0.9));
     CHECK(a.forget("low") && !a.recall("low"));
+}
+
+void presetsAreALibrary()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/level", 0.1, 0, 1);
+    CHECK(a.store("one"));
+    const auto id = a.library().presets()[0].id;
+    a.library().at(0)->fade = 3;
+
+    // storing again replaces the values and keeps what the preset is (its id, its fade)
+    level = 0.8;
+    CHECK(a.store("one"));
+    CHECK(a.presets().size() == 1 && a.library().presets()[0].id == id && a.library().presets()[0].fade == 3);
+    level = 0.2;
+    CHECK(a.recall("one") && near(level, 0.8));
+
+    // a locked preset is not replaced or forgotten, and can still be recalled
+    a.library().setLocked(0, true);
+    level = 0.5;
+    CHECK(!a.store("one") && !a.forget("one"));
+    CHECK(a.recall("one") && near(level, 0.8));
+
+    // the library and the project: scopes and locks are kept with the presets
+    a.library().setCustomScope({"/@scope/x", "X", {"/level"}});
+    const auto project = a.toJson();
+    app::App b("Other", local());
+    auto &other = b.number("/level", 0, 0, 1);
+    CHECK(b.load(project));
+    CHECK(b.presets() == std::vector<std::string>{"one"});
+    CHECK(b.library().isLocked(0) && b.library().presets()[0].id == id);
+    CHECK(b.library().customScopes().size() == 1 && b.library().customScopes()[0].name == "X");
+    CHECK(b.recall("one") && near(other, 0.8));
 }
 
 void savesTheProject()
@@ -237,6 +270,7 @@ int main()
     declares();
     animates();
     keepsPresets();
+    presetsAreALibrary();
     savesTheProject();
     isOnTheNetwork();
     runsAndStops();

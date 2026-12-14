@@ -2,6 +2,10 @@
 #include <pxs/c/pxs.h>
 #include <pxs/core/animation/animation.h>
 #include <pxs/core/animation/registry.h>
+#include <pxs/core/sequence/beat_clock.h>
+#include <pxs/core/sequence/document.h>
+#include <pxs/core/sequence/sequencer.h>
+#include <pxs/core/sequence/timing_histogram.h>
 #include <pxs/core/device/device.h>
 #include <pxs/core/device/patching.h>
 #include <pxs/core/device/routing.h>
@@ -32,6 +36,7 @@
 #include <pxs/core/tree/osc_bridge.h>
 #include <pxs/core/tree/parameter.h>
 #include <pxs/core/tree/preset.h>
+#include <pxs/core/tree/preset_library.h>
 #include <pxs/core/value.h>
 #include <pxs/core/version.h>
 #include <pxs/core/websocket/frame.h>

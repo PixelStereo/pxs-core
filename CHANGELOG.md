@@ -6,6 +6,21 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `PresetLibrary::toJson` / `fromJson`: the presets, custom scopes, locks and default fade as one text; tolerant (members of another type are left out, ids made unique, locks on absent ids dropped), within limits, and covered by `fuzz_preset`.
+- `pxs/core/tree/preset_library.h`: `PresetLibrary`, the presets of a show as an editor keeps them. Capture a scope of a tree (built-in, or a custom one of the user's own: a name and addresses), add, duplicate, remove, update from the live values, add or take away a parameter, and lock a preset or all of them (a lock takes the editing away, not the recall). Ids that locks hold on to are random and survive a duplicate.
+- `pxs-core::sequence` (`pxs/core/sequence/beat_clock.h`, `timing_histogram.h`): the show's musical clock (`BeatClock`: tempo, bar length, tap, external sync, the next
+  beat or bar for a quantized step, JSON) and the fixed-bucket duration histogram (`TimingHistogram`) the cue clock reports lateness with. A `BeatClock` told a
+  `ChangeFeed` says `/clock` whenever it changes.
+- `pxs/core/sequence/document.h`: the cue lists of a show. `Step` (a snapshot or a preset recalled, a timeline driven, another sequence started, or a group), `Sequence`,
+  `StepFade` and the shared `TimingProfile`s, all in one `Document` whose JSON (`toJson`, `documentFromJson`; one step alone for the clipboard) is read leniently and
+  within limits. The profiles are written and read with the sequences, so there is no order to respect; every sequence has an id, none given twice. `resolved` gives a
+  step's fade over its profile's. A `fuzz_sequence` target checks that a document read writes and reads back the same.
+- `pxs/core/sequence/sequencer.h`: the sequencer. GO and GO BACK, pre-waits and post-waits (in seconds or beats, quantized to the clock's beat or bar),
+  AutoFollow, groups, loops, tracking (a jump first plays what the steps before it leave), sequences that start sequences (a cycle is refused), "load as next",
+  the startup step, and the playheads that follow their step through edits. It asks a `Host` for the snapshots, presets and timelines. One thread, no lock and no
+  clock of its own: time moves when `advance(seconds)` is called, so the waits are exact to the time given and tests do not sleep. A host's recall may call back
+  into it (stop, go, edit, remove). `onActive` tells whoever moves time that something is on its way.
+  A `fuzz_sequencer` target drives it with random edits and plays.
 - `interaction::referencedHolders` (for a list of interactions and for a `Graph`) and `animation::referencedHolders`: the holders (a device, a layer…)
   that interactions, graph nodes and animation tracks name. A holder that is gone does not take them with it: they stay, write nothing and write again
   when it is back; an application gives this set to what lists its devices so that one it uses stays known while it is away.
@@ -16,6 +31,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   `animation::Registry::playing()` and `onActivity()` tell a host that steps the registry itself when to start and stop.
 
 ### Breaking
+- **`app::App` keeps its presets in a `tree::PresetLibrary`** (`library()`): they are ordered (`presets()` lists them in the order stored, no longer sorted), `store()` returns false for a locked preset and keeps the id and the fade of the one it replaces, `forget()` refuses a locked one. The project file is version 2: `presets` is the library's JSON (an array of presets with scopes and locks), not an object of presets by name; version 1 files are refused.
 - `animation::Track::interpolate` (a bool) is `Track::mode`: `Mode::Interpolated`, `Mode::Steps` (the value of the last key reached, for a number, a
   colour or an axis) or `Mode::Events` (each key applied once; what `interpolate = false` was). The JSON is unchanged: `"interpolate": false` is steps,
   with `"hold": false` it is events, for a number, a colour and each axis of a point alike. An oscillator writes its wave whatever its mode.
