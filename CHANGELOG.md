@@ -6,6 +6,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `interaction::label`, `describe`, `sourceName`, `midiKindName`, `conditionOpName`, `stageName` and `stageSpan` (`pxs/core/interaction/describe.h`): how an interaction, an event and a filter stage are told in words, and the range a stage lets out. Plain UTF-8, so a Qt panel, a web page and a terminal read the same text.
 - `dmx::Sources` (`pxs/core/dmx/sources.h`): the streams of the DMX sources of a network and the level of a universe they make: Art-Net senders (address and port) and sACN sources (CID) kept per universe, the packets that come late refused, a stream that ends forgotten, the live ones merged by sACN priority and then HTP or LTP, the application's own told from the others. No sockets and no clock (the caller says the time), moved here from pxs-qt's DMX monitor, with a test of each rule.
 - `signal::TestSignal` (`pxs/core/signal/test_signal.h`, module `pxs-core::signal`): the test signal of an audio output (white and pink noise, a tone, a beep of 200 ms each second), one mono stream at -30 dB by default, no sound card needed; moved here from pxs-qt's audio test player, with a test of its frequency, its beep, its centring and its pink slope.
 - `RemoteNode::toParamInfo` reads a colour published one node each: a number at `<colour>/r|g|b` that says `color.rgb.r|g|b` has `colorComponent` set, so a view of it is a view of the whole colour (what pxs-qt's own client tree did).
