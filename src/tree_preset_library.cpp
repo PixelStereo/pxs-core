@@ -1,11 +1,20 @@
 #include <pxs/core/tree/preset_library.h>
 
+#include "json_bounded.h"
+
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
+#include <cmath>
 #include <random>
 
 namespace pxs::core::tree {
 
 namespace {
+
+using Json = nlohmann::json;
+
+constexpr std::size_t kMaxPresets = 10000, kMaxScopes = 1000, kMaxScopePaths = 10000;
 
 std::uint64_t random64()
 {
@@ -161,6 +170,61 @@ bool PresetLibrary::setLocked(std::size_t index, bool locked)
     if (index >= m_presets.size()) return false;
     if (locked) m_locked.insert(m_presets[index].id);
     else m_locked.erase(m_presets[index].id);
+    return true;
+}
+
+std::string PresetLibrary::toJson() const
+{
+    Json presets = Json::array();
+    for (const auto &preset : m_presets) {
+        const Json one = jsonbound::parseBounded(preset.toJson());
+        if (one.is_object()) presets.push_back(one);
+    }
+    Json scopes = Json::array();
+    for (const auto &scope : m_scopes) scopes.push_back(Json{{"id", scope.id}, {"name", scope.name}, {"paths", scope.paths}});
+    return Json{{"presets", std::move(presets)}, {"scopes", std::move(scopes)}, {"locked", lockedIds()}, {"allLocked", m_allLocked},
+                {"defaultFade", m_defaultFade}}
+        .dump(-1, ' ', false, Json::error_handler_t::replace);
+}
+
+bool PresetLibrary::fromJson(const std::string &json)
+{
+    const Json o = jsonbound::parseBounded(json);
+    if (!o.is_object()) return false;
+    PresetLibrary read;
+    if (const auto it = o.find("presets"); it != o.end() && it->is_array()) {
+        std::set<std::string> ids;
+        for (const Json &one : *it) {
+            if (read.m_presets.size() >= kMaxPresets) break;
+            if (!one.is_object()) continue;
+            Preset preset = Preset::fromJson(one.dump(-1, ' ', false, Json::error_handler_t::replace));
+            if (preset.id.empty() || !ids.insert(preset.id).second) {
+                do preset.id = newId();
+                while (!ids.insert(preset.id).second);
+            }
+            read.m_presets.push_back(std::move(preset));
+        }
+    }
+    if (const auto it = o.find("scopes"); it != o.end() && it->is_array()) {
+        for (const Json &one : *it) {
+            if (read.m_scopes.size() >= kMaxScopes) break;
+            if (!one.is_object()) continue;
+            CustomScope scope;
+            if (const auto f = one.find("id"); f != one.end() && f->is_string()) scope.id = f->get<std::string>();
+            if (const auto f = one.find("name"); f != one.end() && f->is_string()) scope.name = f->get<std::string>();
+            if (const auto f = one.find("paths"); f != one.end() && f->is_array())
+                for (const Json &path : *f)
+                    if (path.is_string() && scope.paths.size() < kMaxScopePaths) scope.paths.push_back(path.get<std::string>());
+            if (!scope.id.empty()) read.setCustomScope(std::move(scope));
+        }
+    }
+    if (const auto it = o.find("locked"); it != o.end() && it->is_array())
+        for (const Json &id : *it)
+            if (id.is_string() && read.indexOf(id.get<std::string>()) < read.m_presets.size()) read.m_locked.insert(id.get<std::string>());
+    if (const auto it = o.find("allLocked"); it != o.end() && it->is_boolean()) read.m_allLocked = it->get<bool>();
+    if (const auto it = o.find("defaultFade"); it != o.end() && it->is_number() && std::isfinite(it->get<double>()))
+        read.setDefaultFade(std::min(it->get<double>(), 3600.0));
+    *this = std::move(read);
     return true;
 }
 

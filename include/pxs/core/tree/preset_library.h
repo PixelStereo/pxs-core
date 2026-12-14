@@ -84,6 +84,11 @@ public:
     std::vector<std::string> lockedIds() const { return {m_locked.begin(), m_locked.end()}; }
     void setLockedIds(const std::vector<std::string> &ids) { m_locked = {ids.begin(), ids.end()}; }
 
+    // ---- JSON: presets, scopes, locks and the default fade, as one text. A text that is not a JSON object changes nothing (false); members of
+    // another type are left out; a preset with no id (or one that repeats) gets a new one, and a lock on an id that is not here is dropped.
+    std::string toJson() const;
+    bool fromJson(const std::string &json);
+
     // A new preset id: a random number with its top bit set (never 0, never a small index)
     static std::string newId();
 

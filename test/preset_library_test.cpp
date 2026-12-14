@@ -207,6 +207,40 @@ void customScopes()
     CHECK(lib.pathsInScope(s.tree, "/lights").size() == 1);
 }
 
+void json()
+{
+    Show s;
+    PresetLibrary lib;
+    lib.setDefaultFade(1.5);
+    lib.capture(s.tree, "/", "A");
+    lib.capture(s.tree, "/lights", "B");
+    lib.setCustomScope({"", "Mood", {"/level", "/mode"}});
+    lib.setLocked(1, true);
+    lib.setAllLocked(true);
+
+    PresetLibrary back;
+    CHECK(back.fromJson(lib.toJson()));
+    CHECK(back.size() == 2 && back.presets()[0].name == "A" && back.presets()[1].name == "B");
+    CHECK(back.presets()[0].id == lib.presets()[0].id && back.presets()[1].values == lib.presets()[1].values);
+    CHECK(back.customScopes().size() == 1 && back.customScopes()[0].paths.size() == 2);
+    CHECK(back.lockedIds() == lib.lockedIds() && back.allLocked() && back.defaultFade() == 1.5);
+
+    // not a document: nothing changes
+    CHECK(!back.fromJson("not json") && !back.fromJson("[1]"));
+    CHECK(back.size() == 2);
+
+    // tolerant: wrong members are left out, ids are made unique, locks on ids that are not here are dropped
+    PresetLibrary odd;
+    CHECK(odd.fromJson(R"({"presets":[{"name":"x","id":"7"},{"name":"y","id":"7"},{"name":"z"},3,"s"],
+        "scopes":[{"id":"/@scope/a","name":"A","paths":["/level",4]},{"name":"no id"},5],
+        "locked":["7","gone",9],"allLocked":"yes","defaultFade":"fast"})"));
+    CHECK(odd.size() == 3);
+    std::set<std::string> ids;
+    for (const auto &p : odd.presets()) CHECK(!p.id.empty() && ids.insert(p.id).second);
+    CHECK(odd.lockedIds() == std::vector<std::string>{"7"} && !odd.allLocked() && odd.defaultFade() == 0);
+    CHECK(odd.customScopes().size() == 1 && odd.customScopes()[0].paths == std::vector<std::string>{"/level"});
+}
+
 } // namespace
 
 int main()
@@ -218,5 +252,6 @@ int main()
     updateFromLive();
     parametersByHand();
     customScopes();
+    json();
     return pxs_test::finish("preset_library");
 }

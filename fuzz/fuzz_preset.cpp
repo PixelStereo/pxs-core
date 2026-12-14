@@ -1,5 +1,6 @@
 #include <pxs/core/oscquery/description.h>
 #include <pxs/core/tree/preset.h>
+#include <pxs/core/tree/preset_library.h>
 
 #include <cstdlib>
 
@@ -14,6 +15,18 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
     const Preset p = Preset::fromJson(text);
     const Preset q = Preset::fromJson(p.toJson());
     if (q.name != p.name || q.values.size() != p.values.size() || q.actions.size() != p.actions.size()) std::abort();
+
+    // The library: any text is read or refused, and what is read writes out as text that reads back as the same library (ids are unique,
+    // locks are on presets that are there)
+    PresetLibrary library;
+    if (library.fromJson(text)) {
+        PresetLibrary again;
+        if (!again.fromJson(library.toJson()) || again.size() != library.size() || again.lockedIds() != library.lockedIds()
+            || again.customScopes().size() != library.customScopes().size())
+            std::abort();
+        for (std::size_t i = 0; i < library.size(); ++i)
+            if (again.presets()[i].id != library.presets()[i].id || library.indexOf(library.presets()[i].id) > i) std::abort();
+    }
 
     Tree tree;
     struct Cell { Value value; } cell;
