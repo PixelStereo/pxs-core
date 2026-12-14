@@ -128,6 +128,20 @@ void oneValueForEveryArgument()
     CHECK(n && n->defaultValue.size() == 2 && n->value.size() == 2);
 }
 
+// A colour published one node each: "/color/r" says "color.rgb.r", and a view of it is a view of the whole colour
+void aChannelOfAColour()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"FULL_PATH": "/", "CONTENTS": {"color": {"FULL_PATH": "/color", "CONTENTS": {
+      "r": {"FULL_PATH": "/color/r", "TYPE": "f", "ACCESS": 3, "EXTENDED_TYPE": "color.rgb.r"},
+      "b": {"FULL_PATH": "/color/b", "TYPE": "f", "ACCESS": 3, "EXTENDED_TYPE": "color.rgb.b"},
+      "x": {"FULL_PATH": "/color/x", "TYPE": "f", "ACCESS": 3, "EXTENDED_TYPE": "color.rgb.r"}}}}})"));
+    ParamInfo info;
+    CHECK(t.find("/color/r")->toParamInfo(&info) && info.colorComponent == 0);
+    CHECK(t.find("/color/b")->toParamInfo(&info) && info.colorComponent == 2);
+    CHECK(t.find("/color/x")->toParamInfo(&info) && info.colorComponent == -1); // its name is not its channel's
+}
+
 void valuesAreFollowed()
 {
     RemoteTree t;
@@ -199,6 +213,7 @@ int main()
     signalsWithNoValue();
     alternateStrings();
     oneValueForEveryArgument();
+    aChannelOfAColour();
     valuesAreFollowed();
     whatAServerSaysIsWhatAClientReads();
     return pxs_test::finish("remote");
