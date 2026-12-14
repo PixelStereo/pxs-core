@@ -343,8 +343,9 @@ void origin()
         Rig fresh;
         fresh.hub.setPin(pin);
         const std::string query = pin.empty() ? std::string() : "?pin=" + pin;
-        return fresh.http("GET /ws" + query + " HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://" + host +
-                          "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n")
+        return fresh
+            .http("GET /ws" + query + " HTTP/1.1\r\nHost: " + host + "\r\nOrigin: http://" + host +
+                  "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n")
             .substr(0, 12);
     };
     for (const char *host : {"10.0.0.9:8000", "[fe80::1]:8000", "localhost:8000", "show-mac:8000", "Show-Mac.local:8000", "a.localhost"})

@@ -27,7 +27,9 @@ inline bool isIpv4(std::string_view text)
         for (; at < text.size() && digits < 3 && text[at] >= '0' && text[at] <= '9'; ++at, ++digits)
             value = value * 10 + unsigned(text[at] - '0');
         if (digits == 0 || value > 255) return false;
-        if (part < 3 && (at >= text.size() || text[at++] != '.')) return false;
+        if (part == 3) break;
+        if (at >= text.size() || text[at] != '.') return false;
+        ++at;
     }
     return at == text.size();
 }
