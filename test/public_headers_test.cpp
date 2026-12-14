@@ -1,6 +1,7 @@
 // Every public header compiles on its own, includes what it uses, and pulls in nothing from Qt or the platform.
 #include <pxs/c/pxs.h>
 #include <pxs/core/animation/animation.h>
+#include <pxs/core/animation/host.h>
 #include <pxs/core/animation/registry.h>
 #include <pxs/core/dmx/sources.h>
 #include <pxs/core/sequence/beat_clock.h>

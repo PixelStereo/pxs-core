@@ -160,8 +160,8 @@ target_link_libraries(pxs_core_interaction PUBLIC pxs-core::filter pxs-core::val
 # Animations: numbers drawn over time (keys or an oscillator, through filters) and written into an application's parameters: the model,
 # its JSON and the player. The logic; where the numbers are and how they are edited is the application's
 pxs_core_module(animation
-    SOURCES src/animation.cpp src/animation_json.cpp src/animation_player.cpp src/animation_registry.cpp
-    HEADERS include/pxs/core/animation/animation.h include/pxs/core/animation/registry.h)
+    SOURCES src/animation.cpp src/animation_json.cpp src/animation_player.cpp src/animation_registry.cpp src/animation_host.cpp
+    HEADERS include/pxs/core/animation/animation.h include/pxs/core/animation/registry.h include/pxs/core/animation/host.h)
 target_include_directories(pxs_core_animation SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_include_directories(pxs_core_animation PRIVATE src)
 target_link_libraries(pxs_core_animation PUBLIC pxs-core::timeline pxs-core::interaction pxs-core::value pxs-core::show_control)
