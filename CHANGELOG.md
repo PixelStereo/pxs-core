@@ -6,6 +6,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `pxs-core::sequence` (`pxs/core/sequence/beat_clock.h`, `timing_histogram.h`): the show's musical clock (`BeatClock`: tempo, bar length, tap, external sync, the next
+  beat or bar for a quantized step, JSON) and the fixed-bucket duration histogram (`TimingHistogram`) the cue clock reports lateness with. A `BeatClock` told a
+  `ChangeFeed` says `/clock` whenever it changes.
 - `interaction::referencedHolders` (for a list of interactions and for a `Graph`) and `animation::referencedHolders`: the holders (a device, a layer…)
   that interactions, graph nodes and animation tracks name. A holder that is gone does not take them with it: they stay, write nothing and write again
   when it is back; an application gives this set to what lists its devices so that one it uses stays known while it is away.
