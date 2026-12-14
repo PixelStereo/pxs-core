@@ -1,5 +1,6 @@
 #include <pxs/core/oscquery/answer.h>
 
+#include "detail/text.h"
 #include "json_bounded.h"
 
 #include <nlohmann/json.hpp>
@@ -133,7 +134,7 @@ bool originAllowed(std::string_view origin, const std::vector<std::string> &ownA
     if (host.empty()) return false; // "null": a sandboxed frame of any page sends it
     host = lowerAscii(host);
     if (host == "localhost") return true;
-    if (host == "::1" || host.rfind("127.", 0) == 0) return true; // a loopback address
+    if (host == "::1" || (host.rfind("127.", 0) == 0 && detail::isIpv4(host))) return true; // a loopback address
     for (const std::string &own : ownAddresses)
         if (lowerAscii(own) == host) return true;
     return false; // a name too: a rebound DNS name reaches this machine as well

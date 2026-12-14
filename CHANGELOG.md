@@ -123,6 +123,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   one header, `json_read.h`. No behaviour change.
 
 ### Fixed
+- Security: a controls `Hub` with no PIN accepted the WebSocket of any page whose `Origin` matched `Host`, so a page on a name pointed at this machine (DNS rebinding) could drive the controls. With no PIN the host must now be an address, a one-word name, `.local` or `.localhost`; reaching a hub by another name (`show.lan`) takes a PIN.
+- Security: `oscquery::originAllowed` took any host name beginning with `127.` (such as `127.0.0.1.example.com`) for the loopback, so a web page on such a domain could open the WebSocket and write to the tree. Only an address written in full (`127.a.b.c`) is one now.
 - `feed::Published::read` could return a value and then, on the next read, the one before it: a reader holding an index from before the writer recycled that slot read the next value before it was published. It now checks that the slot it pinned is still the published one (found by a test of readers against one producer: about 1 000 backward reads per 200 000 publications before, none after).
 - `pxs_tree_free` and `pxs_interactions_free` called from a callback of the object (a parameter's setter, an action, a host's write) freed it
   under the running call: it is now released when that call returns (`capi::Call`).
