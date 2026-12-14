@@ -36,6 +36,7 @@
 #include <pxs/core/tree/osc_bridge.h>
 #include <pxs/core/tree/parameter.h>
 #include <pxs/core/tree/preset.h>
+#include <pxs/core/tree/preset_library.h>
 #include <pxs/core/value.h>
 #include <pxs/core/version.h>
 #include <pxs/core/websocket/frame.h>

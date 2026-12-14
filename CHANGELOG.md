@@ -6,6 +6,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ## Unreleased
 
 ### Added
+- `pxs/core/tree/preset_library.h`: `PresetLibrary`, the presets of a show as an editor keeps them. Capture a scope of a tree (built-in, or a custom one of the user's own: a name and addresses), add, duplicate, remove, update from the live values, add or take away a parameter, and lock a preset or all of them (a lock takes the editing away, not the recall). Ids that locks hold on to are random and survive a duplicate.
 - `pxs-core::sequence` (`pxs/core/sequence/beat_clock.h`, `timing_histogram.h`): the show's musical clock (`BeatClock`: tempo, bar length, tap, external sync, the next
   beat or bar for a quantized step, JSON) and the fixed-bucket duration histogram (`TimingHistogram`) the cue clock reports lateness with. A `BeatClock` told a
   `ChangeFeed` says `/clock` whenever it changes.

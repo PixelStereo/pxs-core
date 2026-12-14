@@ -101,7 +101,8 @@ target_link_libraries(pxs_core_tree_osc PUBLIC pxs-core::tree_model pxs-core::os
 
 pxs_core_module(show_control
     SOURCES src/tree_parameter.cpp src/tree_parameter_binding.cpp src/tree_preset.cpp
-    HEADERS include/pxs/core/tree/parameter.h include/pxs/core/tree/preset.h)
+    src/tree_preset_library.cpp
+    HEADERS include/pxs/core/tree/parameter.h include/pxs/core/tree/preset.h include/pxs/core/tree/preset_library.h)
 target_include_directories(pxs_core_show_control SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_show_control PUBLIC pxs-core::tree_model pxs-core::feed PRIVATE pxs-core::timeline)
 
