@@ -80,8 +80,8 @@ pxs_core_module(signal
     SOURCES src/signal_test_signal.cpp
     HEADERS include/pxs/core/signal/test_signal.h)
 pxs_core_module(dmx
-    SOURCES src/dmx_frame.cpp
-    HEADERS include/pxs/core/dmx/frame.h)
+    SOURCES src/dmx_frame.cpp src/dmx_sources.cpp
+    HEADERS include/pxs/core/dmx/frame.h include/pxs/core/dmx/sources.h)
 pxs_core_module(websocket
     SOURCES src/websocket_frame.cpp src/detail/sha1.cpp src/detail/base64.cpp
     HEADERS include/pxs/core/websocket/frame.h src/detail/sha1.h src/detail/base64.h)
