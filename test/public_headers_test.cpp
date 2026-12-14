@@ -5,6 +5,7 @@
 #include <pxs/core/animation/registry.h>
 #include <pxs/core/controls/control.h>
 #include <pxs/core/controls/filter_runner.h>
+#include <pxs/core/controls/hub.h>
 #include <pxs/core/controls/list.h>
 #include <pxs/core/controls/motion.h>
 #include <pxs/core/dmx/sources.h>

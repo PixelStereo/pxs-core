@@ -31,13 +31,7 @@ using text::characters;
 // An id is written as a string (a JSON number would lose a 64-bit one); anything that is not one is 0
 std::uint64_t idOf(const Json &o, const char *k)
 {
-    const std::string s = jsonread::text(o, k);
-    if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos || s.size() > 20) return 0;
-    try {
-        return std::stoull(s);
-    } catch (...) {
-        return 0;
-    }
+    return text::parseId(jsonread::text(o, k));
 }
 std::string idText(std::uint64_t id)
 {

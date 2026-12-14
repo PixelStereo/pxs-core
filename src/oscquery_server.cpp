@@ -1,5 +1,6 @@
 #include <pxs/core/oscquery/server.h>
 
+#include "detail/http_head.h"
 #include "detail/text.h"
 
 #include <pxs/core/oscquery/description.h>
@@ -28,13 +29,6 @@ std::string statusLine(int status)
     case 503: return "503 Service Unavailable";
     default: return std::to_string(status);
     }
-}
-
-std::string trimmed(std::string_view s)
-{
-    while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r')) s.remove_prefix(1);
-    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
-    return std::string(s);
 }
 
 std::string refusal(int status) { return "HTTP/1.1 " + statusLine(status) + "\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"; }
@@ -99,31 +93,9 @@ ServerConnection::Input ServerConnection::receive(const std::uint8_t *data, std:
         }
         const std::string head(m_buffer.begin(), found);
         m_buffer.erase(m_buffer.begin(), found + 4); // what follows is the client's first WebSocket frames, if it upgrades
-        std::vector<std::string> request;
-        std::map<std::string, std::string> headers;
-        std::size_t from = 0;
-        for (bool first = true; from <= head.size(); first = false) {
-            const std::size_t eol = std::min(head.find('\n', from), head.size());
-            const std::string line = head.substr(from, eol - from);
-            from = eol + 1;
-            if (first) {
-                const std::string r = trimmed(line);
-                std::size_t at = 0;
-                while (at <= r.size() && request.size() < 3) {
-                    const std::size_t space = std::min(r.find(' ', at), r.size());
-                    request.push_back(r.substr(at, space - at));
-                    at = space + 1;
-                }
-                continue;
-            }
-            const std::size_t colon = line.find(':');
-            if (colon != std::string::npos && colon > 0)
-                headers[detail::asciiLower(trimmed(std::string_view(line).substr(0, colon)))] = trimmed(std::string_view(line).substr(colon + 1));
-        }
-        const auto header = [&headers](const char *name) {
-            const auto it = headers.find(name);
-            return it == headers.end() ? std::string() : it->second;
-        };
+        const detail::HttpHead parsed = detail::parseHttpHead(head);
+        const std::vector<std::string> &request = parsed.request;
+        const auto header = [&parsed](const char *name) { return parsed.header(name); };
         const std::string method = request.empty() ? std::string() : request[0];
         if (detail::asciiLower(header("upgrade")) == "websocket") {
             const std::string key = header("sec-websocket-key");
