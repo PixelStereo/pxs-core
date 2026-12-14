@@ -73,6 +73,7 @@ public:
     static std::string newScopeId();
     // Adds it, or replaces the one with the same id. False: no name or no address.
     bool setCustomScope(CustomScope scope);
+    // The presets that followed it keep their parameters and become unlinked (no scope).
     bool removeCustomScope(const std::string &id);
 
     // ---- locks

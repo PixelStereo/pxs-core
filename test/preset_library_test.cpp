@@ -198,6 +198,7 @@ void customScopes()
     CHECK(lib.pathsInScope(s.tree, id).size() == 1);
 
     CHECK(lib.removeCustomScope(id));
+    CHECK(lib.presets()[0].scope.empty() && lib.presets()[0].values.size() == 2); // unlinked, not emptied
     CHECK(!lib.removeCustomScope(id));
     CHECK(lib.pathsInScope(s.tree, id).empty()); // an id that is nobody's is read as an address prefix: nothing there
     CHECK(lib.capture(s.tree, id).result == PresetLibrary::Capture::NoParameters);

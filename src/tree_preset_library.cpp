@@ -145,6 +145,8 @@ bool PresetLibrary::removeCustomScope(const std::string &id)
     const auto it = std::find_if(m_scopes.begin(), m_scopes.end(), [&](const CustomScope &s) { return s.id == id; });
     if (it == m_scopes.end()) return false;
     m_scopes.erase(it);
+    for (auto &preset : m_presets)
+        if (preset.scope == id) preset.scope.clear(); // they keep their parameters and follow no scope
     return true;
 }
 
