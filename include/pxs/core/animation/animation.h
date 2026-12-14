@@ -26,6 +26,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -103,6 +104,9 @@ struct Animation : timeline::Transport {
 
 // The keys of a track in time order (a point's two axes too: they take the track's holder and their own /x and /y)
 void sortKeys(Track &track);
+
+// The holders the tracks of these animations drive (0, the application's own, is none)
+std::set<std::uint64_t> referencedHolders(const std::vector<Animation> &animations);
 
 // ---- saved
 //

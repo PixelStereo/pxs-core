@@ -5,6 +5,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+### Added
+- `interaction::referencedHolders` (for a list of interactions and for a `Graph`) and `animation::referencedHolders`: the holders (a device, a layer…)
+  that interactions, graph nodes and animation tracks name. A holder that is gone does not take them with it: they stay, write nothing and write again
+  when it is back; an application gives this set to what lists its devices so that one it uses stays known while it is away.
+
 ### Changed
 - `app::App`'s frame timer runs only while something moves (an animation plays, a preset fades): an application at rest has no timer due, so a
   host that sleeps on `nextDueMs()` sleeps until a packet or a timer of its own, instead of waking at `frameRate` for nothing.

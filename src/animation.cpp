@@ -43,4 +43,13 @@ bool Sink::currentNumber(std::uint64_t, const std::string &, double *) const { r
 bool Sink::currentColor(std::uint64_t, const std::string &, std::array<double, 3> *) const { return false; }
 void Sink::eventFired(std::uint64_t, std::uint64_t, const std::string &) {}
 
+std::set<std::uint64_t> referencedHolders(const std::vector<Animation> &animations)
+{
+    std::set<std::uint64_t> out;
+    for (const Animation &a : animations)
+        for (const Track &t : a.tracks)
+            if (t.holder) out.insert(t.holder);
+    return out;
+}
+
 } // namespace pxs::core::animation
