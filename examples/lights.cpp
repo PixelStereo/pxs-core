@@ -5,7 +5,7 @@
 #include <csignal>
 #include <cstdio>
 
-int main()
+int main(int argc, char **argv)
 {
     using namespace pxs::core;
     app::App app("Lights");
@@ -17,6 +17,10 @@ int main()
     level.onChange([](double v) { std::printf("level %.2f\n", v); });
     app.oscillate("/mix/level", 4, 0.2, 0.8);
     app.store("dim");
+    if (argc > 2 || (argc == 2 && !app.open(argv[1]))) {
+        std::fprintf(stderr, "Expected an optional Lights project file\n");
+        return 1;
+    }
 
     static app::App *running = &app;
     std::signal(SIGINT, [](int) { running->stop(); });

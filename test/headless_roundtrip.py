@@ -30,3 +30,30 @@ finally:
     if server.poll() is None:
         server.terminate()
     server.wait(timeout=5)
+
+# A project starts without any application or GUI process declaring its controls.
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    file = Path(folder) / "show.json"
+    file.write_text(json.dumps({
+        "version": 2,
+        "ranges": {"/mix/level": [0, 100]},
+        "state": {"values": {"/mix/level": [25], "/mix/on": [True], "/name": ["Front"]}},
+    }), encoding="utf-8")
+    server = subprocess.Popen(
+        [cli, "project", str(file), "--local", "--seconds", "12"],
+        stdout=subprocess.PIPE, text=True,
+    )
+    try:
+        port = str(json.loads(server.stdout.readline())["http"])
+        assert json.loads(call("get", "/mix/level", "--json"))["value"] == [25]
+        assert json.loads(call("get", "/mix/on", "--json"))["value"] == [True]
+        assert json.loads(call("get", "/name", "--json"))["value"] == ["Front"]
+        call("set", "/mix/level", "75")
+        assert json.loads(call("get", "/mix/level", "--json"))["value"] == [75]
+    finally:
+        if server.poll() is None:
+            server.terminate()
+        server.wait(timeout=5)

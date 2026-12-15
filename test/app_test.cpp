@@ -1,5 +1,6 @@
 // The App: what it declares, animates, keeps and saves, and what a client does to it over the network
 #include <pxs/core/app/app.h>
+#include <pxs/core/frame_clock.h>
 #include <pxs/core/net/client.h>
 
 #include "check.h"
@@ -170,6 +171,10 @@ void savesTheProject()
 
     const std::string file = "app_test_project.json";
     CHECK(b.save(file));
+    auto standalone = app::App::fromProject(file, "Standalone", local());
+    CHECK(standalone && standalone->tree().find("/level") && standalone->tree().find("/name"));
+    CHECK(standalone && standalone->presets() == b.presets());
+    CHECK(standalone && standalone->toJson() == b.toJson());
     app::App c("Third", local());
     auto &third = c.number("/level", 0, 0, 1);
     c.text("/name", "");
@@ -271,6 +276,15 @@ int main()
     animates();
     keepsPresets();
     presetsAreALibrary();
+    FrameClock clock;
+    auto now = FrameClock::Clock::time_point{};
+    clock.start(now);
+    double total = 0;
+    for (int i = 0; i < 625; ++i) {
+        now += std::chrono::microseconds(16400);
+        total += clock.tick(now);
+    }
+    CHECK(std::abs(total - 10.25) < 1e-9);
     savesTheProject();
     isOnTheNetwork();
     runsAndStops();

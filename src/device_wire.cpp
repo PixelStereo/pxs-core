@@ -71,20 +71,26 @@ std::pair<int, int> dmxChannels(const Device &d, const Patch &p, const Address &
     return {int(first), width};
 }
 
-std::vector<std::uint8_t> dmxBytes(const Address &a, double value)
+static void encodeLevel(const Address &a, double value, std::uint8_t *out)
 {
     const double level = std::clamp(finite(value, 0), 0.0, double(nativeMaximum(Kind::Dmx, a)));
-    if (!a.fine) return {std::uint8_t(std::lround(level))};
     const auto v = std::uint16_t(std::lround(level));
-    return {std::uint8_t(v >> 8), std::uint8_t(v & 0xff)};
+    if (a.fine) *out++ = std::uint8_t(v >> 8);
+    *out = std::uint8_t(v & 0xff);
+}
+
+std::vector<std::uint8_t> dmxBytes(const Address &a, double value)
+{
+    std::vector<std::uint8_t> bytes(a.fine ? 2u : 1u);
+    encodeLevel(a, value, bytes.data());
+    return bytes;
 }
 
 bool writeDmx(const Device &d, const Patch &p, const Address &a, double value, std::uint8_t *universe, std::size_t size)
 {
     const auto [first, width] = dmxChannels(d, p, a);
     if (first == 0 || !universe || std::size_t(first - 1) + std::size_t(width) > size) return false;
-    const auto bytes = dmxBytes(a, value);
-    std::copy(bytes.begin(), bytes.end(), universe + (first - 1));
+    encodeLevel(a, value, universe + (first - 1));
     return true;
 }
 

@@ -20,6 +20,7 @@
 #include <pxs/core/tree/model.h>
 #include <pxs/core/tree/preset.h>
 #include <pxs/core/tree/preset_library.h>
+#include <pxs/core/frame_clock.h>
 
 #include <cstdint>
 #include <deque>
@@ -117,6 +118,8 @@ public:
     // ---- the project: every value, animation and preset as JSON text, and back. All or nothing on load.
     std::string toJson() const;
     bool load(std::string_view json);
+    // Standalone scalar projects. Native actions and custom nodes need the application's own declarations + open().
+    static std::unique_ptr<App> fromProject(const std::string &file, std::string name, Options options = {});
     bool save(const std::string &file) const;
     bool open(const std::string &file);
 
@@ -156,7 +159,7 @@ private:
 
     void wakeFrame();
     int m_frame = 0; // the loop's timer of the frames, while something moves; 0: none
-    std::int64_t m_last = 0;
+    FrameClock m_clock;
     Options m_options;
     net::Loop m_loop; // first: the tree belongs to the thread that made it
     tree::Tree m_tree;
