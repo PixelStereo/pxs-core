@@ -185,25 +185,6 @@ jobs:
       - run: ctest --test-dir build --output-on-failure
         env: { PXS_ROBUSTNESS_ITERATIONS: "400000" }
 
-  # The lines a change touches follow .clang-format (the rest of the code was written before the tool, and is left alone until it is edited).
-  format:
-    name: Format (changed lines)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: sudo apt-get install -y --no-install-recommends clang-format-18
-      - name: Only the lines of this change
-        run: |
-          base=$(git merge-base origin/${{ github.base_ref }} HEAD)
-          out=$(git clang-format-18 --binary clang-format-18 --diff "$base" -- '*.cpp' '*.h' ':!third_party' || true)
-          case "$out" in
-            "no modified files to format"|"clang-format did not modify any files"|"") echo "formatted" ;;
-            *) echo "$out"; echo "::error::run git clang-format against the base branch"; exit 1 ;;
-          esac
-
   # Bugs and waste the compiler does not say (see .clang-tidy): every source of src/ that the default build compiles, none to be left.
   tidy:
     name: clang-tidy

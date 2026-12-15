@@ -457,6 +457,71 @@ void aBigShowFileLoadsInLinearTime()
     CHECK(big < small * 10);
 }
 
+// A project read back keeps what was found on the network: the patches of a found device follow its endpoint to the new id
+void foundThingsFollowTheirIds()
+{
+    Registry r;
+    Endpoint live;
+    live.kind = Kind::OscQuery;
+    live.name = "live";
+    live.manual = false;
+    live.id = r.put(live);
+    CHECK(live.id == 1);
+    Device found;
+    found.kind = Kind::OscQuery;
+    found.name = "live";
+    found.manual = false;
+    found.patches = {Patch{live.id, Direction::Out, 1, 1, 1}};
+    r.put(found);
+    CHECK(r.fromJson(R"({"endpoints":[{"id":1,"kind":"osc","name":"other","host":"10.0.0.9","port":9000}],"ids":{}})"));
+    const Endpoint *other = r.findEndpoint(1);
+    CHECK(other && other->name == "other");
+    bool seen = false;
+    for (const Device *d : r.devices())
+        if (!d->manual && d->name == "live") {
+            seen = true;
+            const Endpoint *to = r.findEndpoint(d->patches.front().endpoint);
+            CHECK(to && to->name == "live");
+        }
+    CHECK(seen);
+}
+
+// An id is one thing's: the same id for a device and an endpoint is refused, and a put never shares it
+void anIdIsOneThings()
+{
+    Registry r;
+    CHECK(!r.fromJson(R"({"devices":[{"id":1,"kind":"osc","name":"d"}],"endpoints":[{"id":1,"kind":"osc","name":"e","port":1}]})"));
+    CHECK(r.devices().empty() && r.endpoints().empty());
+    Endpoint e;
+    e.kind = Kind::Osc;
+    e.name = "e";
+    e.port = 1;
+    const auto eid = r.put(e);
+    Device d;
+    d.kind = Kind::Osc;
+    d.name = "d";
+    d.id = eid;
+    const auto did = r.put(d);
+    CHECK(did != eid && r.findEndpoint(eid) && r.findDevice(did));
+    CHECK(r.remove(did) && r.findEndpoint(eid));
+}
+
+// A text that is not a good registry changes nothing
+void aBadTextChangesNothing()
+{
+    Registry r;
+    Device d;
+    d.kind = Kind::Osc;
+    d.name = "kept";
+    r.put(d);
+    const std::string before = r.toJson();
+    for (const char *bad : {R"({"devices":"oops","endpoints":false})", R"({"devices":[3]})", R"({"endpoints":[{"kind":"laser"}]})",
+                            R"({"ids":[]})", R"({"ids":{"a":-1}})", "[]", "nope"}) {
+        CHECK(!r.fromJson(bad));
+        CHECK(r.toJson() == before);
+    }
+}
+
 } // namespace
 
 int main()
@@ -487,6 +552,9 @@ int main()
         CHECK(!levels.value(fixture.id, "/0"));
         CHECK(levels.render().at({7, 1})[0] == 0);
     }
+    foundThingsFollowTheirIds();
+    anIdIsOneThings();
+    aBadTextChangesNothing();
     aBigShowFileLoadsInLinearTime();
     kinds();
     parameterPaths();

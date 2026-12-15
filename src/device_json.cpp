@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
 #include <type_traits>
 
 namespace pxs::core::device {
@@ -238,58 +239,77 @@ std::string Registry::toJson() const
 
 bool Registry::fromJson(const std::string &json)
 {
+    // All or nothing: the text is read into a registry of its own, and this one is replaced only when every part of it is good
     try {
         const Json j = parse(json);
         if (!j.is_object()) return false;
         std::map<std::string, std::uint64_t> ids;
-        const Json idList = j.contains("ids") ? j.at("ids") : Json::object();
-        if (idList.is_object())
-            for (const auto &[k, v] : idList.items())
-                if (v.is_number_unsigned() && v.get<std::uint64_t>() > 0) ids[k] = v.get<std::uint64_t>();
+        if (j.contains("ids")) {
+            const Json &idList = j.at("ids");
+            if (!idList.is_object()) return false;
+            for (const auto &[k, v] : idList.items()) {
+                if (!v.is_number_unsigned() || v.get<std::uint64_t>() == 0) return false;
+                ids[k] = v.get<std::uint64_t>();
+            }
+        }
         std::vector<Device> devices;
-        const Json list = j.contains("devices") ? j.at("devices") : Json::array();
-        if (list.is_array())
-            for (const Json &e : list)
-                if (auto d = deviceFrom(e)) devices.push_back(std::move(*d));
+        if (j.contains("devices")) {
+            const Json &list = j.at("devices");
+            if (!list.is_array()) return false;
+            for (const Json &e : list) {
+                auto d = deviceFrom(e);
+                if (!d) return false;
+                devices.push_back(std::move(*d));
+            }
+        }
         std::vector<Endpoint> endpoints;
-        const Json endpointList = j.contains("endpoints") ? j.at("endpoints") : Json::array();
-        if (endpointList.is_array())
-            for (const Json &e : endpointList)
-                if (auto x = endpointFrom(e)) endpoints.push_back(std::move(*x));
+        if (j.contains("endpoints")) {
+            const Json &list = j.at("endpoints");
+            if (!list.is_array()) return false;
+            for (const Json &e : list) {
+                auto x = endpointFrom(e);
+                if (!x) return false;
+                endpoints.push_back(std::move(*x));
+            }
+        }
+        // An id belongs to one thing, a device or an endpoint: the same id twice is a text that cannot be read as it is
+        std::set<std::uint64_t> taken;
+        for (const Endpoint &e : endpoints)
+            if (e.id && !taken.insert(e.id).second) return false;
+        for (const Device &d : devices)
+            if (d.id && !taken.insert(d.id).second) return false;
 
-        // Replaces the things made by hand; the ones found on the network stay, with the id the text keeps for them (or a new one)
-        std::vector<Device> foundDevices;
-        for (auto &[id, d] : m_devices)
-            if (!d.manual) foundDevices.push_back(std::move(d));
-        std::vector<Endpoint> foundEndpoints;
-        for (auto &[id, e] : m_endpoints)
-            if (!e.manual) foundEndpoints.push_back(std::move(e));
-        m_devices.clear();
-        m_endpoints.clear();
-        m_ids.clear();
-        m_keys.clear();
-        for (const auto &[k, id] : ids) bind(k, id);
-        m_last.clear();
-        m_next = 1;
-        for (const auto &[k, id] : m_ids) m_next = std::max(m_next, id + 1);
+        Registry next;
+        for (const auto &[k, id] : ids) next.bind(k, id);
+        for (const auto &[k, id] : next.m_ids) next.m_next = std::max(next.m_next, id + 1);
         for (Endpoint &e : endpoints) {
             e.manual = true;
-            if (e.id && m_endpoints.count(e.id)) e.id = 0; // twice the same id in the text: the second takes its key's
-            put(std::move(e));
+            next.put(std::move(e));
         }
         for (Device &d : devices) {
             d.manual = true;
-            if (d.id && m_devices.count(d.id)) d.id = 0;
-            put(std::move(d));
+            next.put(std::move(d));
         }
-        for (Endpoint &e : foundEndpoints) {
-            e.id = 0;
-            put(std::move(e));
+        // What was found on the network stays, with the id the text keeps for it (or a new one); the patches of what was found follow
+        // the new ids of its endpoints
+        std::map<std::uint64_t, std::uint64_t> moved;
+        for (const auto &[id, e] : m_endpoints) {
+            if (e.manual) continue;
+            Endpoint found = e;
+            found.id = 0;
+            moved[id] = next.put(std::move(found));
         }
-        for (Device &d : foundDevices) {
-            d.id = 0;
-            put(std::move(d));
+        for (const auto &[id, d] : m_devices) {
+            if (d.manual) continue;
+            Device found = d;
+            found.id = 0;
+            for (Patch &p : found.patches) {
+                const auto to = moved.find(p.endpoint);
+                if (to != moved.end()) p.endpoint = to->second;
+            }
+            next.put(std::move(found));
         }
+        *this = std::move(next);
         return true;
     } catch (const Json::exception &) {
         return false;
