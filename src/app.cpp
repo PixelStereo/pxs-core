@@ -6,6 +6,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -83,14 +84,10 @@ App::App(std::string name, Options options)
 void App::wakeFrame()
 {
     if (m_frame) return;
-    m_last = net::Loop::nowMs();
-    const int every = std::max(1, int(std::lround(1000.0 / std::clamp(m_options.frameRate, 1.0, 1000.0))));
-    m_frame = m_loop.every(every, [this] {
+    m_clock.start();
+    m_frame = m_loop.atRate(m_options.frameRate, [this] {
         // The time that really went by, so that a late frame is caught up
-        const std::int64_t now = net::Loop::nowMs();
-        const double dt = double(now - m_last) / 1000.0;
-        m_last = now;
-        step(dt);
+        step(m_clock.tick());
         if (!m_playback.active() && !m_animations.playing()) {
             m_loop.cancel(m_frame);
             m_frame = 0;
@@ -246,7 +243,7 @@ bool App::recall(const std::string &name, double fade)
         m_playback.start(m_tree, p, &m_animations);
         wakeFrame();
     } else {
-        tree::recall(m_tree, p, &m_animations);
+        m_playback.replace(m_tree, p, &m_animations);
     }
     return true;
 }
@@ -269,14 +266,25 @@ std::vector<std::string> App::presets() const
 std::string App::toJson() const
 {
     const auto presets = ij::parse(m_library.toJson());
-    const auto state = ij::parse(tree::capture(m_tree, {}, {}, &m_animations).toJson());
-    return ij::dump(Json{{"version", kProjectVersion}, {"state", state ? *state : Json::object()}, {"presets", presets ? *presets : Json::object()}});
+    const auto captured = tree::capture(m_tree, {}, {}, &m_animations);
+    const auto state = ij::parse(captured.toJson());
+    // Include parameters supplied by an adapter as well as native App handles.
+    Json ranges = Json::object();
+    for (const auto &entry : captured.values) {
+        const auto *node = m_tree.find(entry.first);
+        if (!node || node->range.size() != 1) continue;
+        const auto &r = node->range.front();
+        if (!r.min || !r.max) continue;
+        const auto low = r.min->number(), high = r.max->number();
+        if (low && high) ranges[entry.first] = Json::array({*low, *high});
+    }
+    return ij::dump(Json{{"ranges", ranges}, {"version", kProjectVersion}, {"state", state ? *state : Json::object()}, {"presets", presets ? *presets : Json::object()}});
 }
 
 bool App::load(std::string_view json)
 {
     const auto parsed = ij::parse(json);
-    if (!parsed || !parsed->is_object() || parsed->value("version", 0) != kProjectVersion) return false;
+    if (!parsed || !parsed->is_object() || !parsed->contains("version") || parsed->at("version") != kProjectVersion) return false;
     tree::PresetLibrary library;
     const auto given = parsed->find("presets");
     if (given != parsed->end() && given->is_object() && !library.fromJson(ij::dump(*given))) return false;
@@ -284,8 +292,45 @@ bool App::load(std::string_view json)
     if (state == parsed->end() || !state->is_object()) return false;
     // Everything was read: now it is made
     m_library = std::move(library);
+    m_playback.clear(); // a project opened ends every fade of the one before, whatever it holds
     tree::recall(m_tree, tree::Preset::fromJson(ij::dump(*state)), &m_animations);
     return true;
+}
+
+std::unique_ptr<App> App::fromProject(const std::string &file, std::string name, Options options)
+{
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return {};
+    std::ostringstream data;
+    data << in.rdbuf();
+    const auto json = ij::parse(data.str());
+    if (!json || !json->is_object() || !json->contains("state")) return {};
+    const auto &state = json->at("state");
+    if (!state.is_object() || !state.contains("values") || !state.at("values").is_object()) return {};
+    const auto ranges = json->find("ranges");
+    if (ranges != json->end() && !ranges->is_object()) return {};
+    auto result = std::make_unique<App>(std::move(name), options);
+    for (const auto &[path, args] : state.at("values").items()) {
+        if (path.size() < 2 || path.front() != '/' || path.back() == '/' || path.find("//") != std::string::npos ||
+            !args.is_array() || args.size() != 1) return {};
+        const auto &v = args.front();
+        if (v.is_boolean()) result->toggle(path, v.get<bool>());
+        else if (v.is_string()) result->text(path, v.get<std::string>());
+        else if (v.is_number()) {
+            // Legacy v2 files have no limits. Do not clamp their values to an arbitrary 0..1 range.
+            double low = -std::numeric_limits<float>::max(), high = std::numeric_limits<float>::max();
+            if (ranges != json->end() && ranges->contains(path)) {
+                const auto &range = ranges->at(path);
+                if (!range.is_array() || range.size() != 2 || !range[0].is_number() || !range[1].is_number()) return {};
+                low = range[0].get<double>();
+                high = range[1].get<double>();
+            }
+            result->number(path, v.get<double>(), low, high);
+        } else return {};
+        if (!result->tree().find(path)) return {};
+    }
+    if (!result->load(data.str())) return {};
+    return result;
 }
 
 bool App::save(const std::string &file) const

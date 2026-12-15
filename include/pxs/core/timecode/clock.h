@@ -25,8 +25,8 @@ public:
     static constexpr std::int64_t kStaleNs = 200000000; // what comes in is gone when nothing was read for this long
 
 private:
-    bool fresh() const;
-    double at() const;
+    bool movingAt(std::int64_t now) const;
+    double at(std::int64_t now, bool moving) const;
     Now m_now;
     mutable std::mutex m_mutex;
     TcRate m_rate = TcRate::Fps25;

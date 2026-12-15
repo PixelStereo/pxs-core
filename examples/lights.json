@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "ranges": {"/mix/level": [0, 1]},
+  "state": {"values": {"/mix/level": [0.75], "/mix/on": [true]}}
+}

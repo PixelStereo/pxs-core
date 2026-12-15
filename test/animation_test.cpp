@@ -1,6 +1,7 @@
 // Animations: the JSON of a track and of an animation, and the player (what is written where the clock is, the keys of a track that is not
 // interpolated applied once, the filters, the "current value" keys), at values worked out by hand
 #include <pxs/core/animation/animation.h>
+#include <pxs/core/animation/signal_span.h>
 
 #include "check.h"
 
@@ -479,6 +480,16 @@ void colorsAndPoints()
 
 int main()
 {
+    {
+        Track t;
+        t.keys = {key(0, 0), key(1, 2)};
+        t.keys.front().isCurrentValue = true;
+        CHECK(signalSpan(t, -3, {0, 1}) == std::make_pair(-3.0, 2.0));
+        t.oscillating = true;
+        t.oscillator.center = 4;
+        t.oscillator.amplitude = 2;
+        CHECK(signalSpan(t, -3, {0, 1}) == std::make_pair(2.0, 6.0));
+    }
     roundTrip();
     roundTripKinds();
     rejected();

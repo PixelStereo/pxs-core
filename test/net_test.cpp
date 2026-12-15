@@ -48,6 +48,19 @@ static void aHostSleepsOnWhatTheLoopWaitsOn()
     std::thread([&] { loop.post([&] { ran = true; }); }).join();
     loop.runOnce(0);
     CHECK(ran);
+
+    int calls = 0;
+    int second = 0;
+    loop.after(0, [&] {
+        ++calls;
+        loop.cancel(second);
+        loop.after(0, [&] { ++calls; });
+        loop.runOnce(0);
+    });
+    second = loop.after(0, [&] { calls += 100; });
+    loop.runOnce(0);
+    CHECK(calls == 2);
+    CHECK(loop.nextDueMs() == -1);
 }
 
 static void serveAndConsume()

@@ -108,3 +108,33 @@ for 24 hours. Each loopback cycle opens a new session, adds a node, checks
 50 ordered UDP writes, removes the node, then closes both endpoints.
 Check for a final PASS line and exit code zero. Intermediate counts alone
 do not indicate completion.
+
+## Starting an App project without a UI
+
+Build from the pxs-core checkout with CMake and a C++20 compiler. The network module is enabled by default.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target pxs-headless pxs-example-lights
+./build/pxs-headless project examples/lights.json --local --name Lights
+```
+
+The first JSON line reports the HTTP and OSC ports. Use the HTTP port with
+`pxs-headless get 127.0.0.1 PORT /mix/level --json`. Use `--seconds 3` for a bounded run.
+Omitting `--local` enables network access and announcement. The file is read before opening sockets.
+
+`app::App::fromProject` constructs a fresh tree for scalar App version 2 projects. Each captured
+value must have exactly one argument, a number, boolean or string. Numeric arguments become continuous
+numbers. Newly saved projects also record numeric ranges. For legacy files without ranges the loader
+uses the float range. The existing App loader restores presets and animations. No file is rewritten.
+
+An application with native actions, device transports, custom types or its own document format needs
+its own entry point. Register the same model, host callbacks and outputs in core for both front ends,
+then call `app.open(path)` before `app.run()`. For example, `./build/pxs-example-lights examples/lights.json`
+registers the flash action. A generic JSON file cannot reconstruct that callback. The generic runner
+does not instantiate hardware outputs or execute arbitrary application code.
+
+For a DMX host, call `device::DmxState::configure(registry, outputEndpointIds)` on patch changes.
+The state owns its snapshot. Batch `send` calls, then consume `render()` before the next render or
+reconfiguration. A removed address loses its value. A moved patch retains it. Use `clearLevels()`
+when replacing the entire project. The transport is supplied by the host.

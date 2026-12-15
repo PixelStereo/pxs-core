@@ -64,6 +64,12 @@ void taps()
 {
     BeatClock c;
     c.setBpm(60);
+    BeatClock bounced;
+    bounced.tapAt(kSecond);
+    bounced.tapAt(kSecond + 50000000);
+    bounced.tapAt(kSecond + kSecond / 2);
+    CHECK(std::abs(bounced.bpm() - 120.0) < 1e-6);
+    CHECK(bounced.timing(1).wait == 0 && bounced.timing(1).secondsPerBeat == 0.5);
     // Four taps half a second apart: 120 BPM
     const std::int64_t t = 100 * kSecond;
     for (int i = 0; i < 4; ++i) c.tapAt(t + i * kSecond / 2);

@@ -8,6 +8,7 @@
 //   pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]
 //   pxs-headless get HOST PORT PATH [--json]
 //   pxs-headless set HOST PORT PATH VALUE
+#include <pxs/core/app/app.h>
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
 #include <pxs/core/net/server.h>
@@ -43,6 +44,7 @@ int usage()
 #ifdef PXS_HEADLESS_MIDI
                          "                          [--mtc-out PORT] [--mtc-in PORT]\n"
 #endif
+                         "       pxs-headless project FILE [--name N] [--local] [--osc PORT] [--http PORT] [--seconds S]\n"
                          "       pxs-headless discover [--seconds S] [--json]\n"
                          "       pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]\n"
                          "       pxs-headless get HOST PORT PATH [--json]\n"
@@ -404,6 +406,34 @@ int main(int argc, char **argv)
     if (argc < 2) return usage();
     const std::string command = argv[1];
     const std::vector<std::string> args(argv + 2, argv + argc);
+    if (command == "project") {
+        if (args.empty()) return usage();
+        app::Options options;
+        std::string name = "Project";
+        double seconds = 0;
+        for (std::size_t i = 1; i < args.size(); ++i) {
+            const auto &a = args[i];
+            if (a == "--local") options.localOnly = true;
+            else if (i + 1 == args.size()) return usage();
+            else if (a == "--name") name = args[++i];
+            else if (a == "--osc") { if (!readPort(args[++i], options.oscPort)) return usage(); }
+            else if (a == "--http") { if (!readPort(args[++i], options.httpPort)) return usage(); }
+            else if (a == "--seconds") { if (!readDuration(args[++i], seconds)) return usage(); }
+            else return usage();
+        }
+        auto project = app::App::fromProject(args.front(), name, options);
+        if (!project) {
+            std::fprintf(stderr, "Cannot open scalar App project: %s\n", args.front().c_str());
+            return 1;
+        }
+        if (!project->start()) return 1;
+        gLoop = &project->loop();
+        std::signal(SIGINT, interrupted);
+        emitJson(Json{{"http", project->httpPort()}, {"osc", project->oscPort()}});
+        runFor(*gLoop, seconds);
+        project->shutdown();
+        return 0;
+    }
     if (command == "serve") return serve(args);
     if (command == "discover") return discover(args);
     if (command == "browse" || command == "get" || command == "set") return browse(command, args);

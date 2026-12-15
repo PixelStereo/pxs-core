@@ -38,6 +38,17 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build --build-config Release --output-on-failure
+      - name: Benchmark dmx_state_bench
+        if: matrix.name == 'Linux GCC'
+        run: |
+          cmake --build build --target dmx_state_bench
+          ./build/test/dmx_state_bench > dmx_state_bench.csv
+          cat dmx_state_bench.csv
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'Linux GCC'
+        with:
+          name: dmx_state_bench
+          path: dmx_state_bench.csv
       - name: No Qt anywhere
         shell: bash
         run: |

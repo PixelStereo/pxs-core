@@ -1,4 +1,5 @@
 #include <pxs/core/net/loop.h>
+#include <pxs/core/frame_clock.h>
 
 #include "socket.h"
 
@@ -16,6 +17,11 @@ struct Loop::Queue {
     std::atomic<std::size_t> rejected{0};
     std::mutex mutex;
     std::vector<Task> tasks;
+    // Owner-thread scratch space. Each run borrows the buffers until its
+    // callbacks return, so a nested run cannot overwrite the outer snapshot.
+    std::vector<PollEntry> pollBuffer;
+    std::vector<std::uint64_t> serialBuffer;
+    std::vector<int> dueBuffer;
     Fd waker; // a loopback datagram socket that sends to itself: what wakes poll() on every system
     bool open = true;
     void wake()
@@ -94,6 +100,16 @@ int Loop::every(int ms, Task task)
     return id;
 }
 
+int Loop::atRate(double hz, Task task)
+{
+    const auto now = nowMs();
+    const FrameSchedule schedule(hz);
+    const int id = m_nextTimer++;
+    m_timers.emplace(id, Timer{now + schedule.nextMs(0), 0, std::move(task), schedule.rate(), now});
+    changed();
+    return id;
+}
+
 void Loop::cancel(int timer)
 {
     if (m_timers.erase(timer)) changed();
@@ -145,6 +161,10 @@ void Loop::runOnce(int maxWaitMs)
 
     std::vector<PollEntry> fds;
     std::vector<std::uint64_t> serials;
+    fds.swap(m_queue->pollBuffer);
+    serials.swap(m_queue->serialBuffer);
+    fds.reserve(m_watches.size() + 1);
+    serials.reserve(m_watches.size() + 1);
     fds.push_back({m_queue->waker.get(), POLLIN, 0});
     serials.push_back(0);
     for (const auto &[fd, w] : m_watches) {
@@ -166,6 +186,10 @@ void Loop::runOnce(int maxWaitMs)
             callback((got & (POLLIN | POLLERR | POLLHUP)) != 0, (got & POLLOUT) != 0);
         }
     }
+    fds.clear();
+    serials.clear();
+    fds.swap(m_queue->pollBuffer);
+    serials.swap(m_queue->serialBuffer);
     std::vector<Task> tasks;
     {
         const std::lock_guard<std::mutex> lock(m_queue->mutex);
@@ -175,16 +199,21 @@ void Loop::runOnce(int maxWaitMs)
 
     const std::int64_t after = nowMs();
     std::vector<int> due;
+    due.swap(m_queue->dueBuffer);
     for (const auto &[id, t] : m_timers)
         if (t.due <= after) due.push_back(id);
     for (int id : due) {
         const auto it = m_timers.find(id);
         if (it == m_timers.end()) continue; // cancelled by one run before it
         const Task task = it->second.task;
-        if (it->second.every) it->second.due = after + it->second.every;
+        auto &timer = it->second;
+        if (timer.hz > 0) timer.due = timer.origin + FrameSchedule(timer.hz).nextMs(after - timer.origin);
+        else if (timer.every) timer.due = after + timer.every;
         else m_timers.erase(it);
         task();
     }
+    due.clear();
+    due.swap(m_queue->dueBuffer);
 }
 
 void Loop::run()

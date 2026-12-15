@@ -3,6 +3,7 @@
 #include "check.h"
 
 #include <pxs/core/device/device.h>
+#include <pxs/core/device/dmx_state.h>
 
 #include <algorithm>
 #include <array>
@@ -525,6 +526,32 @@ void aBadTextChangesNothing()
 
 int main()
 {
+    {
+        Registry reg;
+        Device fixture;
+        fixture.kind = Kind::Dmx;
+        fixture.name = "Wide";
+        fixture.patches = {Patch{7, Direction::Out, 1, 1, 1}};
+        for (int i = 0; i < 64; ++i) {
+            Address a;
+            a.path = "/" + std::to_string(i);
+            a.channel = std::max(1, i);
+            fixture.addresses.push_back(a);
+        }
+        fixture.id = reg.put(fixture);
+        DmxState levels;
+        levels.configure(reg, {7});
+        CHECK(levels.send(fixture.id, "/0", 255));
+        CHECK(levels.send(fixture.id, "/1", 0));
+        CHECK(levels.render().at({7, 1})[0] == 0);
+        CHECK(levels.send(fixture.id, "/0", 255));
+        CHECK(levels.render().at({7, 1})[0] == 255);
+        fixture.addresses.erase(fixture.addresses.begin());
+        reg.put(fixture);
+        levels.configure(reg, {7});
+        CHECK(!levels.value(fixture.id, "/0"));
+        CHECK(levels.render().at({7, 1})[0] == 0);
+    }
     foundThingsFollowTheirIds();
     anIdIsOneThings();
     aBadTextChangesNothing();

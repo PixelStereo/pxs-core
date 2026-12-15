@@ -195,7 +195,7 @@ pxs_core_module(physics
 pxs_core_module(device
     SOURCES src/device.cpp src/device_wire.cpp src/device_json.cpp src/device_registry.cpp src/device_store.cpp
             src/device_patching.cpp src/device_routing.cpp
-    HEADERS include/pxs/core/device/device.h include/pxs/core/device/store.h include/pxs/core/device/patching.h
+    HEADERS include/pxs/core/device/dmx_state.h include/pxs/core/device/device.h include/pxs/core/device/store.h include/pxs/core/device/patching.h
             include/pxs/core/device/routing.h)
 target_include_directories(pxs_core_device SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-core::dmx)
@@ -290,7 +290,7 @@ if(PXS_CORE_BUILD_NET)
 
     # An application without a user interface, on pxs-core alone: serve, browse, discover, run a timecode
     add_executable(pxs-headless tools/pxs_headless.cpp)
-    target_link_libraries(pxs-headless PRIVATE pxs-core::net pxs-core::timecode)
+    target_link_libraries(pxs-headless PRIVATE pxs-core::app pxs-core::net pxs-core::timecode)
     target_include_directories(pxs-headless SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     pxs_core_harden(pxs-headless)
     if(TARGET pxs-core::rtmidi) # MTC in and out

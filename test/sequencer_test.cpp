@@ -240,6 +240,30 @@ void groups()
     CHECK(!seq.anyActive());
 }
 
+void groupedDeadlines()
+{
+    TestHost host;
+    Sequencer seq(host);
+    Sequence s;
+    Step group;
+    for (std::size_t i = 0; i < kMaxGroup; ++i)
+        group.actions.push_back(snapshotStep(10 + i % 3, i % 2 ? 0.25 : 0.5));
+    s.steps = {group};
+    seq.add(s);
+    seq.go();
+    seq.advance(0.25);
+    CHECK_EQ(host.recalled.size(), kMaxGroup / 2);
+    seq.advance(0.25);
+    CHECK_EQ(host.recalled.size(), kMaxGroup);
+    for (std::size_t i = 0; i < host.recalled.size(); ++i)
+        CHECK_EQ(host.recalled[i], 10 + (2 * (i % (kMaxGroup / 2)) + (i < kMaxGroup / 2 ? 1u : 0u)) % 3);
+    host.recalled.clear();
+    host.onRecall = [&](std::uint64_t) { seq.stopAll(); };
+    seq.goTo(0);
+    seq.advance(1);
+    CHECK_EQ(host.recalled.size(), std::size_t(1));
+}
+
 void timelines()
 {
     // A step that plays a timeline lasts as long as the timeline does: the follow waits for its end, speed and loop edits included
@@ -738,6 +762,7 @@ int main()
     chain();
     loops();
     groups();
+    groupedDeadlines();
     timelines();
     tracking();
     loadedNext();

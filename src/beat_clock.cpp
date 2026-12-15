@@ -95,9 +95,10 @@ void BeatClock::tapAt(std::int64_t now)
 {
     std::lock_guard<std::mutex> lk(m_mutex);
     const double gap = double(now - m_lastTapNs) * 1e-9;
+    if (m_taps && gap < 0.15) return; // A bounce must not move the reference for the next tap.
     m_lastTapNs = now;
-    if (m_taps == 0 || gap > 2.0 || gap < 0.15) { // a first tap, or a pause: a new count (or a bounce: ignored)
-        if (gap >= 0.15 || m_taps == 0) m_taps = 1;
+    if (m_taps == 0 || gap > 2.0) {
+        m_taps = 1;
         return;
     }
     // The intervals of the last taps, most recent first
@@ -126,9 +127,20 @@ double BeatClock::phase() const
     return b - std::floor(b);
 }
 
+BeatClock::Timing BeatClock::timing(double grid) const
+{
+    std::lock_guard<std::mutex> lk(m_mutex);
+    return {60.0 / m_bpm, grid > 0 && m_running ? waitLocked(grid, nowNs()) : 0.0};
+}
+
 double BeatClock::secondsToNextAt(double grid, std::int64_t ns) const
 {
     std::lock_guard<std::mutex> lk(m_mutex);
+    return waitLocked(grid, ns);
+}
+
+double BeatClock::waitLocked(double grid, std::int64_t ns) const
+{
     if (!(grid > 0) || !m_running) return 0;
     const double b = beatAtLocked(ns);
     const double next = std::ceil(b / grid - 1e-9) * grid; // on the line within a hair: now
