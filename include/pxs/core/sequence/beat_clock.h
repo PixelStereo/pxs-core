@@ -47,7 +47,13 @@ public:
     double phase() const;  // 0..1 within the beat
     // Seconds from now until the next multiple of `grid` beats (1: beat, beatsPerBar: bar); 0 when `grid` <= 0, when the clock does not run
     // (a stopped clock never reaches it) or when now is on it (within a millisecond)
-    double secondsToNext(double grid) const { return secondsToNextAt(grid, nowNs()); }
+    struct Timing {
+        double secondsPerBeat = 0;
+        double wait = 0;
+    };
+    // A single tempo snapshot for both the cue's grid and its beat-based waits.
+    Timing timing(double grid) const;
+    double secondsToNext(double grid) const { return grid > 0 ? timing(grid).wait : 0; }
     double secondsToNextAt(double grid, std::int64_t ns) const;
     // A tempo and a position measured elsewhere, at this moment: the clock takes them (and its running state). While they keep coming
     // (within two seconds) the source is External
@@ -63,6 +69,7 @@ public:
     }
 
 private:
+    double waitLocked(double grid, std::int64_t ns) const;
     double beatAtLocked(std::int64_t ns) const;
     void rebase(std::int64_t ns); // the origin moved to now, at the current position (before a tempo or state change)
     void told() const;

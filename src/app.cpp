@@ -85,8 +85,7 @@ void App::wakeFrame()
 {
     if (m_frame) return;
     m_clock.start();
-    const int every = std::max(1, int(std::lround(1000.0 / std::clamp(m_options.frameRate, 1.0, 1000.0))));
-    m_frame = m_loop.every(every, [this] {
+    m_frame = m_loop.atRate(m_options.frameRate, [this] {
         // The time that really went by, so that a late frame is caught up
         step(m_clock.tick());
         if (!m_playback.active() && !m_animations.playing()) {

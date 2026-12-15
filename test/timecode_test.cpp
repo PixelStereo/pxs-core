@@ -63,7 +63,8 @@ static void wire()
 static void clocks()
 {
     std::int64_t now = 0;
-    TcClock c([&now] { return now; });
+    int samples = 0;
+    TcClock c([&] { ++samples; return now; });
     c.generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, false);
     CHECK(!c.sent());
     CHECK_EQ(c.shown().timecode().toString(), std::string("01:00:00:00"));
@@ -84,7 +85,13 @@ static void clocks()
     now += 100000000;
     CHECK(c.sent().has_value());
     CHECK_EQ(c.shown().timecode().toString(), std::string("02:00:00:03"));
-    now += TcClock::kStaleNs;
+    samples = 0;
+    now += TcClock::kStaleNs - 100000001;
+    CHECK(c.shown().running);
+    CHECK_EQ(samples, 1);
+    CHECK(c.sent().has_value());
+    CHECK_EQ(samples, 2);
+    ++now;
     CHECK(!c.sent());
     CHECK(!c.shown().running);
 }

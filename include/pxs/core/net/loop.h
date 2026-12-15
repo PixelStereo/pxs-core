@@ -35,6 +35,8 @@ public:
 
     int after(int ms, Task task);
     int every(int ms, Task task);
+    // Phase-locked frames (1..1000 Hz). Missed frames are coalesced.
+    int atRate(double hz, Task task);
     void cancel(int timer);
 
     bool post(Task task); // false when full or closed, never blocks waiting for space
@@ -73,6 +75,8 @@ private:
         std::int64_t due = 0;
         int every = 0;
         Task task;
+        double hz = 0;
+        std::int64_t origin = 0;
     };
     std::shared_ptr<Queue> m_queue;
     std::map<Handle, Watch> m_watches;

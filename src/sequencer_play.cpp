@@ -101,7 +101,6 @@ double fixedDuration(const Sequencer &seq, const Step &step)
 
 Sequencer::Run Sequencer::runOf(const Step &st, int k, bool chain, std::uint64_t owner, const Sequence &s) const
 {
-    const BeatClock &clock = m_host.beatClock();
     Run r;
     r.step = k;
     r.sequenceId = owner;
@@ -109,8 +108,10 @@ Sequencer::Run Sequencer::runOf(const Step &st, int k, bool chain, std::uint64_t
     r.snapshot = st.timeline ? 0 : st.snapshot;
     // In beats: at the tempo of now. A GO that follows a grid waits for its line first, then the pre-wait counts (a sequence on a timecode
     // clock has no grid: its steps go when the clock says)
-    const double unit = s.beats ? clock.secondsPerBeat() : 1.0;
-    const double grid = s.clockParam.empty() ? clock.secondsToNext(st.quantize) : 0.0;
+    const double quantize = chain && s.clockParam.empty() ? st.quantize : 0.0;
+    const auto timing = s.beats || quantize > 0 ? m_host.beatClock().timing(quantize) : BeatClock::Timing{};
+    const double unit = s.beats ? timing.secondsPerBeat : 1.0;
+    const double grid = timing.wait;
     r.preWait = chain ? std::max(0.0, st.preWait) * unit + grid : 0.0;
     r.postWait = std::max(0.0, st.postWait) * unit;
     r.next = chain ? st.next : Continue::Wait;
@@ -307,7 +308,19 @@ void Sequencer::advance(double dt)
     bool moved = false;
     for (int round = 0; round < 256; ++round) { // steps without any wait follow each other in the same call
         m_again = false;
-        std::vector<Run> fire, started;
+        std::vector<Run> started;
+        // A callback may edit the document or stop a sequence. Own each due step,
+        // but never copy the parent group or its remaining queue per action.
+        struct Dispatch {
+            std::uint64_t sequenceId, epoch;
+            std::vector<std::uint64_t> callers;
+            Step target;
+        };
+        std::vector<Dispatch> dispatches;
+        const auto enqueue = [&](const Run &run, Step target) {
+            target.runtimeId = run.target.runtimeId;
+            dispatches.push_back({run.sequenceId, run.epoch, run.callers, std::move(target)});
+        };
         for (Run &r : m_runs) {
             const int index = indexOfSequence(r.sequenceId);
             if (index < 0) continue;
@@ -331,13 +344,11 @@ void Sequencer::advance(double dt)
                 }
                 r.trackPending = tracksTimeline(r.target);
                 // A group: its actions without a pre-wait now, the others when theirs is over
-                Run now = r;
-                now.target.actions.clear();
+                if (r.target.actions.empty()) enqueue(r, r.target);
                 for (const Step &action : r.target.actions) {
                     if (action.preWait > 0) r.pending.emplace_back(r.preWait + action.preWait, action);
-                    else now.target.actions.push_back(action);
+                    else enqueue(r, action);
                 }
-                if (r.target.actions.empty() || !now.target.actions.empty()) fire.push_back(now);
             } else if (r.tracking && r.pending.empty()) {
                 // Track the timeline's real remaining time while it runs, speed and loop edits included. Freeze the action's duration when
                 // playback ends: else elapsed + 0 is recomputed on every call and AutoFollow's post-wait deadline moves forever
@@ -350,17 +361,16 @@ void Sequencer::advance(double dt)
                 }
             }
             if (!r.pending.empty()) { // a group's actions whose pre-wait is over
-                Run due = r;
-                due.target.actions.clear();
-                for (auto it = r.pending.begin(); it != r.pending.end();) {
-                    if (r.elapsed >= it->first) {
-                        due.target.actions.push_back(it->second);
-                        it = r.pending.erase(it);
-                    } else {
-                        ++it;
+                // Compact once, retaining the original order for simultaneous cues.
+                auto keep = r.pending.begin();
+                for (auto it = r.pending.begin(); it != r.pending.end(); ++it) {
+                    if (r.elapsed >= it->first) enqueue(r, std::move(it->second));
+                    else {
+                        if (keep != it) *keep = std::move(*it);
+                        ++keep;
                     }
                 }
-                if (!due.target.actions.empty()) fire.push_back(due);
+                r.pending.erase(keep, r.pending.end());
             }
             const double at = r.continueAt();
             if (!r.fired || !r.pending.empty() || r.continued || at < 0 || r.elapsed < at) continue;
@@ -382,28 +392,15 @@ void Sequencer::advance(double dt)
 
         // The snapshots and timelines, in the order of their GO. The host may stop a sequence, or start one, while they are played: each is
         // looked at again before it is played
-        if (!fire.empty()) m_host.cueFired();
+        if (!dispatches.empty()) m_host.cueFired();
         bool called = false;
-        std::vector<Run> dispatches;
-        for (const Run &run : fire) {
-            if (run.target.actions.empty()) {
-                dispatches.push_back(run);
-                continue;
-            }
-            for (const Step &target : run.target.actions) {
-                Run action = run;
-                action.target = target;
-                action.target.runtimeId = run.target.runtimeId;
-                dispatches.push_back(std::move(action));
-            }
-        }
-        for (const Run &action : dispatches) {
-            if (!valid(action)) continue;
+        for (const auto &action : dispatches) {
+            if (action.epoch != epochOf(action.sequenceId)) continue;
             const int index = indexOfSequence(action.sequenceId);
             if (index < 0) continue;
             const auto &steps = m_document.sequences[size_t(index)].steps;
             if (std::none_of(steps.begin(), steps.end(), [&](const Step &s) { return s.runtimeId == action.target.runtimeId; })) continue;
-            const Step st = action.target;
+            const Step &st = action.target;
             if (st.sequence) {
                 const int sequence = indexOfSequence(st.sequence);
                 if (st.sequence == action.sequenceId || action.callers.size() >= 256 ||

@@ -276,6 +276,19 @@ int main()
     animates();
     keepsPresets();
     presetsAreALibrary();
+    for (const double hz : {24.0, 25.0, 30.0, 60.0, 120.0, 24000.0 / 1001.0, 60000.0 / 1001.0, 1000.0}) {
+        const FrameSchedule schedule(hz);
+        std::int64_t deadline = 0;
+        for (int i = 1; i <= 100000; ++i) {
+            deadline = schedule.nextMs(deadline);
+            const bool onGrid = std::abs(double(deadline) - double(i) * 1000.0 / hz) <= 0.500001;
+            CHECK(onGrid);
+            if (!onGrid) break;
+        }
+    }
+    CHECK(FrameSchedule(80).nextMs(12) == 13);
+    CHECK(FrameSchedule(60).nextMs(1001) == 1017);
+    CHECK(FrameSchedule(60).nextMs(1018) == 1033);
     FrameClock clock;
     auto now = FrameClock::Clock::time_point{};
     clock.start(now);
