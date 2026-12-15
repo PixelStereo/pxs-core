@@ -292,7 +292,8 @@ bool App::load(std::string_view json)
     if (state == parsed->end() || !state->is_object()) return false;
     // Everything was read: now it is made
     m_library = std::move(library);
-    m_playback.replace(m_tree, tree::Preset::fromJson(ij::dump(*state)), &m_animations);
+    m_playback.clear(); // a project opened ends every fade of the one before, whatever it holds
+    tree::recall(m_tree, tree::Preset::fromJson(ij::dump(*state)), &m_animations);
     return true;
 }
 

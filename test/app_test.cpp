@@ -107,6 +107,44 @@ void keepsPresets()
     CHECK(a.forget("low") && !a.recall("low"));
 }
 
+// Opening a project ends the fades that were running, also on what the project does not hold; a project that is refused changes nothing
+void loadingAProjectEndsTheFades()
+{
+    app::App a("Test", local());
+    auto &level = a.number("/level", 0.1, 0, 1);
+    auto &other = a.number("/other", 0.2, 0, 1);
+    a.store("high");
+    const auto project = a.toJson();
+    level = 0.9;
+    other = 0.9;
+    a.store("away");
+    level = 0.1;
+    other = 0.2;
+    CHECK(a.recall("away", 1));
+    a.step(0.2);
+    const double moving = level.value();
+    CHECK(moving > 0.1);
+    CHECK(!a.load("not json")); // refused: the fade goes on
+    a.step(0.2);
+    CHECK(level.value() > moving);
+    app::App b("Other", local());
+    b.number("/level", 0.5, 0, 1);
+    b.number("/other", 0.5, 0, 1);
+    auto &extra = b.number("/extra", 0.5, 0, 1); // the project does not hold it
+    b.store("away");
+    auto *away = b.library().at(0);
+    away->values.erase("/level");
+    away->values.erase("/other");
+    away->values["/extra"] = "[1.0]";
+    CHECK(b.recall("away", 2));
+    b.step(0.5);
+    const double before = extra.value();
+    CHECK(before > 0.5 && before < 1.0);
+    CHECK(b.load(project));
+    b.step(1.6);
+    CHECK(near(extra, before)); // the fade is over
+}
+
 void presetsAreALibrary()
 {
     app::App a("Test", local());
@@ -275,6 +313,7 @@ int main()
     declares();
     animates();
     keepsPresets();
+    loadingAProjectEndsTheFades();
     presetsAreALibrary();
     for (const double hz : {24.0, 25.0, 30.0, 60.0, 120.0, 24000.0 / 1001.0, 60000.0 / 1001.0, 1000.0}) {
         const FrameSchedule schedule(hz);
