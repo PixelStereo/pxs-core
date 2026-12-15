@@ -279,14 +279,28 @@ double Preset::duration() const
     return result;
 }
 
+RecallResult PresetPlayback::replace(Tree &tree, const Preset &preset, AnimationStore *animations)
+{
+    const auto takes = [&tree](const std::string &path) {
+        const Node *node = tree.find(path);
+        return node && !node->locked && isPresetParameter(*node);
+    };
+    for (const auto &entry : preset.values)
+        if (takes(entry.first)) m_jobs.erase(entry.first);
+    if (animations)
+        for (const auto &entry : preset.animations)
+            if (takes(entry.first)) m_jobs.erase(entry.first);
+    return recall(tree, preset, animations);
+}
+
 void PresetPlayback::start(Tree &tree, const Preset &preset, AnimationStore *animations)
 {
     Preset immediate = preset;
     immediate.values.clear();
     for (const auto &[path, value] : preset.values) {
-        m_jobs.erase(path);
         const Node *node = tree.find(path);
-        if (!node || node->locked || !isPresetParameter(*node)) continue;
+        if (!node || node->locked || !isPresetParameter(*node)) continue; // not replaced: what runs on it goes on
+        m_jobs.erase(path);
         const double delay = preset.delayAt(path), time = preset.timeAt(path);
         if (delay + time <= 0) immediate.values[path] = value;
         else {
@@ -308,17 +322,25 @@ void PresetPlayback::start(Tree &tree, const Preset &preset, AnimationStore *ani
 
 void PresetPlayback::advance(Tree &tree, double seconds)
 {
-    for (auto it = m_jobs.begin(); it != m_jobs.end();) {
-        auto &[path, job] = *it;
+    // A write can call back into this (an observer that recalls a preset, stops or starts a fade): the jobs are looked up again for each
+    // address, and a job is not touched after its write
+    std::vector<std::string> paths;
+    paths.reserve(m_jobs.size());
+    for (const auto &entry : m_jobs) paths.push_back(entry.first);
+    for (const std::string &path : paths) {
+        auto it = m_jobs.find(path);
+        if (it == m_jobs.end()) continue; // cancelled by the write of an earlier address
+        auto &job = it->second;
         job.elapsed += seconds;
         const Node *node = tree.find(path);
         if (!node || node->locked || !isPresetParameter(*node)) {
-            it = m_jobs.erase(it);
+            m_jobs.erase(it);
             continue;
         }
         if (job.elapsed >= job.delay + job.time) {
-            tree.write(path, job.target);
-            it = m_jobs.erase(it);
+            const ValueList target = std::move(job.target);
+            m_jobs.erase(it);
+            tree.write(path, target);
             continue;
         }
         if (job.elapsed >= job.delay) {
@@ -331,10 +353,10 @@ void PresetPlayback::advance(Tree &tree, double seconds)
                 const double fraction = timeline::ease((job.elapsed - job.delay) / job.time, job.curve);
                 for (size_t i = 0; i < job.to.size(); ++i)
                     job.current[i] = Value(job.from[i] + (job.to[i] - job.from[i]) * fraction);
-                tree.write(path, job.current);
+                const ValueList current = job.current;
+                tree.write(path, current);
             }
         }
-        ++it;
     }
 }
 

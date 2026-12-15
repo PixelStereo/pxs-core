@@ -40,6 +40,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   when it is back; an application gives this set to what lists its devices so that one it uses stays known while it is away.
 
 ### Fixed
+- A preset recalled at once (`App::recall` without a fade, `App::load`) stops the fade or delay running on the addresses it replaces (`PresetPlayback::replace`), and only those: the fade went on and took the value back. `PresetPlayback::start` no longer cancels what runs on a locked or unknown address it does not replace.
+- `PresetPlayback::advance` survives a write that calls back into the playback (an observer that recalls a preset, starts or clears the fades): the jobs were erased through an iterator that the callback could invalidate.
 - `device::Registry::fromJson` is all or nothing: a collection of the wrong type, a device or endpoint that cannot be read, an `ids` that is not a map of positive numbers, or the same id for a device and an endpoint is refused, and the registry is left as it was (it kept going, and dropped what it did not understand). What was found on the network stays, and the patches of a found device follow the new ids of its endpoints (they kept the old ones, and could point to another endpoint).
 - `Registry::put` never gives a device the id of an endpoint, or an endpoint the id of a device: it takes the id of its key.
 

@@ -90,6 +90,9 @@ RecallResult recall(Tree &tree, const Preset &preset, AnimationStore *animations
 class PresetPlayback {
 public:
     void start(Tree &tree, const Preset &preset, AnimationStore *animations = nullptr);
+    // Recalls the preset at once (its own times and delays ignored). A fade or delay running on an address it replaces is cancelled; the
+    // others (a locked parameter, an address the preset does not hold) go on
+    RecallResult replace(Tree &tree, const Preset &preset, AnimationStore *animations = nullptr);
     // A fade or a delay is running on that address (an animation of it waits: the preset's value is the one being set)
     bool drives(const std::string &path) const { return m_jobs.count(path) > 0; }
     void advance(Tree &tree, double seconds);

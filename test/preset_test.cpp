@@ -282,6 +282,79 @@ void presetsWithBadTextDoNotThrow()
 
 } // namespace
 
+// An immediate recall stops the fade of what it replaces, and only that
+void immediateRecallCancelsOnlyWhatItReplaces()
+{
+    Show s;
+    Preset fade = capture(s.tree);
+    fade.values["/level"] = "[1.0]";
+    fade.values["/on"] = "[false]";
+    fade.fade = 2;
+    PresetPlayback playback;
+    playback.start(s.tree, fade);
+    CHECK(playback.drives("/level") && playback.drives("/on"));
+    Preset now;
+    now.values["/level"] = "[0.5]";
+    now.values["/on"] = "[true]";
+    s.tree.setLocked("/on", true);
+    const RecallResult r = playback.replace(s.tree, now);
+    CHECK_EQ(r.applied, 1);
+    CHECK(!playback.drives("/level")); // replaced: its fade is over
+    CHECK(playback.drives("/on")); // locked: not replaced, what ran on it goes on
+    s.tree.setLocked("/on", false);
+    playback.advance(s.tree, 3);
+    CHECK(s.level.value == Value(0.5)); // the fade does not take it back to 1
+    CHECK(s.on.value == Value(false));
+}
+
+// A start that cannot replace an address leaves the fade on it
+void aStartThatCannotReplaceLeavesTheFade()
+{
+    Show s;
+    Preset fade;
+    fade.values["/level"] = "[1.0]";
+    fade.fade = 2;
+    PresetPlayback playback;
+    playback.start(s.tree, fade);
+    s.tree.setLocked("/level", true);
+    Preset again;
+    again.values["/level"] = "[0.0]";
+    again.fade = 1;
+    playback.start(s.tree, again);
+    s.tree.setLocked("/level", false);
+    CHECK(playback.drives("/level"));
+    playback.advance(s.tree, 2);
+    CHECK(s.level.value == Value(1.0)); // the first fade, not the refused one
+}
+
+// A write that calls back (an observer that recalls a preset or stops the fades) does not break the advance
+void aCallbackFromAWriteIsSafe()
+{
+    Show s;
+    Preset fade;
+    fade.values["/level"] = "[1.0]";
+    fade.values["/mode"] = "[\"b\"]";
+    fade.values["/name"] = "[\"x\"]";
+    fade.fade = 1;
+    PresetPlayback playback;
+    playback.start(s.tree, fade);
+    bool inside = false;
+    s.tree.addObserver([&](const Node &node, const ValueList &) {
+        if (inside || node.path() != "/level") return;
+        inside = true;
+        Preset other;
+        other.values["/mode"] = "[\"a\"]";
+        other.values["/level"] = "[0.0]";
+        other.fade = 5;
+        playback.start(s.tree, other); // replaces the jobs of the addresses still to come, and the one being written
+        playback.clear();
+        inside = false;
+    });
+    playback.advance(s.tree, 0.5);
+    playback.advance(s.tree, 5);
+    CHECK(!playback.active());
+}
+
 int main()
 {
     captureHoldsWhatIsStored();
@@ -296,5 +369,8 @@ int main()
     readingIsTolerant();
     nestedArraysAreFlattened();
     presetsWithBadTextDoNotThrow();
+    immediateRecallCancelsOnlyWhatItReplaces();
+    aStartThatCannotReplaceLeavesTheFade();
+    aCallbackFromAWriteIsSafe();
     return pxs_test::finish("preset");
 }

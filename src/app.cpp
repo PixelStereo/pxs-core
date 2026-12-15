@@ -243,7 +243,7 @@ bool App::recall(const std::string &name, double fade)
         m_playback.start(m_tree, p, &m_animations);
         wakeFrame();
     } else {
-        tree::recall(m_tree, p, &m_animations);
+        m_playback.replace(m_tree, p, &m_animations);
     }
     return true;
 }
@@ -292,7 +292,7 @@ bool App::load(std::string_view json)
     if (state == parsed->end() || !state->is_object()) return false;
     // Everything was read: now it is made
     m_library = std::move(library);
-    tree::recall(m_tree, tree::Preset::fromJson(ij::dump(*state)), &m_animations);
+    m_playback.replace(m_tree, tree::Preset::fromJson(ij::dump(*state)), &m_animations);
     return true;
 }
 
