@@ -514,8 +514,8 @@ void aBadTextChangesNothing()
     d.name = "kept";
     r.put(d);
     const std::string before = r.toJson();
-    for (const char *bad : {R"({"devices":"oops","endpoints":false})", R"({"devices":[3]})", R"({"endpoints":[{"kind":"laser"}]})", R"({"ids":[]})",
-                            R"({"ids":{"a":-1}})", "[]", "nope"}) {
+    for (const char *bad : {R"({"devices":"oops","endpoints":false})", R"({"devices":[3]})", R"({"endpoints":[{"kind":"laser"}]})",
+                            R"({"ids":[]})", R"({"ids":{"a":-1}})", "[]", "nope"}) {
         CHECK(!r.fromJson(bad));
         CHECK(r.toJson() == before);
     }
