@@ -58,6 +58,7 @@ std::uint64_t Registry::idFor(const std::string &key)
 
 std::uint64_t Registry::put(Device d)
 {
+    if (d.id && m_endpoints.count(d.id)) d.id = 0; // an id is one thing's, a device's or an endpoint's: this one takes the id of its key
     if (d.id == 0) d.id = idFor(d.key());
     else {
         keepOnly(d.id, d.key());
@@ -70,6 +71,7 @@ std::uint64_t Registry::put(Device d)
 
 std::uint64_t Registry::put(Endpoint e)
 {
+    if (e.id && m_devices.count(e.id)) e.id = 0; // an id is one thing's, a device's or an endpoint's: this one takes the id of its key
     if (e.id == 0) e.id = idFor(e.key());
     else {
         keepOnly(e.id, e.key());

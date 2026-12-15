@@ -39,6 +39,10 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
   that interactions, graph nodes and animation tracks name. A holder that is gone does not take them with it: they stay, write nothing and write again
   when it is back; an application gives this set to what lists its devices so that one it uses stays known while it is away.
 
+### Fixed
+- `device::Registry::fromJson` is all or nothing: a collection of the wrong type, a device or endpoint that cannot be read, an `ids` that is not a map of positive numbers, or the same id for a device and an endpoint is refused, and the registry is left as it was (it kept going, and dropped what it did not understand). What was found on the network stays, and the patches of a found device follow the new ids of its endpoints (they kept the old ones, and could point to another endpoint).
+- `Registry::put` never gives a device the id of an endpoint, or an endpoint the id of a device: it takes the id of its key.
+
 ### Changed
 - `app::App`'s frame timer runs only while something moves (an animation plays, a preset fades): an application at rest has no timer due, so a
   host that sleeps on `nextDueMs()` sleeps until a packet or a timer of its own, instead of waking at `frameRate` for nothing.
