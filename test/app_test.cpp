@@ -178,6 +178,46 @@ void presetsAreALibrary()
     CHECK(b.recall("one") && near(other, 0.8));
 }
 
+void cutAndReplace()
+{
+    app::App a("Fades", local());
+    auto &left = a.number("/left", 0, 0, 1);
+    auto &right = a.number("/right", 0, 0, 1);
+    const auto empty = a.toJson();
+    tree::Preset cut;
+    cut.values["/left"] = "[0]";
+    a.library().add(cut, "cut");
+    left = 1;
+    right = 1;
+    CHECK(a.store("full"));
+    left = 0;
+    right = 0;
+    CHECK(a.recall("full", 10));
+    a.step(2);
+    CHECK(near(left, 0.2) && near(right, 0.2));
+    CHECK(a.recall("cut"));
+    a.step(1);
+    CHECK(near(left, 0) && near(right, 0.3));
+    CHECK(!a.load("{}"));
+    a.step(1);
+    CHECK(near(right, 0.4));
+    CHECK(a.oscillate("/left", 1, 0, 1));
+    CHECK(a.load(empty));
+    a.step(1);
+    CHECK(near(left, 0) && near(right, 0) && !a.animations().find("/left"));
+
+    a.library().add(cut, "cut");
+    tree::Preset up;
+    up.values["/left"] = "[1]";
+    a.library().add(up, "up");
+    left.onChange([&](double v) { if (v > 0) CHECK(a.recall("cut")); });
+    CHECK(a.recall("up", 1));
+    a.step(0.5);
+    CHECK(near(left, 0));
+    a.step(0.5);
+    CHECK(near(left, 0));
+}
+
 void savesTheProject()
 {
     std::string project;
@@ -337,6 +377,7 @@ int main()
         total += clock.tick(now);
     }
     CHECK(std::abs(total - 10.25) < 1e-9);
+    cutAndReplace();
     savesTheProject();
     isOnTheNetwork();
     runsAndStops();

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace pxs::core::sequence {
 
@@ -125,11 +126,26 @@ Sequencer::Run Sequencer::runOf(const Step &st, int k, bool chain, std::uint64_t
 
 // ---- GO
 
+double Sequencer::nextWake() const
+{
+    if (m_runs.empty()) return -1;
+    double next = std::numeric_limits<double>::infinity();
+    for (const Run &r : m_runs) {
+        if (!r.fired) next = std::min(next, r.preWait - r.elapsed);
+        else if (!r.pending.empty()) {
+            for (const auto &action : r.pending) next = std::min(next, action.first - r.elapsed);
+        } else if (r.tracking || r.trackPending) return 0;
+        else next = std::min(next, r.end() - r.elapsed);
+    }
+    return std::max(0.0, next);
+}
+
 bool Sequencer::go() { return goSequence(m_current); }
 bool Sequencer::back() { return backSequence(m_current); }
 
 bool Sequencer::goTo(int step, bool chain)
 {
+    syncClock();
     if (m_current < 0) return false;
     return goToSequence(m_document.sequences[size_t(m_current)].id, step, chain);
 }
@@ -138,15 +154,21 @@ bool Sequencer::goSequence(int index) { return index >= 0 && index < count() && 
 bool Sequencer::backSequence(int index) { return index >= 0 && index < count() && relativeGo(m_document.sequences[size_t(index)].id, true); }
 bool Sequencer::goById(std::uint64_t id) { return relativeGo(id, false); }
 bool Sequencer::backById(std::uint64_t id) { return relativeGo(id, true); }
-bool Sequencer::cueById(std::uint64_t sequence, std::uint64_t cue) { return cue && goToSequence(sequence, -1, true, cue); }
+bool Sequencer::cueById(std::uint64_t sequence, std::uint64_t cue)
+{
+    syncClock();
+    return cue && goToSequence(sequence, -1, true, cue);
+}
 
 bool Sequencer::goToStepOf(int index, int step)
 {
+    syncClock();
     return index >= 0 && index < count() && goToSequence(m_document.sequences[size_t(index)].id, step, true);
 }
 
 bool Sequencer::relativeGo(std::uint64_t owner, bool back)
 {
+    syncClock();
     const int index = indexOfSequence(owner);
     if (index < 0) return false;
     const int loaded = back ? -1 : loadedNextOf(index);
