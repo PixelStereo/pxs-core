@@ -169,6 +169,11 @@ public:
     // Moves every wait on by `seconds` of show time (a late call catches up: the time beyond a deadline is carried to what follows it, so chained
     // waits do not drift). Steps without any wait follow each other in the same call.
     void advance(double seconds);
+    // Show seconds until the next known transition across all sequences.
+    // Negative when idle, zero for an external timeline that needs polling.
+    double nextWake() const;
+    // A real-time host settles elapsed time before a new GO joins existing waits.
+    std::function<void()> beforeGo;
 
     bool running() const;               // waits or follows pending in the selected sequence (Stop is enabled)
     bool active(int sequenceIndex) const; // any step on its way
@@ -188,6 +193,7 @@ public:
     std::function<void()> onActive;
 
 private:
+    void syncClock() { if (!m_advancing && beforeGo) beforeGo(); }
     bool valid(const Run &r) const;
     std::uint64_t epochOf(std::uint64_t owner) const;
     int nextOfIndex(int index) const;

@@ -21,6 +21,7 @@
 #include <pxs/core/tree/preset.h>
 #include <pxs/core/tree/preset_library.h>
 #include <pxs/core/frame_clock.h>
+#include <pxs/core/feed/deferred.h>
 
 #include <cstdint>
 #include <deque>
@@ -106,6 +107,7 @@ public:
     // Keeps the values now under this name; a preset of that name is replaced (its id, its fade and its lock stay). False: that preset is locked.
     bool store(const std::string &name);
     // Recalls it over `fade` seconds (0: at once). False: no such preset.
+    // Recalls and project loads requested from a frame callback commit at the end of the frame.
     bool recall(const std::string &name, double fade = 0);
     // False: no such preset, or it is locked
     bool forget(const std::string &name);
@@ -163,6 +165,7 @@ private:
     Options m_options;
     net::Loop m_loop; // first: the tree belongs to the thread that made it
     tree::Tree m_tree;
+    Deferred m_edits; // callbacks may recall a preset or replace the project during a frame
     tree::PresetPlayback m_playback;
     animation::TreeSink m_sink;
     animation::Registry m_animations;

@@ -99,7 +99,6 @@ public:
     void finish(Tree &tree);
     bool active() const { return !m_jobs.empty(); }
     void clear() { m_jobs.clear(); }
-
 private:
     struct Job {
         ValueList target, current;

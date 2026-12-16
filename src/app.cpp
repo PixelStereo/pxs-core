@@ -237,14 +237,16 @@ bool App::recall(const std::string &name, double fade)
 {
     const auto at = indexOfName(m_library, name);
     if (at >= m_library.size()) return false;
-    tree::Preset p = m_library.presets()[at];
-    if (fade > 0) {
-        p.fade = fade;
-        m_playback.start(m_tree, p, &m_animations);
-        wakeFrame();
-    } else {
-        m_playback.replace(m_tree, p, &m_animations);
-    }
+    m_edits.later([this, p = m_library.presets()[at], fade]() mutable {
+        const Deferred::Pass pass(m_edits);
+        if (fade > 0) {
+            p.fade = fade;
+            m_playback.start(m_tree, p, &m_animations);
+            if (m_playback.active()) wakeFrame();
+        } else {
+            m_playback.replace(m_tree, p, &m_animations);
+        }
+    });
     return true;
 }
 
@@ -291,9 +293,17 @@ bool App::load(std::string_view json)
     const auto state = parsed->find("state");
     if (state == parsed->end() || !state->is_object()) return false;
     // Everything was read: now it is made
-    m_library = std::move(library);
-    m_playback.clear(); // a project opened ends every fade of the one before, whatever it holds
-    tree::recall(m_tree, tree::Preset::fromJson(ij::dump(*state)), &m_animations);
+    m_edits.later([this, library = std::move(library), preset = tree::Preset::fromJson(ij::dump(*state))]() mutable {
+        const Deferred::Pass pass(m_edits);
+        m_playback.clear();
+        for (const auto &address : m_animations.addresses()) m_animations.remove(address);
+        if (m_frame) {
+            m_loop.cancel(m_frame);
+            m_frame = 0;
+        }
+        m_library = std::move(library);
+        tree::recall(m_tree, preset, &m_animations);
+    });
     return true;
 }
 
@@ -355,7 +365,8 @@ bool App::open(const std::string &file)
 
 void App::step(double seconds)
 {
-    if (!(seconds > 0)) return;
+    if (!(seconds > 0) || m_edits.running()) return;
+    const Deferred::Pass pass(m_edits);
     m_playback.advance(m_tree, seconds);
     m_animations.step(seconds, m_sink);
 }

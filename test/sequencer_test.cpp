@@ -250,11 +250,15 @@ void groupedDeadlines()
         group.actions.push_back(snapshotStep(10 + i % 3, i % 2 ? 0.25 : 0.5));
     s.steps = {group};
     seq.add(s);
+    CHECK(seq.nextWake() < 0);
     seq.go();
+    CHECK(seq.nextWake() == 0.25);
     seq.advance(0.25);
+    CHECK(seq.nextWake() == 0.25);
     CHECK_EQ(host.recalled.size(), kMaxGroup / 2);
     seq.advance(0.25);
     CHECK_EQ(host.recalled.size(), kMaxGroup);
+    CHECK(seq.nextWake() < 0);
     for (std::size_t i = 0; i < host.recalled.size(); ++i)
         CHECK_EQ(host.recalled[i], 10 + (2 * (i % (kMaxGroup / 2)) + (i < kMaxGroup / 2 ? 1u : 0u)) % 3);
     host.recalled.clear();
