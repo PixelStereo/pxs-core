@@ -270,7 +270,7 @@ struct OscQueryClient::Impl {
                 if (const auto told = self.treeChanged) told();
             }
         };
-        if (json.size() < 64 * 1024) {
+        if (json.size() < decltype(json.size()){64} * 1024) {
             oscquery::RemoteTree fresh;
             fresh.load(json);
             auto signature = fresh.signature();
