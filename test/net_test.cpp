@@ -485,6 +485,37 @@ static void everyFollowedValueIsPolled()
     CHECK(heard.size() == std::size_t(kCount));
 }
 
+static void largeNamespace()
+{
+    net::Loop loop;
+    tree::Tree model;
+    for (int i = 0; i < 2500; ++i) {
+        auto &node = model.add("/bank/fader" + std::to_string(i));
+        node.type = "f";
+        node.access = 3;
+    }
+    net::OscService server(loop, model, "wide");
+    net::ServiceOptions options;
+    options.localOnly = true;
+    CHECK(server.start(options));
+    net::OscQueryClient client(loop);
+    int ready = 0, changes = 0;
+    client.ready = [&] { CHECK(loop.onThread()); ++ready; };
+    client.treeChanged = [&] { CHECK(loop.onThread()); ++changes; };
+    client.open("127.0.0.1", server.httpPort());
+    CHECK(loop.runUntil([&] { return ready == 1; }, 10000));
+    CHECK(client.tree().find("/bank/fader2499"));
+    model.add("/extra").type = "i";
+    client.refresh();
+    CHECK(loop.runUntil([&] { return changes == 1; }, 10000));
+    CHECK(client.tree().find("/extra"));
+    client.refresh();
+    client.close();
+    client.open("127.0.0.1", server.httpPort());
+    CHECK(loop.runUntil([&] { return ready == 2; }, 10000));
+    CHECK(changes == 1);
+}
+
 int main()
 {
     net::Loop limited(2);
@@ -502,6 +533,7 @@ int main()
     CHECK(foreign && owner.onThread());
     destroyDuringDispatch();
     everyFollowedValueIsPolled();
+    largeNamespace();
 #ifdef __linux__
     aPeerThatNeverReadsIsDropped();
     aSilentDeviceDoesNotPileUpRequests();

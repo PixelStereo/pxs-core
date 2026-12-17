@@ -4,6 +4,10 @@
 
 #include <pxs/core/websocket/frame.h>
 
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <map>
 #include <set>
 #include <random>
@@ -16,6 +20,52 @@ namespace {
 constexpr int kRequestMs = 5000;
 constexpr int kLookupMs = 4000;
 constexpr std::size_t kMaxBacklog = 1 << 20;
+
+// A discovery burst must not create one parser thread per server. The queue holds
+// weak references so closing a client also releases its queued HTTP response.
+class NamespaceReader {
+public:
+    using Task = std::function<void()>;
+    static void submit(const std::shared_ptr<Task> &task)
+    {
+        static NamespaceReader reader;
+        {
+            std::lock_guard lock(reader.mutex);
+            reader.pending.emplace_back(task);
+        }
+        reader.changed.notify_one();
+    }
+
+private:
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::deque<std::weak_ptr<Task>> pending;
+    bool stopping = false;
+    std::thread worker;
+
+    NamespaceReader() : worker([this] {
+        std::unique_lock lock(mutex);
+        for (;;) {
+            changed.wait(lock, [this] { return stopping || !pending.empty(); });
+            if (stopping) return;
+            auto task = pending.front().lock();
+            pending.pop_front();
+            lock.unlock();
+            if (task) (*task)();
+            task.reset();
+            lock.lock();
+        }
+    }) {}
+    ~NamespaceReader()
+    {
+        {
+            std::lock_guard lock(mutex);
+            stopping = true;
+        }
+        changed.notify_one();
+        worker.join();
+    }
+};
 
 // A path and its query as a request line writes them
 std::string encodeTarget(const std::string &path, const std::string &query)
@@ -83,6 +133,8 @@ struct OscQueryClient::Impl {
     Loop &loop;
     State state = State::Idle;
     oscquery::RemoteTree tree;
+    std::string namespaceSignature;
+    std::shared_ptr<NamespaceReader::Task> reading;
     oscquery::Follow follow;
     std::string host, name;
     std::uint16_t httpPort = 0, oscPort = 0;
@@ -100,6 +152,7 @@ struct OscQueryClient::Impl {
     void closeAll()
     {
         open.reset();
+        reading.reset();
         loop.cancel(poll);
         loop.cancel(lookup);
         poll = lookup = 0;
@@ -110,6 +163,7 @@ struct OscQueryClient::Impl {
         follow.clear();
         refreshing = pushes = false;
         tree.clear();
+        namespaceSignature.clear();
         state = State::Idle;
     }
 
@@ -192,6 +246,50 @@ struct OscQueryClient::Impl {
     }
 
     // -- Opening ----------------------------------------------------------
+    // Parsing the namespace includes a bounded JSON parse and building the typed tree.
+    // Only the owning loop can publish it. A reconnect invalidates outstanding work.
+    void readTree(const std::string &json, bool initial)
+    {
+        auto publish = [run = std::weak_ptr<int>(open), this, initial](oscquery::RemoteTree fresh, std::string signature) {
+            if (!run.lock()) return;
+            reading.reset();
+            refreshing = false;
+            if (!fresh.loaded()) {
+                if (initial) fail("Not an OSCQuery tree");
+                return;
+            }
+            if (!initial && signature == namespaceSignature) return;
+            namespaceSignature = std::move(signature);
+            tree = std::move(fresh);
+            if (initial) {
+                state = State::Ready;
+                poll = loop.every(oscquery::kPollMs, [this] { tick(); });
+                if (const auto told = self.ready) told();
+            } else {
+                for (const std::string &path : follow.listening()) askValue(path, false);
+                if (const auto told = self.treeChanged) told();
+            }
+        };
+        if (json.size() < 64 * 1024) {
+            oscquery::RemoteTree fresh;
+            fresh.load(json);
+            auto signature = fresh.signature();
+            publish(std::move(fresh), std::move(signature));
+            return;
+        }
+        reading = std::make_shared<NamespaceReader::Task>([post = loop.poster(), run = std::weak_ptr<int>(open), publish, json] {
+            if (run.expired()) return;
+            auto fresh = std::make_shared<oscquery::RemoteTree>();
+            fresh->load(json);
+            auto signature = fresh->signature();
+            if (run.expired()) return;
+            auto result = std::make_shared<std::string>(std::move(signature));
+            const auto deliver = [publish, fresh, result] { publish(std::move(*fresh), std::move(*result)); };
+            while (!run.expired() && !post(deliver)) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        });
+        NamespaceReader::submit(reading);
+    }
+
     void start()
     {
         get("/", "HOST_INFO", [this](const std::string &body) {
@@ -201,10 +299,7 @@ struct OscQueryClient::Impl {
             oscPort = static_cast<std::uint16_t>(info->oscPort);
             if (info->listen && info->wsPort) openSocket(static_cast<std::uint16_t>(info->wsPort));
             get("/", "", [this](const std::string &json) {
-                if (!tree.load(json)) return fail("Not an OSCQuery tree");
-                state = State::Ready;
-                poll = loop.every(oscquery::kPollMs, [this] { tick(); }); // also with a WebSocket, slowly
-                if (const auto told = self.ready) told();
+                readTree(json, true);
             });
         });
     }
@@ -356,12 +451,7 @@ struct OscQueryClient::Impl {
         if (state != State::Ready || refreshing) return;
         refreshing = true;
         get("/", "", [this](const std::string &json) {
-            refreshing = false;
-            oscquery::RemoteTree fresh;
-            if (!fresh.load(json) || fresh.signature() == tree.signature()) return; // the same tree: nothing to say
-            tree = std::move(fresh);
-            for (const std::string &path : follow.listening()) askValue(path, false); // its values again
-            if (const auto told = self.treeChanged) told();
+            readTree(json, false);
         }, [this] { refreshing = false; });
     }
 
