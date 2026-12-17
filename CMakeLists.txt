@@ -179,10 +179,12 @@ target_link_libraries(pxs_core_animation PUBLIC pxs-core::timeline pxs-core::int
 pxs_core_module(sequence
     SOURCES src/beat_clock.cpp src/timing_histogram.cpp src/sequence_document.cpp src/sequencer.cpp src/sequencer_play.cpp
     HEADERS include/pxs/core/sequence/beat_clock.h include/pxs/core/sequence/timing_histogram.h include/pxs/core/sequence/document.h
-            include/pxs/core/sequence/sequencer.h)
+            include/pxs/core/sequence/sequencer.h include/pxs/core/sequence/edit.h)
 target_include_directories(pxs_core_sequence SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_include_directories(pxs_core_sequence PRIVATE src)
 target_link_libraries(pxs_core_sequence PUBLIC pxs-core::feed pxs-core::timeline pxs-core::show_control)
+
+pxs_core_module(scenario SOURCES src/scenario.cpp HEADERS include/pxs/core/scenario/scenario.h)
 
 # Physics: a control's numbers moved by the hand (Interpolate, Mass-Spring), frame by frame
 pxs_core_module(physics
@@ -335,7 +337,7 @@ if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_rtmidi AND TARGET pxs_core_midi_ports)
         install(TARGETS pxs_core_rtmidi EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/pxs DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h
