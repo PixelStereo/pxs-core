@@ -64,12 +64,17 @@ inline bool staticRecall(const Step &step)
         && (step.snapshot || step.preset);
 }
 
+inline bool canSimplify(const Sequence &sequence, std::size_t index)
+{
+    return index > 0 && index < sequence.steps.size() && staticRecall(sequence.steps[index])
+        && staticRecall(sequence.steps[index - 1]);
+}
+
 // Reconstruct the stored predecessor. Hosts supply their content adapter and structural invalidation policy.
 template<class Preset, class Read, class Merge>
 std::optional<Preset> predecessor(const Sequence &sequence, std::size_t index, Read read, Merge merge)
 {
-    if (!index || index >= sequence.steps.size() || !staticRecall(sequence.steps[index])
-        || !staticRecall(sequence.steps[index - 1])) return std::nullopt;
+    if (!canSimplify(sequence, index)) return std::nullopt;
     std::optional<Preset> state;
     for (std::size_t i = 0; i < index; ++i) {
         const auto &step = sequence.steps[i];
