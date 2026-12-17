@@ -34,11 +34,15 @@ struct Rule {
 
 struct Decision {
     enum class Kind { Crossed, Relay, Start, Stop, Missing, Blocked, Cooldown, Busy, Waiting };
+
+    Decision(Kind kind, std::size_t rule, Id timeline = 0, double value = 0, Id cause = 0)
+        : kind(kind), rule(rule), timeline(timeline), value(value), cause(cause) {}
+
     Kind kind;
     std::size_t rule;
-    Id timeline = 0;
-    double value = 0;
-    Id cause = 0;
+    Id timeline;
+    double value;
+    Id cause;
 };
 
 class Graph {
