@@ -35,8 +35,8 @@ struct Rule {
 struct Decision {
     enum class Kind { Crossed, Relay, Start, Stop, Missing, Blocked, Cooldown, Busy, Waiting };
 
-    Decision(Kind kind, std::size_t rule, Id timeline = 0, double value = 0, Id cause = 0)
-        : kind(kind), rule(rule), timeline(timeline), value(value), cause(cause) {}
+    Decision(Kind k, std::size_t r, Id t = 0, double v = 0, Id c = 0)
+        : kind(k), rule(r), timeline(t), value(v), cause(c) {}
 
     Kind kind;
     std::size_t rule;
