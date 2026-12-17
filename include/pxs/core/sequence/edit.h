@@ -3,8 +3,46 @@
 #include <pxs/core/sequence/document.h>
 #include <algorithm>
 #include <span>
+#include <set>
+#include <utility>
 
 namespace pxs::core::sequence {
+
+inline std::pair<int, int> folderRange(const Sequence &sequence, int step)
+{
+    if (step < 0 || step >= int(sequence.steps.size())) return {-1, -1};
+    const auto folder = sequence.steps[std::size_t(step)].folder;
+    int first = step, last = step;
+    if (folder) {
+        while (first > 0 && sequence.steps[std::size_t(first - 1)].folder == folder) --first;
+        while (last + 1 < int(sequence.steps.size()) && sequence.steps[std::size_t(last + 1)].folder == folder) ++last;
+    }
+    return {first, last};
+}
+
+inline std::uint64_t newFolderId(const Sequence &sequence)
+{
+    std::uint64_t id = 0;
+    for (const auto &step : sequence.steps) id = std::max(id, step.folder);
+    for (const auto closed : sequence.closedFolders) id = std::max(id, closed);
+    return id + 1;
+}
+
+// A move can split a folder into separate visual groups.
+inline void normalizeFolders(Sequence &sequence)
+{
+    std::set<std::uint64_t> seen;
+    std::uint64_t previous = 0, renamed = 0, next = newFolderId(sequence);
+    for (auto &step : sequence.steps) {
+        const auto old = step.folder;
+        if (old && old == previous) step.folder = renamed;
+        else if (old && seen.contains(old)) step.folder = renamed = next++;
+        else renamed = old;
+        previous = old;
+        if (old) seen.insert(old);
+    }
+    std::erase_if(sequence.closedFolders, [&](auto id) { return !seen.contains(id); });
+}
 
 inline bool groupTogether(Sequence &sequence, int first, int last, bool leaveFolder = false)
 {
