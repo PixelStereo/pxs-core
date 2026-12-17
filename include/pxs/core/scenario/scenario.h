@@ -1,0 +1,96 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace pxs::core::scenario {
+
+using Id = std::uint64_t;
+using Time = std::int64_t; // milliseconds on a monotonic clock
+
+struct Address {
+    Id device = 0;
+    std::string path;
+    bool operator==(const Address &) const = default;
+};
+
+enum class Mode { Parallel, Replace, After };
+enum class Retrigger { Ignore, Restart, Queue };
+enum class Edge { Rising, Falling };
+enum class State { Missing, Stopped, Paused, Playing };
+
+struct Rule {
+    Address source, target;
+    Id timeline = 0, other = 0, onlyWhile = 0, completed = 0;
+    double threshold = 0.65;
+    Time cooldown = 300;
+    Mode mode = Mode::Parallel;
+    Retrigger retrigger = Retrigger::Ignore;
+    Edge edge = Edge::Rising;
+};
+
+struct Decision {
+    enum class Kind { Crossed, Relay, Start, Stop, Missing, Blocked, Cooldown, Busy, Waiting };
+
+    Decision(Kind k, std::size_t r, Id t = 0, double v = 0, Id c = 0)
+        : kind(k), rule(r), timeline(t), value(v), cause(c) {}
+
+    Kind kind;
+    std::size_t rule;
+    Id timeline;
+    double value;
+    Id cause;
+};
+
+class Graph {
+public:
+    using Status = std::function<State(Id)>;
+    using Dispatch = std::function<void(const Decision &)>;
+
+    void setRules(std::vector<Rule> rules);
+    void reset();
+    void cancelWaiting();
+    void seed(const Address &source, double value);
+    void input(const Address &source, double value, Time now, Id cause, const Status &status, const Dispatch &dispatch);
+    void completed(Id timeline, Time now, Id cause, const Status &status, const Dispatch &dispatch);
+    void advance(const Status &status, const Dispatch &dispatch);
+
+private:
+    struct Runtime {
+        bool high = false, waiting = false;
+        Time last = -1;
+        Id cause = 0;
+    };
+
+    bool accept(std::size_t index, Time now, Id cause, const Status &status, const Dispatch &dispatch);
+    void launch(std::size_t index, Id cause, const Status &status, const Dispatch &dispatch);
+    std::vector<Rule> m_rules;
+    std::vector<Runtime> m_runtime;
+};
+
+struct Sample {
+    Time offset;
+    Address source;
+    double value;
+};
+
+// Capture order is retained for simultaneous samples. The caller supplies the clock.
+class Session {
+public:
+    static constexpr std::size_t capacity = 200000;
+    bool append(Sample sample);
+    void clear();
+    void rewind() { m_cursor = 0; }
+    std::span<const Sample> due(Time offset);
+    bool finished() const { return m_cursor == m_samples.size(); }
+    const std::vector<Sample> &samples() const { return m_samples; }
+
+private:
+    std::vector<Sample> m_samples;
+    std::size_t m_cursor = 0;
+};
+
+} // namespace pxs::core::scenario
