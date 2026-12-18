@@ -216,5 +216,20 @@ int main()
     aChannelOfAColour();
     valuesAreFollowed();
     whatAServerSaysIsWhatAClientReads();
+    // Wide namespaces exercise both tree indexing and repeated value lookups.
+    std::string json = R"({"FULL_PATH":"/","CONTENTS":{)";
+    for (int i = 0; i < 20000; ++i) {
+        const auto key = std::to_string(i);
+        if (i) json += ',';
+        json += "\"" + key + R"(":{"FULL_PATH":"/)" + key + R"(","TYPE":"f","ACCESS":3,"VALUE":[0]})";
+    }
+    RemoteTree wide;
+    CHECK(wide.load(json + "}}"));
+    CHECK(wide.leaves().size() == 20000);
+    const auto structure = wide.signature();
+    for (int i = 0; i < 20000; ++i) CHECK(wide.setValue("/" + std::to_string(i), {Value(1.0)}));
+    CHECK(wide.signature() == structure);
+    CHECK(wide.load(R"({"FULL_PATH":"/"})"));
+    CHECK(!wide.find("/19999"));
     return pxs_test::finish("remote");
 }
