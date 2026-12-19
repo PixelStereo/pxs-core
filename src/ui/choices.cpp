@@ -160,8 +160,10 @@ bool ChoiceButtons::key(Key k, Modifiers)
     const int to = std::clamp(selected() + stepOf(k), 0, static_cast<int>(choices.size()) - 1);
     if (to == selected()) return false;
     choose(to);
-    // and shown
-    const Rect b = body(label), r = rects()[static_cast<std::size_t>(to)];
+    // and shown, when there is room to show anything
+    const std::vector<Rect> all = rects();
+    if (static_cast<std::size_t>(to) >= all.size()) return true;
+    const Rect b = body(label), r = all[static_cast<std::size_t>(to)];
     if (r.y < b.y) m_scroll -= b.y - r.y;
     if (r.bottom() > b.bottom()) m_scroll += r.bottom() - b.bottom();
     return true;

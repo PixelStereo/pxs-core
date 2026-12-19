@@ -192,6 +192,10 @@ void testToggleAndChoices()
     CHECK_EQ(c.selected(), 3);
     checkPaint(c);
 
+    c.setBounds({0, 0, 0, 0}); // no room: the keyboard still chooses
+    CHECK(c.key(Key::Right));
+    CHECK_EQ(c.selected(), 4);
+
     ChoiceMenu m;
     m.choices = {"Sine", "Saw"};
     m.value.setRange(0, 1);
