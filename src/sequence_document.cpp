@@ -135,6 +135,20 @@ Json writeStep(const Step &st, bool inGroup)
     const Kind kind = kindOf(st, inGroup);
     Json o = Json::object();
     o["kind"] = kindKey(kind);
+    if (!st.scene.empty()) o["scene"] = st.scene;
+    if (!st.section.empty()) o["section"] = st.section;
+    if (!st.group.empty()) o["group"] = st.group;
+    const auto &release = st.control.release;
+    if (release != CueRelease{}) {
+        o["release"] = int(release.mode);
+        o["releaseSeconds"] = release.seconds;
+        o["releaseSnapshot"] = idJson(release.snapshot);
+    }
+    if (st.control.controlled()) {
+        for (size_t i = 0; i < 3; ++i) o["hold" + std::to_string(i)] = idJson(st.control.holds[i]);
+        o["weight"] = idJson(st.control.weight);
+        o["depth"] = st.control.depth;
+    }
     switch (kind) {
     case Kind::Snapshot: o["id"] = idJson(st.snapshot); break;
     case Kind::Preset: o["id"] = idJson(st.preset); break;
@@ -182,6 +196,15 @@ Step readStep(const Json &so, bool inGroup)
 {
     Step st;
     if (!so.is_object()) return st;
+    st.scene = jsonread::text(so, "scene");
+    st.section = jsonread::text(so, "section");
+    st.group = jsonread::text(so, "group");
+    st.control.holds = {idOf(so, "hold0"), idOf(so, "hold1"), idOf(so, "hold2")};
+    st.control.release.mode = CueRelease::Mode(int(clampedNumber(so, "release", 0, 0, 3)));
+    st.control.release.seconds = clampedNumber(so, "releaseSeconds", 1, .05, 120);
+    st.control.release.snapshot = idOf(so, "releaseSnapshot");
+    st.control.weight = idOf(so, "weight");
+    st.control.depth = clampedNumber(so, "depth", 1, 0, 1);
     const std::string kind = jsonread::text(so, "kind");
     const std::uint64_t id = idOf(so, "id");
     if (kind == "preset") st.preset = id;
