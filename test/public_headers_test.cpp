@@ -56,6 +56,7 @@
 #include <pxs/ui/draw.h>
 #include <pxs/ui/geometry.h>
 #include <pxs/ui/theme.h>
+#include <pxs/ui/values.h>
 
 #include "check.h"
 

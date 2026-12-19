@@ -208,8 +208,8 @@ target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-co
 option(PXS_CORE_BUILD_UI "Build pxs-core::ui, the shared widgets" ON)
 if(PXS_CORE_BUILD_UI)
     pxs_core_module(ui
-        SOURCES src/ui/theme.cpp src/ui/draw.cpp src/ui/controls.cpp src/ui/paint.cpp
-        HEADERS include/pxs/ui/geometry.h include/pxs/ui/theme.h include/pxs/ui/draw.h include/pxs/ui/controls.h)
+        SOURCES src/ui/theme.cpp src/ui/draw.cpp src/ui/controls.cpp src/ui/paint.cpp src/ui/values.cpp src/ui/look.h
+        HEADERS include/pxs/ui/geometry.h include/pxs/ui/theme.h include/pxs/ui/draw.h include/pxs/ui/controls.h include/pxs/ui/values.h)
 endif()
 
 # The graphical demo of the widgets, on request: the only target that needs SDL3 and cairo

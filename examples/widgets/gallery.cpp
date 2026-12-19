@@ -1,0 +1,160 @@
+#include "gallery.h"
+
+#include <cmath>
+
+using namespace pxs::ui;
+using pxs::core::tree::DisplayScale;
+
+namespace {
+
+void number(Number &n, double lo, double hi, double v, int decimals, const char *suffix)
+{
+    n.setRange(lo, hi);
+    n.defaultValue = v;
+    n.setValue(v);
+    n.decimals = decimals;
+    n.suffix = suffix;
+}
+
+double wave(double seconds, double rate) { return 0.5 + 0.45 * std::sin(seconds * rate); }
+
+// The dials, the bars and the pad of pxs-qt
+Page basics()
+{
+    Page page;
+    page.title = "Basics";
+    page.panels = {{{16, 16, kWidth - 32, 188}, "RangeKnob"}, {{16, 216, 472, kHeight - 232}, "Slider"},
+                   {{496, 216, kWidth - 512, kHeight - 232}, "XYPad"}};
+
+    const auto knob = [&](int i, const char *name) -> RangeKnob & {
+        auto &k = page.add<RangeKnob>({32 + 112. * i, 42, 104, 162});
+        k.label = name;
+        return k;
+    };
+    auto &gain = knob(0, "GAIN");
+    number(gain.value, -60, 12, -8, 1, " dB");
+    number(knob(1, "PAN").value, -100, 100, 35, 0, "");
+    auto &cutoff = knob(2, "CUTOFF");
+    number(cutoff.value, 20, 20000, 1200, 0, " Hz");
+    cutoff.value.range.scale = DisplayScale::Logarithmic;
+    auto &depth = knob(3, "DEPTH");
+    number(depth.value, 0, 100, 62, 0, " %");
+    depth.hasSpread = true;
+    depth.setSpread(0.18);
+
+    const auto slider = [&](int i, const char *name) -> Slider & {
+        auto &s = page.add<Slider>({32, 244 + 58. * i, 440, 40});
+        s.label = name;
+        return s;
+    };
+    auto &opacity = slider(0, "OPACITY");
+    number(opacity.value, 0, 100, 72, 0, " %");
+    number(slider(1, "BALANCE").value, -1, 1, -0.4, 2, "");
+    auto &speed = slider(2, "SPEED");
+    number(speed.value, 0, 4, 1, 2, " \xC3\x97");
+    speed.ticks = 4;
+    speed.snaps = {1, 2};
+    auto &frequency = slider(3, "FREQUENCY");
+    number(frequency.value, 20, 20000, 440, 0, " Hz");
+    frequency.value.range.scale = DisplayScale::Logarithmic;
+
+    auto &pad = page.add<XYPad>({508, 244, 220, 240});
+    pad.label = "POSITION";
+    number(pad.x, 0, 1, 0.68, 3, "");
+    number(pad.y, 0, 1, 0.61, 3, "");
+
+    page.source = [&gain, &opacity, &pad](double s, bool live) {
+        if (!live) return;
+        if (!gain.isEditing()) gain.value.setValue(gain.value.fromTravel(wave(s, 1.1)));
+        if (!opacity.isEditing()) opacity.value.setValue(opacity.value.fromTravel(wave(s, 0.7)));
+        if (!pad.isEditing()) {
+            pad.x.setValue(wave(s, 0.9));
+            pad.y.setValue(wave(s, 1.3));
+        }
+    };
+    return page;
+}
+
+// The widgets of one number on OSCQontrol's pages
+Page values()
+{
+    Page page;
+    page.title = "Values";
+    page.panels = {{{16, 16, 360, 248}, "Faders"},          {{384, 16, 360, 248}, "Encoder and number"},
+                   {{16, 276, 360, 228}, "Meters and graph"}, {{384, 276, 360, 228}, "Readout and LED"}};
+
+    const auto fader = [&](Rect r, const char *name, Fader::Style style, bool vertical, double v) -> Fader & {
+        auto &f = page.add<Fader>(r);
+        f.label = name;
+        f.style = style;
+        f.vertical = vertical;
+        number(f.value, 0, 1, v, 2, "");
+        f.value.setStep(0.01);
+        return f;
+    };
+    fader({32, 44, 200, 56}, "FADER", Fader::Style::Slab, false, 0.64);
+    fader({32, 112, 200, 56}, "SLIM", Fader::Style::Slim, false, 0.4);
+    fader({32, 180, 200, 72}, "WITH VALUE", Fader::Style::Slab, false, 0.25).showValue = true;
+    fader({250, 44, 48, 208}, "VERT.", Fader::Style::Slab, true, 0.7).showValue = true;
+    fader({312, 44, 48, 208}, "SLIM", Fader::Style::Slim, true, 0.55);
+
+    auto &encoder = page.add<RangeKnob>({400, 44, 140, 208});
+    encoder.label = "ENCODER";
+    encoder.valueInside = true;
+    encoder.travel = 170;
+    number(encoder.value, 0, 100, 68, 0, " %");
+    auto &stepper = page.add<Stepper>({552, 90, 176, 70});
+    stepper.label = "NUMBER";
+    number(stepper.value, 0, 240, 120, 1, "");
+    stepper.value.setStep(0.5);
+
+    const auto meter = [&](Rect r, const char *name, bool vertical) -> Meter & {
+        auto &m = page.add<Meter>(r);
+        m.label = name;
+        m.vertical = vertical;
+        number(m.value, 0, 1, 0.5, 2, "");
+        return m;
+    };
+    auto &left = meter({32, 304, 36, 184}, "L", true);
+    auto &right = meter({76, 304, 36, 184}, "R", true);
+    auto &across = meter({128, 304, 232, 44}, "HORIZONTAL", false);
+    auto &graph = page.add<Graph>({128, 360, 232, 128});
+    graph.label = "GRAPH";
+    number(graph.value, 0, 1, 0.5, 2, "");
+
+    auto &readout = page.add<Readout>({400, 304, 200, 72});
+    readout.label = "READOUT";
+    number(readout.value, -60, 12, -12.4, 1, " dB");
+    auto &word = page.add<Readout>({400, 396, 200, 72});
+    word.label = "CHOICE";
+    word.text = "Triangle";
+    auto &on = page.add<Led>({616, 304, 48, 72});
+    on.label = "ON";
+    on.value.setValue(1);
+    auto &off = page.add<Led>({672, 304, 48, 72});
+    off.label = "OFF";
+    auto &flash = page.add<Led>({616, 396, 104, 72});
+    flash.label = "SIGNAL";
+
+    page.source = [&left, &right, &across, &graph, &flash, beat = -1L](double s, bool) mutable {
+        left.value.setValue(wave(s, 7.1) * wave(s, 1.3) + 0.05);
+        right.value.setValue(wave(s, 6.3) * wave(s, 1.7) + 0.05);
+        across.value.setValue(wave(s, 2.9));
+        graph.value.setValue(wave(s, 2.2) * 0.7 + wave(s, 5.3) * 0.3);
+        if (const long now = static_cast<long>(s * 1.5); now != beat) {
+            beat = now;
+            flash.flash();
+        }
+    };
+    return page;
+}
+
+} // namespace
+
+std::vector<Page> makePages()
+{
+    std::vector<Page> pages;
+    pages.push_back(basics());
+    pages.push_back(values());
+    return pages;
+}
