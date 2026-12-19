@@ -15,6 +15,7 @@ struct Paint {
     enum class Kind { Solid, Linear, Radial };
     Kind kind = Kind::Solid;
     Color from, to;
+    std::vector<std::pair<double, Color>> stops; // Linear: more colours between the two, each at 0..1 of the axis
     Point a, b;        // Linear: the axis from `from` to `to`. Radial: `a` is the centre
     double radius = 0; // Radial: where `to` is reached
 
@@ -35,6 +36,9 @@ struct Command {
         Arc,        // center, radius, start, sweep (radians, clockwise from the x axis), width, paint; round ends
         Line,       // from, to, width, paint; round ends
         Text,       // rect (the text is centred vertically in it), text, size, weight, align, paint
+        Path,       // points; width 0: the filled polygon, else the line through them (round joins and ends)
+        ClipPush,   // rect, radius: what follows stays inside, until the matching ClipPop
+        ClipPop,
     };
     Kind kind = Kind::FillRect;
     Rect rect;
@@ -43,8 +47,10 @@ struct Command {
     Weight weight = Weight::Regular;
     Align align = Align::Center;
     bool whole = false; // Text: never cut
+    int lines = 1;      // Text: wrapped over at most that many
     Paint paint;
     std::string text;
+    std::vector<Point> points;
 };
 
 class DrawList
@@ -57,6 +63,12 @@ public:
     void line(Point from, Point to, double width, Paint paint);
     void text(Rect r, std::string text, double size, Paint paint, Align align = Align::Center, Weight weight = Weight::Regular);
     void value(Rect r, std::string text, double size, Paint paint, Align align = Align::Center); // a text that is never cut
+
+    void paragraph(Rect r, std::string text, double size, Paint paint, int lines, Align align = Align::Left);
+    void polyline(std::vector<Point> points, double width, Paint paint);
+    void polygon(std::vector<Point> points, Paint paint);
+    void pushClip(Rect r, double radius);
+    void popClip();
 
     const std::vector<Command> &commands() const { return m_commands; }
     void clear() { m_commands.clear(); }

@@ -5,6 +5,7 @@
 #include <pxs/ui/draw.h>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,7 @@ namespace pxs::ui {
 struct Modifiers {
     bool fine = false; // Shift
     bool alt = false;  // the second value of a control (the spread of a knob)
+    int pointer = 0;   // which finger or button: several play a control at once
 };
 
 enum class Key { Left, Right, Up, Down, Reset, Escape };
@@ -23,6 +25,12 @@ enum class Edit { Begin, Update, End, Cancel };
 
 // The pointer the host should show
 enum class Cursor { Default, Vertical, Horizontal, Cross, Text };
+
+// What a touch device may make felt
+enum class Haptic { Tick, Bump };
+
+// What only the host can show: its own menu, sheet or text entry
+enum class Request { Menu, ColorSheet, Text };
 
 // A value held elsewhere. Bound, a control keeps no copy of it: it reads it when it needs it and writes what is edited.
 struct Binding {
@@ -41,8 +49,10 @@ public:
     bool whole = false;
     bool rounded = true; // an edit is rounded to the decimals shown (a whole number always is)
     std::string suffix;
+    double step = 0; // above 0, an edit lands on min + n * step
     Binding binding;
 
+    void setStep(double step);              // and as many decimals as it needs
     void setRange(double min, double max); // an empty or non-finite range is made one unit wide
     double value() const;
     void setValue(double v); // from outside: clamped, never signalled; non-finite values are ignored
@@ -61,6 +71,9 @@ class Control
 {
 public:
     std::function<void(Edit)> onEdit; // after the value has been written
+    std::function<void(Haptic)> onHaptic;
+    std::function<void(Request)> onRequest;
+    std::optional<Color> accent; // its own, over the theme's
     bool enabled = true;
     bool readOnly = false;
     bool hovered = false, focused = false; // what the host knows of the pointer and the keyboard
@@ -72,12 +85,16 @@ public:
     bool isEditing() const { return m_editing; }
 
     // Each returns true when it used the event. Coordinates are in the space of bounds().
-    virtual bool press(Point p, Modifiers m = {}) = 0;
-    virtual bool move(Point p, Modifiers m = {}) = 0;
-    bool release();
-    virtual bool doubleClick(Point p, Modifiers m = {}) = 0;
-    virtual bool key(Key k, Modifiers m = {}) = 0;
-    bool cancel(); // Escape, a lost pointer: back to what it was
+    virtual bool press(Point, Modifiers = {}) { return false; }
+    virtual bool move(Point, Modifiers = {}) { return false; }
+    virtual bool release(Modifiers m = {});
+    virtual bool doubleClick(Point, Modifiers = {}) { return false; }
+    virtual bool key(Key k, Modifiers = {}) { return k == Key::Escape && cancel(); }
+    virtual bool cancel(); // Escape, a lost pointer: back to what it was
+
+    // `dt` seconds have passed: true when the look changed. A host calls it at each frame while animating()
+    virtual bool tick(double) { return false; }
+    virtual bool animating() const { return false; }
 
     virtual void paint(const Theme &theme, DrawList &out) const = 0;
 
@@ -89,17 +106,26 @@ public:
 
 protected:
     bool editable() const { return enabled && !readOnly; }
-    bool movable(Point p); // during a gesture; one whose control is no longer editable is cancelled
-    void begin();
+    // During a gesture, from the pointer that began it; a control no longer editable cancels it
+    bool movable(Point p, int pointer = 0);
+    void begin(int pointer = 0);
+    void instant(const std::function<void()> &change); // a whole gesture at once: a key, a tap, a choice
+    void haptic(Haptic h) const
+    {
+        if (onHaptic) onHaptic(h);
+    }
+    // What is left under the caption (none: the whole bounds, the host's tile says the name)
+    Rect body(const std::string &caption) const;
     void update() const;
     void end();
-    virtual void restore() = 0;
-    virtual Cursor dragCursor() const = 0;
-    virtual Rect dragRect() const = 0;
+    virtual void restore() {}
+    virtual Cursor dragCursor() const { return Cursor::Default; }
+    virtual Rect dragRect() const { return {}; }
     bool commitNumber(Number &n, std::string_view typed);
     Rect m_bounds;
 
 private:
+    int m_pointer = 0;
     bool m_editing = false;
 };
 
@@ -114,6 +140,8 @@ public:
     std::string label;
     Number value;
     bool hasSpread = false;
+    bool valueInside = false;       // the value written in the dial, none under it
+    double travel = kPixelsForRange; // a drag of that many pixels crosses the range
 
     double spread() const { return m_spread; }
     void setSpread(double fraction); // 0..1, from outside

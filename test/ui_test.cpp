@@ -225,6 +225,7 @@ void testSlider()
 void testPad()
 {
     XYPad p;
+    p.label = "Position";
     p.setBounds({0, 0, 224, 244}); // 200 px of travel on each axis
     std::string trace;
     record(p, trace);
@@ -317,6 +318,32 @@ void testLocale()
     std::locale::global(before);
 }
 
+// Several pointers, no caption, a step
+void testPointersAndStep()
+{
+    Slider s;
+    s.value.setRange(0, 10);
+    s.value.setStep(0.5);
+    CHECK_EQ(s.value.decimals, 1);
+    s.setBounds({0, 0, 296, 36});
+    const Rect t = s.trackRect();
+    CHECK(s.press({t.x + t.w * 0.33, t.center().y}, {false, false, 3}));
+    CHECK(near(std::fmod(s.value.value(), 0.5), 0));
+    const double held = s.value.value();
+    CHECK(!s.move({t.right(), t.center().y}, {false, false, 4})); // another finger
+    CHECK(!s.release({false, false, 4}));
+    CHECK(near(s.value.value(), held));
+    CHECK(s.release({false, false, 3}));
+
+    RangeKnob k;
+    k.setBounds({0, 0, 100, 100});
+    CHECK(near(k.dialRect().center().x, 50));
+    CHECK(k.dialRect().y < 10); // no caption, no room kept for it
+    k.valueInside = true;
+    CHECK(near(k.dialRect().center().y, 50));
+    CHECK(k.dialRect().contains(k.readoutRect().center()));
+}
+
 // Every command of every state is finite, and a control too small to draw draws nothing
 void testPaint()
 {
@@ -385,6 +412,7 @@ int main()
     testGestureSafety();
     testLocale();
     testHostHints();
+    testPointersAndStep();
     testPaint();
     testValuesAreNeverCut();
     return pxs_test::finish("ui");

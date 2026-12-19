@@ -9,10 +9,11 @@ namespace pxs::ui {
 
 // --- Control
 
-void Control::begin()
+void Control::begin(int pointer)
 {
     if (m_editing) return;
     m_editing = true;
+    m_pointer = pointer;
     if (onEdit) onEdit(Edit::Begin);
 }
 
@@ -28,17 +29,24 @@ void Control::end()
     if (onEdit) onEdit(Edit::End);
 }
 
-bool Control::movable(Point p)
+void Control::instant(const std::function<void()> &change)
 {
-    if (!m_editing || !std::isfinite(p.x) || !std::isfinite(p.y)) return false;
+    if (onEdit) onEdit(Edit::Begin);
+    change();
+    if (onEdit) onEdit(Edit::End);
+}
+
+bool Control::movable(Point p, int pointer)
+{
+    if (!m_editing || pointer != m_pointer || !std::isfinite(p.x) || !std::isfinite(p.y)) return false;
     if (editable()) return true;
     cancel();
     return false;
 }
 
-bool Control::release()
+bool Control::release(Modifiers m)
 {
-    if (!m_editing) return false;
+    if (!m_editing || m.pointer != m_pointer) return false;
     end();
     return true;
 }
@@ -50,6 +58,12 @@ bool Control::cancel()
     m_editing = false;
     if (onEdit) onEdit(Edit::Cancel);
     return true;
+}
+
+Rect Control::body(const std::string &caption) const
+{
+    const double top = caption.empty() ? 0 : 20;
+    return {m_bounds.x, m_bounds.y + top, m_bounds.w, std::max(0., m_bounds.h - top)};
 }
 
 Cursor Control::cursor(Point p) const
@@ -64,9 +78,7 @@ bool Control::commitNumber(Number &n, std::string_view typed)
 {
     double v = 0;
     if (isEditing() || !editable() || !n.parse(typed, v)) return false;
-    if (onEdit) onEdit(Edit::Begin);
-    n.edit(v);
-    if (onEdit) onEdit(Edit::End);
+    instant([&] { n.edit(v); });
     return true;
 }
 
@@ -80,6 +92,13 @@ void Number::setRange(double min, double max)
     range.max = max;
     defaultValue = std::clamp(defaultValue, min, max);
     m_value = std::clamp(m_value, min, max);
+}
+
+void Number::setStep(double s)
+{
+    step = std::isfinite(s) && s > 0 ? s : 0;
+    if (step > 0) decimals = step >= 1 ? 0 : std::min(4, static_cast<int>(std::ceil(-std::log10(step) - 1e-9)));
+    rounded = true;
 }
 
 double Number::value() const
@@ -104,6 +123,7 @@ void Number::setValue(double v)
 bool Number::edit(double v)
 {
     if (!std::isfinite(v)) return false;
+    if (std::isfinite(step) && step > 0) v = range.min + std::round((v - range.min) / step) * step;
     const double q = std::pow(10., whole ? 0 : std::clamp(decimals, 0, 12));
     if (rounded || whole) v = std::round(v * q) / q;
     v = std::clamp(v, range.min, range.max);
@@ -158,28 +178,22 @@ int direction(Key k)
     return 0;
 }
 
-// A whole gesture in one call: a key, a reset, a typed value
-template <typename Change> void once(const std::function<void(Edit)> &onEdit, Change change)
-{
-    if (onEdit) onEdit(Edit::Begin);
-    change();
-    if (onEdit) onEdit(Edit::End);
-}
-
 } // namespace
 
 // --- Input of the knob
 
 Rect RangeKnob::dialRect() const
 {
-    const double rows = hasSpread ? 2 : 1;
-    const double d = std::max(0., std::min(m_bounds.w - 8, m_bounds.h - 22 - rows * 20));
-    return {m_bounds.center().x - d / 2, m_bounds.y + 20, d, d};
+    const Rect b = body(label);
+    const double under = (valueInside ? 0 : 1) + (hasSpread ? 1 : 0);
+    const double d = std::max(0., std::min(b.w - 8, b.h - 2 - under * 20));
+    return {b.center().x - d / 2, b.y + (under == 0 ? (b.h - d) / 2 : 0), d, d};
 }
 
 Rect RangeKnob::readoutRect() const
 {
     const Rect d = dialRect();
+    if (valueInside) return {d.center().x - d.w * 0.3, d.center().y - 9, d.w * 0.6, 18};
     const double w = std::min(m_bounds.w, 84.);
     return {m_bounds.center().x - w / 2, d.bottom() + 2, w, 18};
 }
@@ -205,14 +219,14 @@ bool RangeKnob::press(Point p, Modifiers m)
     m_pressValue = value.value();
     m_pressTravel = value.toTravel(m_pressValue);
     m_pressSpread = m_spread;
-    begin();
+    begin(m.pointer);
     return true;
 }
 
 bool RangeKnob::move(Point p, Modifiers m)
 {
-    if (!movable(p)) return false;
-    const double d = (m_press.y - p.y) / kPixelsForRange * (m.fine ? 0.1 : 1.);
+    if (!movable(p, m.pointer)) return false;
+    const double d = (m_press.y - p.y) / std::max(1., travel) * (m.fine ? 0.1 : 1.);
     if (m_dragSpread ? editSpread(m_pressSpread + d) : value.edit(value.fromTravel(m_pressTravel + d))) update();
     return true;
 }
@@ -220,7 +234,7 @@ bool RangeKnob::move(Point p, Modifiers m)
 bool RangeKnob::doubleClick(Point p, Modifiers m)
 {
     if (isEditing() || !editable() || !dialRect().contains(p)) return false;
-    once(onEdit, [&] {
+    instant([&] {
         if (hasSpread && m.alt)
             editSpread(0);
         else
@@ -236,7 +250,7 @@ bool RangeKnob::key(Key k, Modifiers m)
     const int dir = direction(k);
     if (!dir && k != Key::Reset) return false;
     const double step = m.fine ? 0.002 : 0.02;
-    once(onEdit, [&] {
+    instant([&] {
         if (k == Key::Reset)
             value.edit(value.defaultValue);
         else if (hasSpread && m.alt)
@@ -280,21 +294,21 @@ double Slider::valueAt(double x) const
     return value.fromTravel((x - t.x - knob) / std::max(1., t.w - 2 * knob));
 }
 
-bool Slider::press(Point p, Modifiers)
+bool Slider::press(Point p, Modifiers m)
 {
     Rect hit = trackRect();
     hit.y -= 4;
     hit.h += 8;
     if (isEditing() || !editable() || !hit.contains(p)) return false;
     m_pressValue = value.value();
-    begin();
+    begin(m.pointer);
     if (value.edit(valueAt(p.x))) update(); // a jump, with Shift too: fine adjustment is for the drag
     return true;
 }
 
 bool Slider::move(Point p, Modifiers m)
 {
-    if (!movable(p)) return false;
+    if (!movable(p, m.pointer)) return false;
     double v = valueAt(p.x);
     const double at = value.toTravel(v);
     if (m.fine) { // ten times finer, from where the value is
@@ -311,7 +325,7 @@ bool Slider::move(Point p, Modifiers m)
 bool Slider::doubleClick(Point p, Modifiers)
 {
     if (isEditing() || !editable() || !trackRect().contains(p)) return false;
-    once(onEdit, [&] { value.edit(value.defaultValue); });
+    instant([&] { value.edit(value.defaultValue); });
     return true;
 }
 
@@ -321,7 +335,7 @@ bool Slider::key(Key k, Modifiers m)
     if (!editable() || isEditing()) return false;
     const int dir = direction(k);
     if (!dir && k != Key::Reset) return false;
-    once(onEdit, [&] {
+    instant([&] {
         if (k == Key::Reset) {
             value.edit(value.defaultValue);
             return;
@@ -346,7 +360,7 @@ XYPad::XYPad()
 
 Rect XYPad::areaRect() const
 {
-    return {m_bounds.x, m_bounds.y + 20, m_bounds.w, std::max(0., m_bounds.h - 20)};
+    return body(label);
 }
 
 void XYPad::drag(Point p)
@@ -357,19 +371,19 @@ void XYPad::drag(Point p)
     if (changed) update();
 }
 
-bool XYPad::press(Point p, Modifiers)
+bool XYPad::press(Point p, Modifiers m)
 {
     if (isEditing() || !editable() || !areaRect().contains(p)) return false;
     m_pressX = x.value();
     m_pressY = y.value();
-    begin();
+    begin(m.pointer);
     drag(p);
     return true;
 }
 
-bool XYPad::move(Point p, Modifiers)
+bool XYPad::move(Point p, Modifiers m)
 {
-    if (!movable(p)) return false;
+    if (!movable(p, m.pointer)) return false;
     drag(p);
     return true;
 }
@@ -377,7 +391,7 @@ bool XYPad::move(Point p, Modifiers)
 bool XYPad::doubleClick(Point p, Modifiers)
 {
     if (isEditing() || !editable() || !areaRect().contains(p)) return false;
-    once(onEdit, [&] {
+    instant([&] {
         x.edit(x.defaultValue);
         y.edit(y.defaultValue);
     });
@@ -390,7 +404,7 @@ bool XYPad::key(Key k, Modifiers m)
     if (!editable() || isEditing()) return false;
     if (k != Key::Reset && !direction(k)) return false;
     const double step = m.fine ? 0.1 : 0.01; // as pxs-qt: Shift takes larger steps on the pad
-    once(onEdit, [&] {
+    instant([&] {
         if (k == Key::Reset) {
             x.edit(x.defaultValue);
             y.edit(y.defaultValue);
