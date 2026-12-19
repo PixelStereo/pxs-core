@@ -228,14 +228,32 @@ Page multi()
     swatch.onRequest = [&picker](Request) { picker.focused = true; }; // the sheet is already here
 
     page.add<AdsrEditor>({32, 304, 328, 184});
-    auto &curve = page.add<CurveEditor>({400, 304, 328, 184});
-    const double keys[4][3] = {{0, 0, 3}, {0.4, 0.75, 0}, {0.65, 0.45, 2}, {1, 1, 0}};
+    auto &curve = page.add<CurveEditor>({400, 304, 328, 142});
+    const double keys[4][3] = {{0, 0, pxs::core::timeline::kBezier}, {0.4, 0.75, pxs::core::timeline::kBezier},
+                               {0.65, 0.45, pxs::core::timeline::kHold}, {1, 1, 0}};
     curve.keys.assign(4, {});
     for (std::size_t i = 0; i < 4; ++i) {
         curve.keys[i].t = keys[i][0];
         curve.keys[i].v = keys[i][1];
         curve.keys[i].curve = static_cast<int>(keys[i][2]);
     }
+    curve.press(curve.at(1)); // selected, so that its curve can be changed at once
+    curve.release();
+    auto &shape = page.add<ChoiceMenu>({400, 456, 328, 34});
+    shape.choices = {"Linear", "Ease in", "Ease out", "In-out", "Cubic in", "Cubic out", "Bezier", "Hold"};
+    number(shape.value, 0, 7, 6, 0, "");
+    // here a press takes the next one; a host shows its menu
+    shape.onRequest = [&shape](Request) { shape.choose((shape.selected() + 1) % 8); };
+    shape.onEdit = [&shape, &curve](Edit e) {
+        if (e != Edit::End) return;
+        const int i = shape.selected();
+        curve.setCurve(i == 6 ? pxs::core::timeline::kBezier : i == 7 ? pxs::core::timeline::kHold : i);
+    };
+    curve.onEdit = [&shape, &curve](Edit) {
+        if (curve.selected() < 0 || static_cast<std::size_t>(curve.selected()) >= curve.keys.size()) return;
+        const int c = curve.keys[static_cast<std::size_t>(curve.selected())].curve;
+        shape.value.setValue(c == pxs::core::timeline::kBezier ? 6 : c == pxs::core::timeline::kHold ? 7 : c);
+    };
     return page;
 }
 

@@ -39,6 +39,10 @@ The host also:
 - opens what `onRequest` asks for (a menu, the colour sheet, a text entry) and answers with `choose` or `commitText`;
 - makes `onHaptic` felt, where the device can.
 
+`CurveEditor` reads its keys with `pxs::core::timeline` (easings, `kBezier`, `kHold`). Bézier handles behave as in
+pxs-qt: dragging one turns the other one of its key (Alt: alone), a double click makes them automatic. It edits no
+colour keys, event keys or "current value" first key.
+
 `PointsPad` is one gesture from the first finger down to the last up; `changed()` and `onBallUp` say which ball.
 
 A widget holds its value, or reads and writes it through `Number::binding`. `onEdit` brackets each gesture (`Begin`,

@@ -345,6 +345,85 @@ void testCurve()
     CHECK_EQ(c.keys.size(), 2U);
 }
 
+void testBezier()
+{
+    namespace tl = pxs::core::timeline;
+    CurveEditor c;
+    c.setBounds({0, 0, 100, 100});
+    c.press({50, 50});
+    c.release();
+    CHECK(!c.handleAt(0, true)); // no Bezier yet, no handle
+    for (const int curve : {0, 1, 2, 3, 4, 5, tl::kBezier, tl::kHold}) {
+        CHECK(c.setCurve(curve));
+        checkPaint(c);
+    }
+    CHECK(!c.setCurve(42));
+    CHECK(!c.setCurve(-1));
+    CHECK(c.press(c.at(0)));
+    c.release();
+    CHECK(c.setCurve(tl::kBezier));
+    CHECK(c.press(c.at(1)));
+    c.release();
+    CHECK(c.setCurve(tl::kBezier));
+    // automatic: flat, a third of the way
+    CHECK(c.handleAt(0, true) && near(c.handleAt(0, true)->x, 50. / 3, 0.01) && near(c.handleAt(0, true)->y, 100, 0.01));
+    CHECK(c.handleAt(1, false) && c.handleAt(1, true) && c.handleAt(2, false));
+    CHECK(!c.handleAt(0, false) && !c.handleAt(2, true));
+    checkPaint(c);
+
+    // out handle of the middle key: the in handle turns with it
+    std::string trace;
+    record(c, trace);
+    CHECK(c.press(*c.handleAt(1, true)));
+    CHECK(c.move({70, 30}));
+    c.release();
+    CHECK_EQ(trace, std::string("BUE"));
+    CHECK(near(c.keys[1].outDt, 0.2) && near(c.keys[1].outDv, 0.2));
+    CHECK(c.keys[1].inDt < 0);
+    CHECK(near(c.keys[1].inDv / c.keys[1].inDt, c.keys[1].outDv / c.keys[1].outDt));
+    CHECK_EQ(c.keys.size(), 3U); // a handle adds no key
+    // the line drawn is the timeline's: it leaves the key upwards
+    CHECK(tl::curveAt(c.keys, 0.55) > 0.5);
+
+    const double inDv = c.keys[1].inDv; // Alt: alone
+    CHECK(c.press(*c.handleAt(1, true)));
+    c.move({60, 90}, {false, true, 0});
+    c.release();
+    CHECK(near(c.keys[1].inDv, inDv));
+    CHECK(c.keys[1].outDv < 0);
+
+    // never beyond the other key, nor behind its own
+    CHECK(c.press(*c.handleAt(1, true)));
+    c.move({500, -500});
+    CHECK(near(c.keys[1].outDt, 0.5) && near(c.keys[1].outDv, 0.5));
+    c.move({-500, 500});
+    CHECK(c.keys[1].outDt > 0 && c.keys[1].outDt < 1e-5);
+    CHECK(c.cancel());
+    CHECK(c.keys[1].outDv < 0);
+
+    CHECK(c.press(*c.handleAt(2, false))); // the in handle of the last key
+    c.move({80, 40});
+    c.release();
+    CHECK(c.keys[2].inDt < 0 && c.keys[2].inDv < 0);
+    CHECK(c.doubleClick(*c.handleAt(2, false))); // automatic again
+    CHECK(!c.keys[2].hasIn());
+    CHECK_EQ(c.keys.size(), 3U);
+    CHECK(c.press(c.at(1)));
+    c.release();
+    CHECK(c.automaticHandles());
+    CHECK(!c.keys[1].hasIn() && !c.keys[1].hasOut());
+    CHECK(!c.automaticHandles());
+
+    // a key added inside a Bezier segment splits it into two
+    CHECK(c.press({25, 20}));
+    c.release();
+    CHECK_EQ(c.keys[1].curve, tl::kBezier);
+    checkPaint(c);
+    c.readOnly = true;
+    CHECK(!c.press(*c.handleAt(0, true)));
+    checkPaint(c);
+}
+
 void testColor()
 {
     for (const Rgb c : {Rgb{1, 0, 0}, Rgb{0, 1, 0}, Rgb{0, 0, 1}, Rgb{0.2, 0.7, 0.4}, Rgb{1, 1, 1}, Rgb{0, 0, 0}}) {
@@ -391,6 +470,7 @@ int main()
     testPoints();
     testMultiAndAdsr();
     testCurve();
+    testBezier();
     testColor();
     return pxs_test::finish("ui_widgets");
 }

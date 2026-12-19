@@ -387,6 +387,72 @@ int CurveEditor::nearest(Point p) const
     return best;
 }
 
+std::optional<Point> CurveEditor::handleAt(std::size_t k, bool out) const
+{
+    if (out ? k + 1 >= keys.size() : k == 0 || k >= keys.size()) return std::nullopt;
+    const std::size_t segment = out ? k : k - 1;
+    if (keys[segment].curve != core::timeline::kBezier) return std::nullopt;
+    double t1 = 0, v1 = 0, t2 = 0, v2 = 0;
+    core::timeline::bezierHandles(keys, segment, core::timeline::kNoValue, &t1, &v1, &t2, &v2);
+    const Rect b = body(label);
+    // one beyond the board is shown on its edge, where it can still be taken
+    return Point{b.x + std::clamp(out ? t1 : t2, 0., 1.) * b.w, b.bottom() - std::clamp(out ? v1 : v2, 0., 1.) * b.h};
+}
+
+int CurveEditor::handleUnder(Point p, bool *out) const
+{
+    int found = -1;
+    double best = kHandleReach;
+    const int key = nearest(p);
+    if (key >= 0) { // a key wins unless a handle is closer
+        const Point q = at(static_cast<std::size_t>(key));
+        best = std::min(best, std::hypot(q.x - p.x, q.y - p.y) - 1e-6);
+    }
+    for (std::size_t i = 0; i < keys.size(); ++i)
+        for (const bool side : {true, false}) {
+            const std::optional<Point> h = handleAt(i, side);
+            if (!h) continue;
+            const double d = std::hypot(h->x - p.x, h->y - p.y);
+            if (d <= best) {
+                best = d;
+                found = static_cast<int>(i);
+                *out = side;
+            }
+        }
+    return found;
+}
+
+// The handle follows the hand, within its segment's time; the other handle of the key takes the same slope unless `alone`
+void CurveEditor::dragHandle(Point p, bool alone)
+{
+    const int n = static_cast<int>(keys.size()), k = m_handle;
+    if (k < 0 || k >= n || (m_out ? k + 1 >= n : k < 1)) return;
+    const Rect b = body(label);
+    const auto i = static_cast<std::size_t>(k);
+    TimeKey next = keys[i];
+    const double t = (p.x - b.x) / std::max(1., b.w), v = std::clamp((b.bottom() - p.y) / std::max(1., b.h), 0., 1.);
+    const double span = std::max(1e-6, std::abs(keys[m_out ? i + 1 : i - 1].t - next.t));
+    const double dt = m_out ? std::clamp(t - next.t, 1e-6, span) : std::clamp(t - next.t, -span, -1e-6);
+    const double dv = v - next.v;
+    (m_out ? next.outDt : next.inDt) = dt;
+    (m_out ? next.outDv : next.inDv) = dv;
+    const bool turns = !alone && (m_out ? k > 0 && keys[i - 1].curve == core::timeline::kBezier
+                                        : k + 1 < n && next.curve == core::timeline::kBezier);
+    if (turns) {
+        const double slope = dv / dt;
+        if (m_out) {
+            next.inDt = std::min(-1e-6, next.hasIn() ? next.inDt : -(next.t - keys[i - 1].t) / 3);
+            next.inDv = next.inDt * slope;
+        } else {
+            next.outDt = std::max(1e-6, next.hasOut() ? next.outDt : (keys[i + 1].t - next.t) / 3);
+            next.outDv = next.outDt * slope;
+        }
+    }
+    if (next.inDt == keys[i].inDt && next.inDv == keys[i].inDv && next.outDt == keys[i].outDt && next.outDv == keys[i].outDv) return;
+    keys[i] = next;
+    update();
+}
+
 // Keys stay in order: an inner one between its neighbours, the two ends at their time
 void CurveEditor::place(int k, double t, double v)
 {
@@ -408,14 +474,20 @@ bool CurveEditor::press(Point p, Modifiers m)
     const Rect b = body(label);
     if (isEditing() || !editable() || !b.contains(p)) return false;
     m_before = keys;
-    int hit = nearest(p);
+    m_handle = handleUnder(p, &m_out);
     begin(m.pointer);
+    if (m_handle >= 0) {
+        m_selected = m_handle;
+        return true;
+    }
+    int hit = nearest(p);
     if (hit < 0) { // an empty place: a key is added
         TimeKey k;
         k.t = rounded(std::clamp((p.x - b.x) / std::max(1., b.w), 0.01, 0.99), 1000);
         k.v = rounded(std::clamp((b.bottom() - p.y) / std::max(1., b.h), 0., 1.), 1000);
         const auto where = std::find_if(keys.begin(), keys.end(), [&](const TimeKey &o) { return o.t > k.t; });
         hit = static_cast<int>(where - keys.begin());
+        if (where != keys.begin() && where != keys.end()) k.curve = std::prev(where)->curve;
         keys.insert(where, k);
         update();
     }
@@ -426,6 +498,10 @@ bool CurveEditor::press(Point p, Modifiers m)
 bool CurveEditor::move(Point p, Modifiers m)
 {
     if (!movable(p, m.pointer)) return false;
+    if (m_handle >= 0) {
+        dragHandle(p, m.alt);
+        return true;
+    }
     const Rect b = body(label);
     place(m_selected, (p.x - b.x) / std::max(1., b.w), (b.bottom() - p.y) / std::max(1., b.h));
     return true;
@@ -434,6 +510,11 @@ bool CurveEditor::move(Point p, Modifiers m)
 bool CurveEditor::doubleClick(Point p, Modifiers)
 {
     if (isEditing() || !editable() || !body(label).contains(p)) return false;
+    bool out = false;
+    if (const int handle = handleUnder(p, &out); handle >= 0) {
+        m_selected = handle;
+        return automaticHandles();
+    }
     const int hit = nearest(p);
     if (hit <= 0 || hit + 1 >= static_cast<int>(keys.size())) return false;
     instant([&] {
@@ -447,8 +528,23 @@ bool CurveEditor::doubleClick(Point p, Modifiers)
 bool CurveEditor::setCurve(int curve)
 {
     if (isEditing() || !editable() || m_selected < 0 || m_selected + 1 >= static_cast<int>(keys.size())) return false;
+    if (curve != core::timeline::kBezier && curve != core::timeline::kHold && (curve < 0 || curve >= core::timeline::kEaseCount))
+        return false;
     instant([&] {
         keys[static_cast<std::size_t>(m_selected)].curve = curve;
+        update();
+    });
+    return true;
+}
+
+bool CurveEditor::automaticHandles()
+{
+    if (isEditing() || !editable() || m_selected < 0 || m_selected >= static_cast<int>(keys.size())) return false;
+    const TimeKey &k = keys[static_cast<std::size_t>(m_selected)];
+    if (!k.hasIn() && !k.hasOut()) return false;
+    instant([&] {
+        TimeKey &key = keys[static_cast<std::size_t>(m_selected)];
+        key.inDt = key.inDv = key.outDt = key.outDv = 0;
         update();
     });
     return true;
@@ -490,21 +586,58 @@ void CurveEditor::paint(const Theme &theme, DrawList &out) const
     if (b.w < 32 || b.h < 32) return;
     caption(out, l, m_bounds, label);
     board(out, l, b, 4, focused);
+    const auto point = [&](double t, double v) {
+        return Point{b.x + std::clamp(t, 0., 1.) * b.w, b.bottom() - std::clamp(std::isfinite(v) ? v : 0., 0., 1.) * b.h};
+    };
     if (!keys.empty()) {
-        constexpr int kSegments = 120;
+        // segment by segment, so that a held value steps and no key is rounded off
+        constexpr int kSamples = 48;
         std::vector<Point> line;
-        line.reserve(kSegments + 1);
-        for (int i = 0; i <= kSegments; ++i) {
-            const double t = static_cast<double>(i) / kSegments;
-            const double v = core::timeline::curveAt(keys, t);
-            line.push_back({b.x + t * b.w, b.bottom() - std::clamp(std::isfinite(v) ? v : t, 0., 1.) * b.h});
+        line.reserve(keys.size() * (kSamples + 1) + 2);
+        line.push_back(point(0, keys.front().v));
+        for (std::size_t k = 0; k + 1 < keys.size(); ++k) {
+            const TimeKey &from = keys[k], &to = keys[k + 1];
+            line.push_back(point(from.t, from.v));
+            if (from.curve == core::timeline::kHold)
+                line.push_back(point(to.t, from.v));
+            else
+                for (int i = 1; i < kSamples; ++i) {
+                    const double t = from.t + (to.t - from.t) * i / kSamples;
+                    line.push_back(point(t, core::timeline::curveAt(keys, t)));
+                }
         }
+        line.push_back(point(keys.back().t, keys.back().v));
+        line.push_back(point(1, keys.back().v));
         out.polyline(line, 7, l.accent.alpha(0.16));
         out.polyline(std::move(line), 2.5, l.accent);
     }
+    for (std::size_t i = 0; i < keys.size(); ++i)
+        for (const bool side : {true, false}) {
+            const std::optional<Point> h = handleAt(i, side);
+            if (!h) continue;
+            const bool active = isEditing() && m_handle == static_cast<int>(i) && m_out == side;
+            out.line(at(i), *h, 1, l.muted.alpha(0.7));
+            out.fillCircle(*h, active ? 6 : 4.5, l.theme.dark);
+            out.arc(*h, active ? 6 : 4.5, 0, 2 * kPi, 1.6, active ? l.text : l.muted);
+        }
     for (std::size_t i = 0; i < keys.size(); ++i) {
         const bool picked = static_cast<int>(i) == m_selected;
-        cap(out, at(i), picked ? 9 : 7, 3, l.accent, !editable() ? 0 : picked ? 0.8 : 0.3);
+        const Point q = at(i);
+        const double r = picked ? 9 : 7, halo = !editable() ? 0 : picked ? 0.8 : 0.3;
+        const int curve = i + 1 < keys.size() ? keys[i].curve : 0;
+        if (curve != core::timeline::kBezier && curve != core::timeline::kHold) {
+            cap(out, q, r, 3, l.accent, halo);
+            continue;
+        }
+        // a diamond starts a Bézier segment, a square a held value
+        if (halo > 0) out.fillCircle(q, r * 1.9, Paint::radial(q, r * 1.9, l.accent.alpha(0.8 * halo), l.accent.alpha(0)));
+        const std::vector<Point> shape =
+            curve == core::timeline::kBezier
+                ? std::vector<Point>{{q.x, q.y - r - 1}, {q.x + r + 1, q.y}, {q.x, q.y + r + 1}, {q.x - r - 1, q.y}, {q.x, q.y - r - 1}}
+                : std::vector<Point>{{q.x - r + 1, q.y - r + 1}, {q.x + r - 1, q.y - r + 1}, {q.x + r - 1, q.y + r - 1},
+                                     {q.x - r + 1, q.y + r - 1}, {q.x - r + 1, q.y - r + 1}};
+        out.polygon(shape, Color::rgb(0xf2f2f5));
+        out.polyline(shape, 2.5, l.accent);
     }
 }
 

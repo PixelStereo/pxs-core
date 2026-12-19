@@ -105,18 +105,23 @@ private:
 };
 
 // A curve drawn by its keys, t and v in 0..1, read as timelines read it. A drag moves a key (the ends only up and down), a press
-// on an empty place adds one, a double click removes one.
+// on an empty place adds one (with the curve of the segment it splits), a double click removes one. A Bézier segment shows its two
+// handles: a dragged one turns the other one of its key with it (the curve stays smooth there) unless Alt; a double click on a
+// handle makes its key's handles automatic again.
 class CurveEditor : public Control
 {
 public:
-    static constexpr double kReach = 28;
+    static constexpr double kReach = 28, kHandleReach = 22;
 
     std::string label;
     std::vector<core::timeline::Key> keys = straight(); // a line from (0, 0) to (1, 1)
 
     int selected() const { return m_selected; }
     Point at(std::size_t key) const;
-    bool setCurve(int curve); // from the selected key to the next
+    bool setCurve(int curve); // from the selected key to the next: an easing (0 to 5), kBezier or kHold
+    bool automaticHandles();  // of the selected key
+    // The handle towards the next key (out) or from the previous one, where it is drawn; empty when that segment is no Bézier
+    std::optional<Point> handleAt(std::size_t key, bool out) const;
 
     bool press(Point p, Modifiers m = {}) override;
     bool move(Point p, Modifiers m = {}) override;
@@ -134,8 +139,12 @@ private:
     void restore() override;
     int nearest(Point p) const;
     void place(int key, double t, double v);
+    void dragHandle(Point p, bool alone);
+    int handleUnder(Point p, bool *out) const; // the key whose handle is there, -1: none closer than a key
     std::vector<core::timeline::Key> m_before;
     int m_selected = -1;
+    int m_handle = -1; // the key whose handle is in the hand
+    bool m_out = false;
 };
 
 } // namespace pxs::ui
