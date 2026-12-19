@@ -288,6 +288,7 @@ int main(int argc, char **argv)
                     if (k == SDLK_UP) focus->key(Key::Up, m);
                     if (k == SDLK_DOWN) focus->key(Key::Down, m);
                     if (k == SDLK_HOME) focus->key(Key::Reset, m);
+                    if ((k == SDLK_RETURN || k == SDLK_SPACE) && !e.key.repeat) focus->key(Key::Activate, m);
                     if (k == SDLK_ESCAPE && focus->key(Key::Escape, m)) held.erase(0);
                 }
                 break;

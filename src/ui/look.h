@@ -3,6 +3,7 @@
 #include <pxs/ui/controls.h>
 
 #include <cmath>
+#include <string>
 
 namespace pxs::ui {
 
@@ -76,6 +77,23 @@ inline void handle(DrawList &out, Point c, double r, const Look &l)
     circleShadow(out, c, r, t.shadow, 1);
     out.fillCircle(c, r, Paint::linear({c.x, c.y - r}, {c.x, c.y + r}, kWhite, Color::rgb(0xc4c9cf)));
     out.arc(c, r - 0.5, kPi * 1.15, kPi * 0.7, 1, kWhite);
+}
+
+inline void caption(DrawList &out, const Look &l, Rect bounds, const std::string &label)
+{
+    out.text({bounds.x + 2, bounds.y, bounds.w - 4, 16}, label, l.theme.caption, l.muted, Align::Left, Weight::Bold);
+}
+
+// The surface a control is drawn on
+inline void slab(DrawList &out, const Look &l, Rect r, double radius)
+{
+    const Theme &t = l.theme;
+    out.fillRect(r, radius, Paint::linear({r.x, r.y}, {r.x, r.bottom()}, t.dark.mix(t.base, 0.2), t.base.mix(t.button, 0.5)));
+}
+
+inline void rim(DrawList &out, const Look &l, const Control &c, Rect r, double radius)
+{
+    out.strokeRect(r.inset(0.5), radius, 1, c.focused ? l.accent : l.theme.light.alpha(0.8));
 }
 
 } // namespace pxs::ui

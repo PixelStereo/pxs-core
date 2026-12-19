@@ -1,5 +1,7 @@
 #include "gallery.h"
 
+#include <pxs/ui/choices.h>
+
 #include <cmath>
 
 using namespace pxs::ui;
@@ -149,6 +151,55 @@ Page values()
     return page;
 }
 
+// Switches, choices, buttons and words
+Page choices()
+{
+    Page page;
+    page.title = "Choices";
+    page.panels = {{{16, 16, 360, 248}, "Switches and buttons"}, {{384, 16, 360, 248}, "Choices"},
+                   {{16, 276, 728, 228}, "Text"}};
+
+    const auto toggle = [&](Rect r, const char *name, double v) {
+        auto &t = page.add<Toggle>(r);
+        t.label = name;
+        number(t.value, 0, 1, v, 0, "");
+    };
+    toggle({32, 44, 156, 64}, "SWITCH", 1);
+    toggle({204, 44, 156, 64}, "SWITCH", 0);
+    const auto button = [&](Rect r, const char *name, bool tap) {
+        auto &b = page.add<PushButton>(r);
+        b.label = name;
+        b.tap = tap;
+        number(b.value, 0, 1, 0, 0, "");
+    };
+    button({32, 128, 156, 120}, "HOLD", false);
+    button({204, 128, 156, 120}, "TAP", true);
+
+    const auto buttons = [&](Rect r, const char *name, std::vector<std::string> names, int chosen) {
+        auto &c = page.add<ChoiceButtons>(r);
+        c.label = name;
+        number(c.value, 0, static_cast<double>(names.size() - 1), chosen, 0, "");
+        c.choices = std::move(names);
+    };
+    buttons({400, 44, 328, 64}, "BUTTONS", {"Sine", "Tri", "Saw", "Square"}, 1);
+    buttons({400, 116, 328, 94}, "TWO ROWS",
+            {"Normal", "Add", "Multiply", "Screen", "Overlay", "Darken", "Lighten", "Difference"}, 3);
+    auto &menu = page.add<ChoiceMenu>({400, 216, 328, 40});
+    menu.label.clear();
+    menu.choices = {"Linear", "Ease in", "Ease out"};
+    number(menu.value, 0, 2, 0, 0, "");
+    menu.onRequest = [&menu](Request) { menu.choose((menu.selected() + 1) % 3); }; // no sheet here: the next one
+
+    auto &field = page.add<TextBox>({32, 304, 696, 90});
+    field.label = "FIELD";
+    field.text = "Click to type. A field wraps its words on as many as three lines.";
+    auto &words = page.add<TextBox>({32, 410, 696, 80});
+    words.label = "READOUT";
+    words.field = false;
+    words.text = "layer.1 / opacity";
+    return page;
+}
+
 } // namespace
 
 std::vector<Page> makePages()
@@ -156,5 +207,6 @@ std::vector<Page> makePages()
     std::vector<Page> pages;
     pages.push_back(basics());
     pages.push_back(values());
+    pages.push_back(choices());
     return pages;
 }

@@ -1,4 +1,5 @@
 // The widgets of OSCQontrol's pages, without a window.
+#include <pxs/ui/choices.h>
 #include <pxs/ui/values.h>
 
 #include "check.h"
@@ -150,6 +151,99 @@ void testViews()
     checkPaint(r);
 }
 
+void testToggleAndChoices()
+{
+    Toggle t;
+    t.value.setRange(0, 1);
+    t.setBounds({0, 0, 160, 44});
+    std::string trace;
+    record(t, trace);
+    CHECK(t.press({80, 20}));
+    CHECK(t.on());
+    CHECK(t.press({80, 20}));
+    CHECK(!t.on());
+    CHECK_EQ(trace, std::string("BUEBUE"));
+    checkPaint(t);
+
+    ChoiceButtons c;
+    c.choices = {"A", "B", "C", "D", "E"};
+    c.value.setRange(0, 4);
+    c.setBounds({0, 0, 300, 44}); // 60 each: one row
+    CHECK(near(c.rects()[4].y, c.rects()[0].y));
+    CHECK(c.press(c.rects()[2].center()));
+    CHECK_EQ(c.selected(), 2);
+    CHECK(!c.isEditing());
+    c.setBounds({0, 0, 160, 60}); // 32 each: two a row, three rows, scrolled
+    CHECK(near(c.rects()[2].x, c.rects()[0].x));
+    const double top = c.rects()[0].y;
+    CHECK(c.press({20, 50}));
+    c.move({20, 10});
+    c.release();
+    CHECK(c.rects()[0].y < top);
+    CHECK_EQ(c.selected(), 2); // a drag chooses nothing
+    CHECK(c.key(Key::Right));
+    CHECK_EQ(c.selected(), 3);
+    checkPaint(c);
+
+    ChoiceMenu m;
+    m.choices = {"Sine", "Saw"};
+    m.value.setRange(0, 1);
+    m.setBounds({0, 0, 160, 40});
+    int asked = 0;
+    m.onRequest = [&](Request r) { asked += r == Request::Menu; };
+    CHECK(m.press({80, 20}));
+    CHECK_EQ(asked, 1);
+    CHECK(m.choose(1));
+    CHECK(!m.choose(2));
+    CHECK_EQ(m.selected(), 1);
+    checkPaint(m);
+}
+
+void testButtonAndText()
+{
+    PushButton b;
+    b.value.setRange(0, 1);
+    b.setBounds({0, 0, 80, 60});
+    std::string trace;
+    record(b, trace);
+    CHECK(b.press({40, 30}));
+    CHECK(b.down());
+    CHECK(b.release());
+    CHECK(!b.down());
+    CHECK_EQ(trace, std::string("BUUE"));
+    b.tap = true;
+    b.press({40, 30});
+    b.release();
+    CHECK(b.down());
+    CHECK(b.animating());
+    CHECK(!b.tick(0.05));
+    CHECK(b.tick(0.05));
+    CHECK(!b.down());
+    trace.clear();
+    b.press({40, 30});
+    b.release();
+    b.press({40, 30}); // again before it came up: two presses
+    CHECK_EQ(trace, std::string("BUUEBU"));
+    b.cancel();
+    CHECK(!b.down());
+    CHECK(!b.animating());
+    checkPaint(b);
+
+    TextBox x;
+    x.setBounds({0, 0, 200, 60});
+    std::string got;
+    x.onText = [&](const std::string &w) { got = w; };
+    CHECK(x.cursor({100, 30}) == Cursor::Text);
+    CHECK(x.commitText("caf\xC3\xA9"));
+    CHECK_EQ(got, std::string("caf\xC3\xA9"));
+    x.commitText(std::string(TextBox::kMax - 1, 'a') + "\xC3\xA9");
+    CHECK_EQ(x.text.size(), TextBox::kMax - 1);
+    checkPaint(x);
+    x.field = false;
+    CHECK(!x.commitText("no"));
+    checkPaint(x);
+}
+
 } // namespace
 
 int main()
@@ -157,5 +251,7 @@ int main()
     testFader();
     testStepper();
     testViews();
+    testToggleAndChoices();
+    testButtonAndText();
     return pxs_test::finish("ui_widgets");
 }

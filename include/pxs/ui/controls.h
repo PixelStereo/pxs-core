@@ -18,7 +18,7 @@ struct Modifiers {
     int pointer = 0;   // which finger or button: several play a control at once
 };
 
-enum class Key { Left, Right, Up, Down, Reset, Escape };
+enum class Key { Left, Right, Up, Down, Reset, Escape, Activate };
 
 // One gesture is Begin, any number of Update, then End or Cancel: an application's undo step
 enum class Edit { Begin, Update, End, Cancel };
@@ -109,6 +109,7 @@ protected:
     // During a gesture, from the pointer that began it; a control no longer editable cancels it
     bool movable(Point p, int pointer = 0);
     void begin(int pointer = 0);
+    int pointer() const { return m_pointer; }
     void instant(const std::function<void()> &change); // a whole gesture at once: a key, a tap, a choice
     void haptic(Haptic h) const
     {

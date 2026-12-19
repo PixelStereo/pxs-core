@@ -24,23 +24,6 @@ int arrow(Key k)
     return k == Key::Down || k == Key::Left ? -1 : 0;
 }
 
-void caption(DrawList &out, const Look &l, Rect bounds, const std::string &label)
-{
-    out.text({bounds.x + 2, bounds.y, bounds.w - 4, 16}, label, l.theme.caption, l.muted, Align::Left, Weight::Bold);
-}
-
-// The surface a control is drawn on
-void slab(DrawList &out, const Look &l, Rect r, double radius)
-{
-    const Theme &t = l.theme;
-    out.fillRect(r, radius, Paint::linear({r.x, r.y}, {r.x, r.bottom()}, t.dark.mix(t.base, 0.2), t.base.mix(t.button, 0.5)));
-}
-
-void rim(DrawList &out, const Look &l, const Control &c, Rect r, double radius)
-{
-    out.strokeRect(r.inset(0.5), radius, 1, c.focused ? l.accent : l.theme.light.alpha(0.8));
-}
-
 // What a fader or a meter has filled, brighter towards its edge, and the edge itself as a line of light
 void filled(DrawList &out, const Look &l, Rect r, double radius, double t, bool vertical, double halo)
 {
