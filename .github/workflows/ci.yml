@@ -195,7 +195,7 @@ jobs:
           fetch-depth: 0 # the version is the tag
       - run: sudo apt-get install -y --no-install-recommends clang-tidy-18
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - run: ls src/*.cpp src/net/*.cpp src/c/*.cpp | grep -v '^src/audio.cpp$' | xargs -P"$(nproc)" -n4 clang-tidy-18 -p build --quiet
+      - run: ls src/*.cpp src/net/*.cpp src/c/*.cpp src/ui/*.cpp | grep -v '^src/audio.cpp$' | xargs -P"$(nproc)" -n4 clang-tidy-18 -p build --quiet
 
   # What the tests run of the library (not the fuzzers): the total may not fall under 90 %.
   coverage:
