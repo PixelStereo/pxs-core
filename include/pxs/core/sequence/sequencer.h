@@ -98,6 +98,8 @@ public:
     Sequencer &operator=(const Sequencer &) = delete;
 
     // ---- what the show keeps: the sequences and the timing profiles
+    // Changes only on wholesale replacement, including clear and import.
+    std::uint64_t documentRevision() const { return m_documentRevision; }
     const Document &document() const { return m_document; }
     // Replaces everything (the profiles too), stopping what is on its way; the playheads start again. `current`: the sequence selected
     void setDocument(Document document, int current = 0);
@@ -212,6 +214,7 @@ private:
 
     Host &m_host;
     Document m_document;
+    std::uint64_t m_documentRevision = 0;
     int m_current = -1;
     std::vector<int> m_positions; // the playhead of each sequence (not saved)
     std::map<std::uint64_t, std::uint64_t> m_loadedNext; // sequence id -> the step GO plays next (Load as Next), by its runtime id

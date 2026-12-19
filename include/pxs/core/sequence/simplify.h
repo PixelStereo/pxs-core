@@ -57,7 +57,7 @@ std::vector<ValueDelta<Value>> differences(const std::vector<Value> &first, cons
 
 inline bool staticRecall(const Step &step)
 {
-    return !step.timeline && !step.sequence && step.actions.empty()
+    return !step.timeline && !step.sequence && step.actions.empty() && step.fade.isDefault()
         && step.presetOverrides.values.empty() && step.presetOverrides.actions.empty()
         && step.presetOverrides.animations.empty() && step.presetOverrides.rewind.empty()
         && step.presetOverrides.times.empty() && step.presetOverrides.delays.empty() && step.presetOverrides.curves.empty()

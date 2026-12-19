@@ -18,6 +18,7 @@ struct Address {
 };
 
 enum class Mode { Parallel, Replace, After };
+// Queue retains one pending launch per rule. The latest accepted cause wins.
 enum class Retrigger { Ignore, Restart, Queue };
 enum class Edge { Rising, Falling };
 enum class State { Missing, Stopped, Paused, Playing };
@@ -30,6 +31,7 @@ struct Rule {
     Mode mode = Mode::Parallel;
     Retrigger retrigger = Retrigger::Ignore;
     Edge edge = Edge::Rising;
+    bool operator==(const Rule &) const = default;
 };
 
 struct Decision {
@@ -50,6 +52,9 @@ public:
     using Status = std::function<State(Id)>;
     using Dispatch = std::function<void(const Decision &)>;
 
+    // Callbacks may replace rules or reset the graph. That ends the current pass.
+    // Identical rules retain their runtime. Use reset() for a new session.
+    bool waiting(std::size_t index) const { return index < m_runtime.size() && m_runtime[index].waiting; }
     void setRules(std::vector<Rule> rules);
     void reset();
     void cancelWaiting();
@@ -67,6 +72,7 @@ private:
 
     bool accept(std::size_t index, Time now, Id cause, const Status &status, const Dispatch &dispatch);
     void launch(std::size_t index, Id cause, const Status &status, const Dispatch &dispatch);
+    Id m_revision = 0;
     std::vector<Rule> m_rules;
     std::vector<Runtime> m_runtime;
 };
@@ -84,6 +90,7 @@ public:
     bool append(Sample sample);
     void clear();
     void rewind() { m_cursor = 0; }
+    // Borrowed view, valid until the next append, clear or destruction.
     std::span<const Sample> due(Time offset);
     bool finished() const { return m_cursor == m_samples.size(); }
     const std::vector<Sample> &samples() const { return m_samples; }
