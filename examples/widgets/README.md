@@ -1,6 +1,14 @@
 # pxs::ui and its gallery
 
-`pxs-core::ui` holds widgets without a toolkit (`include/pxs/ui`): RangeKnob, Slider, XYPad.
+`pxs-core::ui` holds widgets without a toolkit (`include/pxs/ui`). The gallery shows them on four pages (keys 1 to 4).
+
+| Header | Widgets |
+|---|---|
+| `controls.h` | RangeKnob (also an encoder: `valueInside`), Slider, XYPad |
+| `values.h` | Fader (slab or slim, lying or standing), Stepper, Readout, Meter, Graph, Led, Section |
+| `choices.h` | Toggle, ChoiceButtons, ChoiceMenu, PushButton (hold or tap), TextBox |
+| `multi.h` | PointsPad, MultiSlider, AdsrEditor, CurveEditor |
+| `color.h` | ColorSwatch, ColorPicker |
 
 ## Build and run
 
@@ -10,7 +18,7 @@ Needs SDL3 and cairo (`brew install sdl3 cairo`). Only this demo depends on them
 cmake -S . -B build-ui -DPXS_CORE_BUILD_WIDGETS_DEMO=ON
 cmake --build build-ui --target pxs_example_widgets
 ./build-ui/examples/widgets/pxs_example_widgets
-./build-ui/examples/widgets/pxs_example_widgets --png gallery.png --scale 2 [--light] [--disabled]
+./build-ui/examples/widgets/pxs_example_widgets --png gallery.png [--page n] --scale 2 [--light] [--disabled]
 ```
 
 ## The boundary
@@ -24,19 +32,28 @@ cmake --build build-ui --target pxs_example_widgets
 
 A `Text` command never leaves its rect: the painter elides a label, and draws a value (`whole`) smaller.
 
+The host also:
+
+- gives each finger or button its own `Modifiers::pointer`;
+- calls `tick(seconds)` at each frame, and keeps drawing while `animating()` (a held stepper, a tap, a flash, a meter);
+- opens what `onRequest` asks for (a menu, the colour sheet, a text entry) and answers with `choose` or `commitText`;
+- makes `onHaptic` felt, where the device can.
+
+`PointsPad` is one gesture from the first finger down to the last up; `changed()` and `onBallUp` say which ball.
+
 A widget holds its value, or reads and writes it through `Number::binding`. `onEdit` brackets each gesture (`Begin`,
 `Update`, `End` or `Cancel`), which is the application's undo step. Writes from outside (`setValue`) are never signalled.
 
 ## Cost
 
-The gallery's page (9 widgets, 1520 x 1040 pixels) takes about 6 ms to draw with cairo on an Apple Silicon Mac, a knob
+The first page (9 widgets, 1520 x 1040 pixels) takes about 6 ms to draw with cairo on an Apple Silicon Mac, a knob
 about 0.6 ms: the baseline to compare against.
 
 ## A new widget
 
-1. Its tests in `test/ui_test.cpp`: input trace in, values and gestures out.
-2. A `Control` in `include/pxs/ui/controls.h`: input in `controls.cpp`, drawing in `paint.cpp`.
-3. An instance in the gallery (`main.cpp`).
+1. Its tests in `test/ui_test.cpp` or `test/ui_widgets_test.cpp`: input trace in, values and gestures out.
+2. A `Control` in `include/pxs/ui`, its input and drawing in `src/ui` (`look.h` holds what the drawings share).
+3. An instance in the gallery (`gallery.cpp`).
 
 ## Differences from pxs-qt
 

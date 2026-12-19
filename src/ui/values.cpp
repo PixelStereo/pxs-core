@@ -24,24 +24,6 @@ int arrow(Key k)
     return k == Key::Down || k == Key::Left ? -1 : 0;
 }
 
-// What a fader or a meter has filled, brighter towards its edge, and the edge itself as a line of light
-void filled(DrawList &out, const Look &l, Rect r, double radius, double t, bool vertical, double halo)
-{
-    out.pushClip(r, radius);
-    const Rect fill = vertical ? Rect{r.x, r.bottom() - r.h * t, r.w, r.h * t} : Rect{r.x, r.y, r.w * t, r.h};
-    const Point from = vertical ? Point{r.x, r.bottom()} : Point{r.x, r.y};
-    const Point to = vertical ? Point{r.x, r.y} : Point{r.right(), r.y};
-    out.fillRect(fill, 0, Paint::linear(from, to, l.accent.alpha(0.14), l.accent.alpha(0.55)));
-    if (t > 0.003) {
-        const Point a = vertical ? Point{r.x, fill.y} : Point{fill.right(), r.y};
-        const Point b = vertical ? Point{r.right(), fill.y} : Point{fill.right(), r.bottom()};
-        out.line(a, b, 10, l.accent.alpha(0.14 * halo));
-        out.line(a, b, 6, l.accent.alpha(0.28 * halo));
-        out.line(a, b, 2.5, l.accent.mix(kWhite, 0.2));
-    }
-    out.popClip();
-}
-
 } // namespace
 
 // --- Fader
@@ -321,6 +303,18 @@ void Graph::paint(const Theme &theme, DrawList &out) const
         out.popClip();
     }
     rim(out, l, *this, b, 10);
+}
+
+void Section::paint(const Theme &theme, DrawList &out) const
+{
+    const Look l = look(theme, *this);
+    const Rect b = bounds();
+    if (b.w < 8 || b.h < 14) return;
+    std::string name = label;
+    for (char &c : name) // ASCII only: other letters stay as they are
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    out.text({b.x + 2, b.y, b.w - 4, b.h - 4}, std::move(name), theme.caption + 1, l.muted, Align::Left, Weight::Bold);
+    out.line({b.x, b.bottom() - 1}, {b.right(), b.bottom() - 1}, 1, theme.light);
 }
 
 bool Led::tick(double dt)

@@ -206,6 +206,7 @@ public:
     XYPad();
     std::string label;
     Number x, y;
+    double inset = 12; // between the edge and the ends of the travel
 
     Rect areaRect() const;
 

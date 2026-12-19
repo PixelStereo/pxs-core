@@ -115,6 +115,15 @@ private:
     double m_due = 0;
 };
 
+// The header of a group of tiles: its name in capitals over a line
+class Section : public Control
+{
+public:
+    std::string label;
+
+    void paint(const Theme &theme, DrawList &out) const override;
+};
+
 // Lit while its value is half or more; flash() lights it for a moment (a signal that carries no value)
 class Led : public Control
 {

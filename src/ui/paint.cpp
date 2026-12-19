@@ -129,7 +129,7 @@ void XYPad::paint(const Theme &theme, DrawList &out) const
     rectShadow(out, a, t.radius + 2, t.shadow, 0.8);
     out.fillRect(a, t.radius + 2, Paint::linear({a.x, a.y}, {a.x, a.bottom()}, t.dark.mix(t.base, 0.25), t.base));
 
-    const Rect in = a.inset(12);
+    const Rect in = a.inset(inset);
     const Point at{in.x + x.toTravel(x.value()) * in.w, in.bottom() - y.toTravel(y.value()) * in.h};
 
     // A pool of light around the point

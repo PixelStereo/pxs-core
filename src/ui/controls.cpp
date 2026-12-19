@@ -365,7 +365,7 @@ Rect XYPad::areaRect() const
 
 void XYPad::drag(Point p)
 {
-    const Rect a = areaRect().inset(12);
+    const Rect a = areaRect().inset(inset);
     bool changed = x.edit(x.fromTravel((p.x - a.x) / std::max(1., a.w)));
     changed = y.edit(y.fromTravel((a.bottom() - p.y) / std::max(1., a.h))) || changed;
     if (changed) update();

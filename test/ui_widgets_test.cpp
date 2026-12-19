@@ -1,5 +1,7 @@
 // The widgets of OSCQontrol's pages, without a window.
 #include <pxs/ui/choices.h>
+#include <pxs/ui/color.h>
+#include <pxs/ui/multi.h>
 #include <pxs/ui/values.h>
 
 #include "check.h"
@@ -145,6 +147,11 @@ void testViews()
     CHECK(l.lit());
     checkPaint(l);
 
+    Section s;
+    s.label = "mix";
+    s.setBounds({0, 0, 200, 24});
+    checkPaint(s);
+
     Readout r;
     r.setBounds({0, 0, 120, 50});
     r.text = "Sine";
@@ -244,6 +251,130 @@ void testButtonAndText()
     checkPaint(x);
 }
 
+void testPoints()
+{
+    PointsPad p;
+    p.balls.resize(2);
+    p.balls[0].x = 0.25;
+    p.balls[1].x = 0.75;
+    p.setBounds({0, 0, 100, 100});
+    std::string trace;
+    record(p, trace);
+    std::vector<std::size_t> up;
+    p.onBallUp = [&](std::size_t i) { up.push_back(i); };
+    CHECK(p.press({20, 50}, {false, false, 1}));
+    CHECK(p.press({30, 50}, {false, false, 2})); // nearest is taken: the other one
+    CHECK(!p.press({50, 50}, {false, false, 3}));
+    CHECK(p.held(0) && p.held(1));
+    p.set(0, 0.9, 0.9); // in a hand: stays
+    CHECK(near(p.balls[0].x, 0.2));
+    p.move({60, 10}, {false, false, 2});
+    CHECK(near(p.balls[1].x, 0.6) && near(p.balls[1].y, 0.9));
+    CHECK_EQ(p.changed(), 1U);
+    CHECK(p.release({false, false, 1}));
+    CHECK(p.isEditing());
+    CHECK(p.release({false, false, 2}));
+    CHECK(!p.isEditing());
+    CHECK_EQ(up.size(), 2U);
+    CHECK_EQ(trace.front(), 'B');
+    CHECK_EQ(trace.back(), 'E');
+    p.press({20, 50}, {false, false, 1});
+    p.press({60, 10}, {false, false, 2});
+    p.move({0, 0}, {false, false, 2});
+    CHECK(p.cancel());
+    CHECK(near(p.balls[1].x, 0.6));
+    CHECK(!p.held(0));
+    checkPaint(p);
+}
+
+void testMultiAndAdsr()
+{
+    MultiSlider m;
+    m.values.assign(4, 0);
+    m.setBounds({0, 0, 409, 100}); // bars of 100
+    CHECK(m.press({50, 100}));
+    CHECK(near(m.values[0], 0));
+    m.move({350, 0}); // drawn across: each bar on the way
+    CHECK(near(m.values[1], 0.33) && near(m.values[2], 0.67) && near(m.values[3], 1));
+    m.cancel();
+    CHECK(near(m.values[3], 0));
+    CHECK(m.key(Key::Up));
+    CHECK(m.values[m.current()] > 0);
+    checkPaint(m);
+    m.horizontal = true;
+    checkPaint(m);
+
+    AdsrEditor e;
+    e.setBounds({0, 0, 332, 152});
+    const std::array<double, 4> before = e.values;
+    CHECK(!e.press({160, 140})); // out of reach of any handle
+    CHECK(e.press(e.handles()[2]));
+    e.move({e.handles()[2].x, -50});
+    CHECK(near(e.values[2], 1));
+    e.cancel();
+    CHECK(e.values == before);
+    e.press(e.handles()[0]);
+    e.move({1000, 20});
+    CHECK(near(e.values[0], 2));
+    e.release();
+    checkPaint(e);
+}
+
+void testCurve()
+{
+    CurveEditor c;
+    c.setBounds({0, 0, 100, 100});
+    CHECK(c.press({50, 20}));
+    CHECK_EQ(c.keys.size(), 3U);
+    CHECK_EQ(c.selected(), 1);
+    CHECK(near(c.keys[1].t, 0.5) && near(c.keys[1].v, 0.8));
+    c.move({200, 100});
+    CHECK(near(c.keys[1].t, 0.99) && near(c.keys[1].v, 0));
+    c.release();
+    CHECK(c.setCurve(pxs::core::timeline::kHold));
+    checkPaint(c);
+    CHECK(!c.doubleClick({0, 100})); // the ends stay
+    CHECK(c.doubleClick(c.at(1)));
+    CHECK_EQ(c.keys.size(), 2U);
+    c.press({50, 50});
+    c.cancel();
+    CHECK_EQ(c.keys.size(), 2U);
+}
+
+void testColor()
+{
+    for (const Rgb c : {Rgb{1, 0, 0}, Rgb{0, 1, 0}, Rgb{0, 0, 1}, Rgb{0.2, 0.7, 0.4}, Rgb{1, 1, 1}, Rgb{0, 0, 0}}) {
+        const Rgb back = toRgb(toHsv(c));
+        CHECK(near(back.r, c.r) && near(back.g, c.g) && near(back.b, c.b));
+    }
+    CHECK_EQ(toHex({1, 0.5, 0}), std::string("#FF8000"));
+    CHECK(hueColor(0) == Color::rgb(0x52c9e0));
+
+    ColorPicker p;
+    p.setBounds({0, 0, 200, 240});
+    p.setValue({0, 0, 1});
+    p.setValue({0.5, 0.5, 0.5}); // a grey keeps the hue
+    CHECK(near(p.hsv().h, 2. / 3));
+    p.setValue({0, 0, 1});
+    CHECK(p.press({p.squareRect().x, p.squareRect().y}));
+    CHECK(near(p.value().r, 1) && near(p.value().b, 1));
+    p.cancel();
+    CHECK(near(p.value().r, 0));
+    CHECK(p.press(p.hueRect().center()));
+    CHECK(near(p.hsv().h, 0.5));
+    p.release();
+    checkPaint(p);
+
+    ColorSwatch s;
+    s.setBounds({0, 0, 100, 60});
+    int asked = 0;
+    s.onRequest = [&](Request r) { asked += r == Request::ColorSheet; };
+    CHECK(s.press({50, 30}));
+    CHECK_EQ(asked, 1);
+    CHECK(s.choose({1, 0, 0}));
+    checkPaint(s);
+}
+
 } // namespace
 
 int main()
@@ -253,5 +384,9 @@ int main()
     testViews();
     testToggleAndChoices();
     testButtonAndText();
+    testPoints();
+    testMultiAndAdsr();
+    testCurve();
+    testColor();
     return pxs_test::finish("ui_widgets");
 }

@@ -1,6 +1,8 @@
 #include "gallery.h"
 
 #include <pxs/ui/choices.h>
+#include <pxs/ui/color.h>
+#include <pxs/ui/multi.h>
 
 #include <cmath>
 
@@ -200,6 +202,43 @@ Page choices()
     return page;
 }
 
+// The widgets played with several fingers or several numbers
+Page multi()
+{
+    Page page;
+    page.title = "Multi";
+    page.panels = {{{16, 16, 240, 248}, "Balls"}, {{264, 16, 240, 248}, "Multi-slider"}, {{512, 16, 232, 248}, "Color"},
+                   {{16, 276, 360, 228}, "Envelope"}, {{384, 276, 360, 228}, "Curve"}};
+
+    auto &balls = page.add<PointsPad>({32, 44, 208, 204});
+    balls.balls.resize(4);
+    const double at[4][2] = {{0.25, 0.7}, {0.7, 0.8}, {0.4, 0.3}, {0.75, 0.35}};
+    for (std::size_t i = 0; i < 4; ++i) {
+        balls.balls[i].x = at[i][0];
+        balls.balls[i].y = at[i][1];
+    }
+    auto &bars = page.add<MultiSlider>({280, 44, 208, 204});
+    bars.values = {0.2, 0.45, 0.7, 0.9, 0.75, 0.5, 0.35, 0.6};
+
+    auto &swatch = page.add<ColorSwatch>({528, 44, 200, 34});
+    swatch.value = {0.83, 0.42, 1};
+    auto &picker = page.add<ColorPicker>({528, 90, 200, 160});
+    picker.setValue(swatch.value);
+    picker.onEdit = [&swatch, &picker](Edit) { swatch.value = picker.value(); };
+    swatch.onRequest = [&picker](Request) { picker.focused = true; }; // the sheet is already here
+
+    page.add<AdsrEditor>({32, 304, 328, 184});
+    auto &curve = page.add<CurveEditor>({400, 304, 328, 184});
+    const double keys[4][3] = {{0, 0, 3}, {0.4, 0.75, 0}, {0.65, 0.45, 2}, {1, 1, 0}};
+    curve.keys.assign(4, {});
+    for (std::size_t i = 0; i < 4; ++i) {
+        curve.keys[i].t = keys[i][0];
+        curve.keys[i].v = keys[i][1];
+        curve.keys[i].curve = static_cast<int>(keys[i][2]);
+    }
+    return page;
+}
+
 } // namespace
 
 std::vector<Page> makePages()
@@ -208,5 +247,6 @@ std::vector<Page> makePages()
     pages.push_back(basics());
     pages.push_back(values());
     pages.push_back(choices());
+    pages.push_back(multi());
     return pages;
 }

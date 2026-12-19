@@ -96,4 +96,22 @@ inline void rim(DrawList &out, const Look &l, const Control &c, Rect r, double r
     out.strokeRect(r.inset(0.5), radius, 1, c.focused ? l.accent : l.theme.light.alpha(0.8));
 }
 
+// What a fader or a meter has filled, brighter towards its edge, and the edge itself as a line of light
+inline void filled(DrawList &out, const Look &l, Rect r, double radius, double t, bool vertical, double halo)
+{
+    out.pushClip(r, radius);
+    const Rect fill = vertical ? Rect{r.x, r.bottom() - r.h * t, r.w, r.h * t} : Rect{r.x, r.y, r.w * t, r.h};
+    const Point from = vertical ? Point{r.x, r.bottom()} : Point{r.x, r.y};
+    const Point to = vertical ? Point{r.x, r.y} : Point{r.right(), r.y};
+    out.fillRect(fill, 0, Paint::linear(from, to, l.accent.alpha(0.14), l.accent.alpha(0.55)));
+    if (t > 0.003) {
+        const Point a = vertical ? Point{r.x, fill.y} : Point{fill.right(), r.y};
+        const Point b = vertical ? Point{r.right(), fill.y} : Point{fill.right(), r.bottom()};
+        out.line(a, b, 10, l.accent.alpha(0.14 * halo));
+        out.line(a, b, 6, l.accent.alpha(0.28 * halo));
+        out.line(a, b, 2.5, l.accent.mix(kWhite, 0.2));
+    }
+    out.popClip();
+}
+
 } // namespace pxs::ui
