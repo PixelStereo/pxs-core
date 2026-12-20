@@ -3,6 +3,15 @@
 A proposal, to be agreed before the adapters are written: who owns a value, how a control of `core::controls` becomes a widget, and
 how Flutter paints. What the code does today is said as such; the rest is not written yet.
 
+## What exists
+
+- `ui::Surface::remove`.
+- The Qt host: `pxs::coreui` in pxs-qt (`SurfaceWidget`, `ControlWidget<T>`, `KnobWidget`).
+- The C interface, `pxs_ui_*` in `pxs/c/pxs.h`, marked provisional; Dart `PxsUi` in `dart/`; Flutter `PxsUiController` and `PxsUiView` in
+  pxs-flutter. It compares each control's drawing to know which changed.
+- Not done: the measure on a phone that section 3 asks for before the C interface is fixed, the value contract and its driver,
+  `ui_controls`, accessibility.
+
 ## Dependencies
 
 ```
@@ -59,8 +68,7 @@ This driver is the table above, so it is written once, in `pxs-core::controls`:
 - it is exposed in the C interface, and OSCQontrol's `FilterRunner` and the body handling of its `Engine` are removed;
 - routing values to devices, and the clock, stay the application's.
 
-`Surface` also needs, before a C interface fixes it: `remove(control)` (ending the gestures held on it, its focus and its last tap),
-and one way to type a text (`Surface` calls `onType`, so `Request::Text` is never sent, and no key opens a text field).
+`Surface` also needs, before the C interface is fixed: one way to type a text (`Surface` calls `onType`, so `Request::Text` is never sent, and no key opens a text field).
 
 ## 2. From a control to a widget (`ui_controls`)
 

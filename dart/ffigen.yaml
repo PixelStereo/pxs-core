@@ -13,6 +13,7 @@ functions:
   symbol-address:
     include:
       - 'pxs_filter_chain_free' # a NativeFinalizer frees a chain the application forgot
+      - 'pxs_ui_free' # the same for a widget surface
 structs:
   include:
     - 'pxs_.*'

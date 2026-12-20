@@ -19,3 +19,4 @@ export 'src/native.dart' show Pxs, PxsException, Vec;
 export 'src/osc.dart';
 export 'src/remote.dart';
 export 'src/tree.dart';
+export 'src/ui.dart';

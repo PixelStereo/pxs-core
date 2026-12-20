@@ -70,6 +70,9 @@ pxs_core_test(detail pxs-core::websocket)
 target_include_directories(detail_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
 pxs_core_test(c_api pxs-core::c)
+if(TARGET pxs-core::ui)
+    target_compile_definitions(c_api_test PRIVATE PXS_TEST_UI)
+endif()
 
 # The sockets, when they are built: server, client, announcement and discovery on this machine
 if(TARGET pxs-core::net)
