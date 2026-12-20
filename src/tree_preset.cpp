@@ -271,6 +271,15 @@ double Preset::timeAt(const std::string &path, double fadeOverride) const { retu
 double Preset::delayAt(const std::string &path) const { return timing(delays, path, 0.0); }
 int Preset::curveAt(const std::string &path) const { return timing(curves, path, 0); }
 
+std::optional<double> Preset::scalar(const std::string &path) const
+{
+    const auto it = values.find(path);
+    if (it == values.end()) return {};
+    const auto args = jsonbound::parseBounded(it->second);
+    if (!args.is_array() || args.size() != 1 || !args[0].is_number()) return {};
+    return args[0].get<double>();
+}
+
 double Preset::duration() const
 {
     double result = 0;
