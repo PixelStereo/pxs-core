@@ -356,7 +356,8 @@ double Slider::readoutRoom() const { return std::clamp(readoutWidth, 0., std::ma
 
 Rect Slider::trackRect() const
 {
-    return {m_bounds.x, m_bounds.y + m_bounds.h - 18, std::max(0., m_bounds.w - readoutRoom() - 8), 16};
+    // centred under the caption
+    return {m_bounds.x, m_bounds.y + std::max(0., 20 + (m_bounds.h - 36) / 2 - 2), std::max(0., m_bounds.w - readoutRoom() - 8), 16};
 }
 
 Rect Slider::readoutRect() const

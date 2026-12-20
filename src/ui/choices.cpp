@@ -216,6 +216,7 @@ void ChoiceMenu::paint(const Theme &theme, DrawList &out) const
     if (b.w < 40 || b.h < 10) return;
     caption(out, l, m_bounds, label);
     face(out, l, *this, b, std::min(kCorner, b.h / 2), Face::Up, hovered || pressed());
+    if (pressed()) out.strokeRect(b.inset(0.5), std::min(kCorner, b.h / 2), 1.4, l.accent);
     const int i = selected();
     if (i >= 0)
         out.text({b.x + 14, b.y, b.w - 48, b.h}, choices[static_cast<std::size_t>(i)], kWords, l.accent, Align::Left, Weight::Bold);

@@ -111,8 +111,8 @@ inline void slab(DrawList &out, const Look &l, Rect r, double radius)
 // The edge of everything: brighter under the pointer, the accent in the hand
 inline Color edge(const Look &l, const Control &c)
 {
-    if (c.isEditing()) return l.accent.alpha(0.85);
-    return c.hovered && c.enabled && !c.readOnly ? l.theme.muted.alpha(0.8) : l.theme.light.alpha(0.8);
+    if (c.isEditing() || c.pressed()) return l.accent.alpha(0.85);
+    return c.hovered && c.enabled && !c.readOnly ? l.theme.muted.alpha(0.8) : l.theme.light.mix(l.theme.muted, 0.18).alpha(0.85);
 }
 
 inline void rim(DrawList &out, const Look &l, const Control &c, Rect r, double radius)
