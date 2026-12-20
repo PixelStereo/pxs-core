@@ -62,9 +62,14 @@ bool Surface::move(Point p, Modifiers m)
     const auto it = m_grips.find(m.pointer);
     if (it == m_grips.end()) return false;
     Grip &g = it->second;
+    const bool moved = g.moved;
     g.moved = g.moved || distance(g.start, p) > (g.device == Device::Touch ? kTouchSlop : kMouseSlop);
-    // a drag that began on a value is no tap: the control takes it from where it began (an encoder's value is in its dial)
-    if (g.typing && g.moved && g.control->press(g.start, m)) g.typing = false;
+    // a drag that began on a value is no tap: what can be dragged takes it from where it began (an encoder's value is in its
+    // dial). A text field cannot: it takes the press without editing, and is let go of at once
+    if (g.typing && g.moved && !moved && g.control->press(g.start, m)) {
+        g.typing = !g.control->isEditing();
+        if (g.typing) g.control->cancel();
+    }
     if (g.typing || g.spent || g.assist) return false;
     m.fine = m.fine || std::any_of(m_grips.begin(), m_grips.end(),
                                    [&g](const auto &o) { return o.second.assist && o.second.control == g.control; });

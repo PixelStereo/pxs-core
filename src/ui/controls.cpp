@@ -152,7 +152,7 @@ void Number::setRange(double min, double max)
     range.max = max;
     defaultValue = std::clamp(defaultValue, min, max);
     m_value = std::clamp(m_value, min, max);
-    if (step > 0) setStep(step); // the grid starts at min: it may need more decimals
+    if (step > 0) decimals = std::max(decimals, decimalsOf(min)); // the grid starts at min: it may need more decimals
 }
 
 void Number::setStep(double s)

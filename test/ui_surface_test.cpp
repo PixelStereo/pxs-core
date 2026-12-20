@@ -147,6 +147,26 @@ void testDragFromAValue()
     CHECK(near(k.value.value(), 50));
 }
 
+void testNoDragOnATextField()
+{
+    Surface s;
+    TextBox t;
+    t.setBounds({0, 0, 200, 60});
+    int typed = 0, asked = 0;
+    s.onType = [&](Control &) { ++typed; };
+    t.onRequest = [&](Request) { ++asked; };
+    s.add(t);
+    CHECK(s.down({40, 30}, 1, Device::Touch, finger(1)));
+    CHECK(!s.move({70, 30}, finger(1)));
+    CHECK(!s.move({80, 30}, finger(1)));
+    CHECK(s.up({80, 30}, 1.2, finger(1)));
+    CHECK_EQ(typed, 0);
+    CHECK_EQ(asked, 0);
+    tap(s, {40, 30}, 3);
+    CHECK_EQ(typed, 1);
+    CHECK_EQ(asked, 0);
+}
+
 void testFineFinger()
 {
     RangeKnob k;
@@ -280,6 +300,7 @@ int main()
     testDoubleTap();
     testTyping();
     testDragFromAValue();
+    testNoDragOnATextField();
     testFineFinger();
     testSpreadAndWheel();
     testHoverFocusCancel();

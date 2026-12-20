@@ -111,8 +111,8 @@ command in the draw list (a shadow is now 4 to 6 translucent fills), then coarse
 ## Android, apart from the widgets
 
 pxs-flutter declares no Android platform and builds no `libpxs_c.so` for it, OSCQontrol's Android project builds none either, and
-OSCQontrol calls `Pxs.open()` when it starts. Expected: the application fails at launch on Android. Not confirmed on a device or
-from an APK. The fix belongs to pxs-flutter (an `android` platform with `ffiPlugin` and a CMake build like `linux/`), with a CI
+OSCQontrol calls `Pxs.open()`, unguarded, before `runApp`. Expected: the call throws and the application never draws on Android.
+Not confirmed on a device or from an APK. The fix belongs to pxs-flutter (an `android` platform with `ffiPlugin` and a CMake build like `linux/`), with a CI
 step that checks the APK holds the library and, better, starts it.
 
 ## Order
