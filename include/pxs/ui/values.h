@@ -147,4 +147,12 @@ private:
     double m_flash = 0;
 };
 
+// A recall's wall-clock progress. The inset line distinguishes the wait
+// from the active fade, even when the value itself is constant.
+class FadeProgress final : public Control {
+public:
+    double elapsed = 0, delay = 0, duration = 0;
+    void paint(const Theme &theme, DrawList &out) const override;
+};
+
 } // namespace pxs::ui

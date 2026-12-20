@@ -362,4 +362,19 @@ void Led::paint(const Theme &theme, DrawList &out) const
     out.arc(c, r - 2.5, kPi * 1.15, kPi * 0.7, 1.2, kWhite.alpha(on ? 0.6 : 0.15));
 }
 
+void FadeProgress::paint(const Theme &theme, DrawList &out) const
+{
+    const auto r = bounds();
+    if (r.w <= 0 || r.h <= 0) return;
+    const auto wait = std::max(0., delay);
+    const auto total = wait + std::max(0., duration);
+    const auto amount = total > 0 ? std::clamp(std::max(0., elapsed) / total, 0., 1.) : 1.;
+    const double radius = std::min(r.h / 2, 3.);
+    out.fillRect(r, radius, theme.dark);
+    if (amount > 0)
+        out.fillRect({r.x, r.y, r.w * amount, r.h}, radius, elapsed < wait ? theme.secondaryAccent : theme.accent);
+    if (wait > 0 && wait < total)
+        out.fillRect({r.x + (r.w - 1) * wait / total, r.y, 1, r.h}, 0, theme.text);
+}
+
 } // namespace pxs::ui

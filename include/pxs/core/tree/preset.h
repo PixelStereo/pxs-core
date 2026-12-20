@@ -43,7 +43,7 @@ struct Preset {
     double delayAt(const std::string &path) const;
     int curveAt(const std::string &path) const;
     std::string id;
-    Preset resolved(const Preset &overrides, double fadeOverride = -1) const;
+    Preset resolved(const Preset &overrides, double fadeOverride = -1, int curveOverride = -1) const;
     double duration() const;
 
     bool isEmpty() const { return values.empty() && actions.empty(); }
@@ -87,6 +87,18 @@ Preset capture(const Tree &tree, const std::vector<std::string> &only = {}, cons
 RecallResult recall(Tree &tree, const Preset &preset, AnimationStore *animations = nullptr);
 
 // The owner advances this with its show clock. A newer recall replaces only overlapping addresses.
+// One numeric target, for hosts whose live values are outside a Tree.
+// Sample the starting value on the first frame after the delay. Without
+// feedback, send only the target at the end rather than assuming zero.
+struct PresetRamp {
+    double target = 0, delay = 0, duration = 0;
+    int curve = 0;
+    std::optional<double> origin;
+    bool started = false;
+    bool complete(double elapsed) const { return elapsed >= delay + duration; }
+    std::optional<double> sample(double elapsed, std::optional<double> current);
+};
+
 class PresetPlayback {
 public:
     void start(Tree &tree, const Preset &preset, AnimationStore *animations = nullptr);

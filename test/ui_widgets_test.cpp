@@ -531,6 +531,16 @@ void testSectionCapitals()
 
 int main()
 {
+    FadeProgress progress;
+    progress.setBounds({0, 0, 100, 8});
+    progress.delay = 1;
+    progress.duration = 3;
+    progress.elapsed = 2;
+    checkPaint(progress);
+    DrawList bars;
+    progress.paint(graphite(), bars);
+    CHECK_EQ(bars.commands().size(), std::size_t(3));
+    CHECK(near(bars.commands()[1].rect.w, 50));
     testStepGrid();
     testCancelKeepsWhatCameFromOutside();
     testNoChoiceDuringAGesture();
