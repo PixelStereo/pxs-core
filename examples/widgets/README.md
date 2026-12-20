@@ -9,6 +9,7 @@
 | `choices.h` | Toggle, ChoiceButtons, ChoiceMenu, PushButton (hold or tap), TextBox |
 | `multi.h` | PointsPad, MultiSlider, AdsrEditor, CurveEditor |
 | `color.h` | ColorSwatch, ColorPicker |
+| `surface.h` | Surface: what mouse, fingers and keyboard do to them |
 
 ## Build and run
 
@@ -25,16 +26,32 @@ cmake --build build-ui --target pxs_example_widgets
 
 | pxs::ui | The host |
 |---|---|
-| Value, range, skew, snaps, gestures, cancel | Events, translated to `press` / `move` / `release` / `key` |
+| Value, range, skew, snaps, gestures, cancel, double tap, focus | Events, translated to `Surface` calls |
 | Geometry and the drawing, as a `DrawList` | The painter that replays it (`cairo_painter.cpp`) |
 | Formatting and parsing a value (`textRect`, `commitText`) | Text entry, focus traversal, accessibility, menus |
 | Which pointer to show (`cursor`) | Setting it |
 
 A `Text` command never leaves its rect: the painter elides a label, and draws a value (`whole`) smaller.
 
+## Mouse, touch and keyboard
+
+A host feeds `Surface` (`surface.h`) and gets the same behaviour everywhere:
+
+| | Mouse | Touch |
+|---|---|---|
+| Take | `down` / `move` / `up` with `Device::Mouse` | one `Modifiers::pointer` for each finger, `Device::Touch` |
+| Reset | double click | double tap |
+| Type a value | click it (`onType`) | tap it (`onType`) |
+| Fine adjustment | Shift | a second finger resting on the control |
+| Knob spread | drag its row, or Alt on the dial | drag its row |
+| Steps | wheel | the stepper's buttons |
+| Feedback | `hover` / `leave`, `cursor` | `onHaptic` |
+
+A menu, a colour swatch and a text field act when the pointer leaves them inside; dragged away, nothing happens. Keys go to
+`key` and `focusNext`: the focus ring shows only once the keyboard is used.
+
 The host also:
 
-- gives each finger or button its own `Modifiers::pointer`;
 - calls `tick(seconds)` at each frame, and keeps drawing while `animating()` (a held stepper, a tap, a flash, a meter);
 - opens what `onRequest` asks for (a menu, the colour sheet, a text entry) and answers with `choose` or `commitText`;
 - makes `onHaptic` felt, where the device can.
@@ -61,6 +78,7 @@ about 0.6 ms: the baseline to compare against.
 
 ## Differences from pxs-qt
 
+- Slider: Shift drags ten times finer, relative to where the value is.
 - Slider: arrow keys, Home, and double-click to reset are new.
 - Slider: the pointer's travel stops half a handle short of each end of the bar; an arrow moves at least by the last decimal shown.
 - RangeKnob: Home resets.

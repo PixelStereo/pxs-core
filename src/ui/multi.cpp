@@ -193,6 +193,19 @@ bool MultiSlider::move(Point p, Modifiers m)
     return true;
 }
 
+bool MultiSlider::wheel(Point p, double steps, Modifiers m)
+{
+    const Rect b = body(label);
+    if (isEditing() || !editable() || values.empty() || !b.contains(p)) return false;
+    const std::size_t n = std::min(values.size(), kMax);
+    const double along = horizontal ? (p.y - b.y) / std::max(1., b.h) : (p.x - b.x) / std::max(1., b.w);
+    m_current = std::min(n - 1, static_cast<std::size_t>(std::clamp(along, 0., 1.) * static_cast<double>(n)));
+    const int turns = notches(steps);
+    const Key k = horizontal ? (turns > 0 ? Key::Right : Key::Left) : (turns > 0 ? Key::Up : Key::Down);
+    for (int i = 0; i < std::abs(turns); ++i) key(k, m);
+    return true;
+}
+
 bool MultiSlider::key(Key k, Modifiers m)
 {
     if (k == Key::Escape) return cancel();

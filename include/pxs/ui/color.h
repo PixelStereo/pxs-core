@@ -22,16 +22,24 @@ Hsv toHsv(Rgb c);
 Color toColor(Rgb c);
 std::string toHex(Rgb c); // "#RRGGBB"
 
-class ColorSwatch : public Control
+class ColorSwatch : public Opener
 {
 public:
     std::string label;
     Rgb value;
 
     bool choose(Rgb c); // what the sheet came back with
-    bool press(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
     void paint(const Theme &theme, DrawList &out) const override;
+
+private:
+    Cursor dragCursor() const override { return Cursor::Hand; }
+    Rect dragRect() const override { return body(label); }
+    bool hit(Point p) const override { return body(label).contains(p); }
+    void open() override
+    {
+        if (onRequest) onRequest(Request::ColorSheet);
+    }
 };
 
 // A saturation and value square over a hue bar. It keeps the hue of a grey, so that the hand does not lose its place.
@@ -50,9 +58,12 @@ public:
     bool press(Point p, Modifiers m = {}) override;
     bool move(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
+    bool wheel(Point p, double steps, Modifiers m = {}) override; // over the hue bar
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return Cursor::Cross; }
+    Rect dragRect() const override { return body(label); }
     void restore() override { m_hsv = m_before; }
     void apply(Point p);
     Hsv m_hsv, m_before;

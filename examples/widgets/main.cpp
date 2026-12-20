@@ -5,6 +5,8 @@
 #include "cairo_painter.h"
 #include "gallery.h"
 
+#include <pxs/ui/surface.h>
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
@@ -91,12 +93,6 @@ struct Gallery {
         typing = nullptr;
     }
 
-    Control *at(Point p)
-    {
-        for (auto &c : current().controls)
-            if (c->bounds().contains(p)) return c.get();
-        return nullptr;
-    }
 };
 
 int writePng(Gallery &g, const char *path, double scale)
@@ -149,58 +145,39 @@ int main(int argc, char **argv)
 
     SDL_Texture *texture = nullptr;
     cairo_surface_t *surface = nullptr;
-    std::map<int, Control *> held; // pointer -> the control it plays (0: the mouse)
     std::map<SDL_FingerID, int> fingers;
-    Control *focus = nullptr;
+    Surface surface_;
     bool running = true, dirty = true;
     Uint64 last = SDL_GetTicksNS();
 
     SDL_Cursor *const cursors[] = {SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT), SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE),
                                    SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE), SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR),
-                                   SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT)};
+                                   SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT), SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER)};
 
     const auto modifiers = [](int pointer) {
         const SDL_Keymod m = SDL_GetModState();
         return Modifiers{(m & SDL_KMOD_SHIFT) != 0, (m & SDL_KMOD_ALT) != 0, pointer};
     };
-    const auto setFocus = [&](Control *c) {
-        if (focus) focus->focused = false;
-        focus = c;
-        if (focus) focus->focused = true;
+    const auto seconds = [] { return static_cast<double>(SDL_GetTicksNS()) / 1e9; };
+    const auto wire = [&] {
+        surface_.clear();
+        for (auto &c : g.current().controls) surface_.add(*c);
     };
-    const auto letGo = [&] { // the gestures under way are undone
-        for (auto &[pointer, c] : held) c->cancel();
-        held.clear();
-    };
-    const auto down = [&](int pointer, Point p, int clicks) {
-        if (g.typing) g.commit();
-        Control *c = g.at(p);
-        if (pointer == 0) setFocus(c);
-        if (!c) return;
-        if (c->cursor(p) == Cursor::Text) {
-            g.typing = c;
-            g.typed.clear();
-        } else if (clicks == 2 && c->doubleClick(p, modifiers(pointer))) {
-        } else if (c->press(p, modifiers(pointer))) {
-            held[pointer] = c;
-        }
-    };
-    const auto moved = [&](int pointer, Point p) {
-        if (const auto it = held.find(pointer); it != held.end()) it->second->move(p, modifiers(pointer));
-    };
-    const auto up = [&](int pointer) {
-        if (const auto it = held.find(pointer); it != held.end()) {
-            it->second->release(modifiers(pointer));
-            held.erase(it);
-        }
+    surface_.onType = [&](Control &c) {
+        g.typing = &c;
+        g.typed.clear();
     };
     const auto showPage = [&](std::size_t page) {
         if (page >= g.pages.size() || page == g.page) return;
-        letGo();
-        setFocus(nullptr);
         g.typing = nullptr;
         g.page = page;
+        wire();
     };
+    const auto down = [&](int pointer, Point p, Surface::Device device) {
+        if (g.typing) g.commit();
+        surface_.down(p, seconds(), device, modifiers(pointer));
+    };
+    wire();
 
     while (running) {
         SDL_Event e;
@@ -211,20 +188,22 @@ int main(int argc, char **argv)
             switch (e.type) {
             case SDL_EVENT_QUIT: running = false; break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (e.button.button == SDL_BUTTON_LEFT) down(0, {e.button.x, e.button.y}, e.button.clicks);
+                if (e.button.button == SDL_BUTTON_LEFT) down(0, {e.button.x, e.button.y}, Surface::Device::Mouse);
                 break;
             case SDL_EVENT_MOUSE_MOTION: {
                 const Point p{e.motion.x, e.motion.y};
-                const auto it = held.find(0);
-                Control *under = it != held.end() ? it->second : g.at(p);
-                for (auto &c : g.current().controls) c->hovered = c.get() == under;
-                moved(0, p);
-                SDL_SetCursor(cursors[under ? static_cast<int>(under->cursor(p)) : 0]);
+                surface_.move(p, modifiers(0));
+                surface_.hover(p);
+                SDL_SetCursor(cursors[static_cast<int>(surface_.cursor(p))]);
                 break;
             }
             case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (e.button.button == SDL_BUTTON_LEFT) up(0);
+                if (e.button.button == SDL_BUTTON_LEFT) surface_.up({e.button.x, e.button.y}, seconds(), modifiers(0));
                 break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                surface_.wheel({e.wheel.mouse_x, e.wheel.mouse_y}, e.wheel.y, modifiers(0));
+                break;
+            case SDL_EVENT_WINDOW_MOUSE_LEAVE: surface_.leave(); break;
             case SDL_EVENT_FINGER_DOWN:
             case SDL_EVENT_FINGER_MOTION:
             case SDL_EVENT_FINGER_UP:
@@ -236,18 +215,21 @@ int main(int argc, char **argv)
                     int pointer = 1;
                     while (std::any_of(fingers.begin(), fingers.end(), [&](const auto &f) { return f.second == pointer; })) ++pointer;
                     fingers[e.tfinger.fingerID] = pointer;
-                    down(pointer, p, 1);
+                    down(pointer, p, Surface::Device::Touch);
                 } else if (const auto it = fingers.find(e.tfinger.fingerID); it != fingers.end()) {
                     if (e.type == SDL_EVENT_FINGER_MOTION) {
-                        moved(it->second, p);
+                        surface_.move(p, modifiers(it->second));
                     } else {
-                        up(it->second);
+                        if (e.type == SDL_EVENT_FINGER_UP)
+                            surface_.up(p, seconds(), modifiers(it->second));
+                        else
+                            surface_.cancel(it->second);
                         fingers.erase(it);
                     }
                 }
                 break;
             }
-            case SDL_EVENT_WINDOW_FOCUS_LOST: letGo(); break;
+            case SDL_EVENT_WINDOW_FOCUS_LOST: surface_.cancelAll(); break;
             case SDL_EVENT_TEXT_INPUT:
                 if (g.typing && g.typed.size() < 24) g.typed += e.text.text;
                 break;
@@ -262,34 +244,28 @@ int main(int argc, char **argv)
                     }
                     break;
                 }
-                const auto &controls = g.current().controls;
                 if (k >= SDLK_1 && k <= SDLK_9) {
                     showPage(static_cast<std::size_t>(k - SDLK_1));
-                } else if (k == SDLK_TAB && !controls.empty()) {
-                    const auto n = static_cast<std::ptrdiff_t>(controls.size());
-                    const auto it = std::find_if(controls.begin(), controls.end(), [&](const auto &c) { return c.get() == focus; });
-                    const bool back = modifiers(0).fine;
-                    const std::ptrdiff_t i = it == controls.end() ? (back ? n - 1 : 0)
-                                                                  : (it - controls.begin() + (back ? n - 1 : 1)) % n;
-                    setFocus(controls[static_cast<std::size_t>(i)].get());
+                } else if (k == SDLK_TAB) {
+                    surface_.focusNext(modifiers(0).fine);
                 } else if (k == SDLK_T) {
                     g.light = !g.light;
                 } else if (k == SDLK_D || k == SDLK_R) {
-                    letGo();
+                    surface_.cancelAll();
                     bool &flag = k == SDLK_D ? g.disabled : g.readOnly;
                     flag = !flag;
                     g.applyFlags();
                 } else if (k == SDLK_E) {
                     g.live = !g.live;
-                } else if (focus) {
+                } else {
                     const Modifiers m = modifiers(0);
-                    if (k == SDLK_LEFT) focus->key(Key::Left, m);
-                    if (k == SDLK_RIGHT) focus->key(Key::Right, m);
-                    if (k == SDLK_UP) focus->key(Key::Up, m);
-                    if (k == SDLK_DOWN) focus->key(Key::Down, m);
-                    if (k == SDLK_HOME) focus->key(Key::Reset, m);
-                    if ((k == SDLK_RETURN || k == SDLK_SPACE) && !e.key.repeat) focus->key(Key::Activate, m);
-                    if (k == SDLK_ESCAPE && focus->key(Key::Escape, m)) held.erase(0);
+                    if (k == SDLK_LEFT) surface_.key(Key::Left, m);
+                    if (k == SDLK_RIGHT) surface_.key(Key::Right, m);
+                    if (k == SDLK_UP) surface_.key(Key::Up, m);
+                    if (k == SDLK_DOWN) surface_.key(Key::Down, m);
+                    if (k == SDLK_HOME) surface_.key(Key::Reset, m);
+                    if ((k == SDLK_RETURN || k == SDLK_SPACE) && !e.key.repeat) surface_.key(Key::Activate, m);
+                    if (k == SDLK_ESCAPE) surface_.key(Key::Escape, m);
                 }
                 break;
             }

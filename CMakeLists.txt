@@ -208,8 +208,8 @@ target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-co
 option(PXS_CORE_BUILD_UI "Build pxs-core::ui, the shared widgets" ON)
 if(PXS_CORE_BUILD_UI)
     pxs_core_module(ui
-        SOURCES src/ui/theme.cpp src/ui/draw.cpp src/ui/controls.cpp src/ui/paint.cpp src/ui/values.cpp src/ui/choices.cpp src/ui/multi.cpp src/ui/color.cpp src/ui/look.h
-        HEADERS include/pxs/ui/geometry.h include/pxs/ui/theme.h include/pxs/ui/draw.h include/pxs/ui/controls.h include/pxs/ui/values.h include/pxs/ui/choices.h include/pxs/ui/multi.h include/pxs/ui/color.h)
+        SOURCES src/ui/theme.cpp src/ui/draw.cpp src/ui/controls.cpp src/ui/paint.cpp src/ui/values.cpp src/ui/choices.cpp src/ui/multi.cpp src/ui/color.cpp src/ui/surface.cpp src/ui/look.h
+        HEADERS include/pxs/ui/geometry.h include/pxs/ui/theme.h include/pxs/ui/draw.h include/pxs/ui/controls.h include/pxs/ui/values.h include/pxs/ui/choices.h include/pxs/ui/multi.h include/pxs/ui/color.h include/pxs/ui/surface.h)
     target_link_libraries(pxs_core_ui PUBLIC pxs-core::timeline)
 endif()
 

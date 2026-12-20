@@ -44,7 +44,9 @@ void testKnobDrag()
     CHECK(k.move({c.x, c.y - 15})); // a tenth of the 150 px
     CHECK(near(k.value.value(), 60));
     CHECK(k.move({c.x, c.y - 15}, kFine));
-    CHECK(near(k.value.value(), 51));
+    CHECK(near(k.value.value(), 60)); // going fine moves nothing
+    CHECK(k.move({c.x, c.y - 30}, kFine));
+    CHECK(near(k.value.value(), 61));
     CHECK(k.move({c.x, c.y - 1000}));
     CHECK(near(k.value.value(), 100));
     CHECK(k.release());

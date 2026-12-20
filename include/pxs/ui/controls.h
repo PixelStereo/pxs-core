@@ -24,7 +24,7 @@ enum class Key { Left, Right, Up, Down, Reset, Escape, Activate };
 enum class Edit { Begin, Update, End, Cancel };
 
 // The pointer the host should show
-enum class Cursor { Default, Vertical, Horizontal, Cross, Text };
+enum class Cursor { Default, Vertical, Horizontal, Cross, Text, Hand };
 
 // What a touch device may make felt
 enum class Haptic { Tick, Bump };
@@ -94,6 +94,9 @@ public:
     virtual bool key(Key k, Modifiers = {}) { return k == Key::Escape && cancel(); }
     virtual bool cancel(); // Escape, a lost pointer: back to what it was
 
+    // A wheel over it: notches, positive is more
+    virtual bool wheel(Point, double, Modifiers = {}) { return false; }
+
     // `dt` seconds have passed: true when the look changed. A host calls it at each frame while animating()
     virtual bool tick(double) { return false; }
     virtual bool animating() const { return false; }
@@ -101,7 +104,7 @@ public:
     virtual void paint(const Theme &theme, DrawList &out) const = 0;
 
     // The pointer at p: the text one over a value that can be typed, the drag one over what can be dragged
-    Cursor cursor(Point p) const;
+    virtual Cursor cursor(Point p) const;
     // Where a value is typed (empty: the control takes no text), and what was typed there
     virtual Rect textRect() const { return {}; }
     virtual bool commitText(std::string_view) { return false; }
@@ -113,6 +116,8 @@ protected:
     void begin(int pointer = 0);
     int pointer() const { return m_pointer; }
     void instant(const std::function<void()> &change); // a whole gesture at once: a key, a tap, a choice
+    int notches(double steps); // whole ones, the rest kept: a trackpad sends fractions
+    bool wheelKeys(double steps, Modifiers m); // as many presses of Up or Down
     void haptic(Haptic h) const
     {
         if (onHaptic) onHaptic(h);
@@ -127,10 +132,30 @@ protected:
     bool commitNumber(Number &n, std::string_view typed);
     Rect m_bounds;
     bool m_pressed = false;
+    double m_wheel = 0;
 
 private:
     int m_pointer = 0;
     bool m_editing = false;
+};
+
+// What opens something (a menu, a sheet, a text entry): pressed, it waits for the finger to leave it inside; dragged away,
+// nothing happens
+class Opener : public Control
+{
+public:
+    bool press(Point p, Modifiers m = {}) override;
+    bool move(Point p, Modifiers m = {}) override;
+    bool release(Modifiers m = {}) override;
+    bool cancel() override;
+
+protected:
+    virtual bool hit(Point p) const = 0;
+    virtual void open() = 0;
+
+private:
+    int m_finger = 0;
+    bool m_inside = false;
 };
 
 // A dial with its caption and value under it. Dragged upwards; Alt drags the spread.
@@ -153,12 +178,15 @@ public:
     Rect textRect() const override { return readoutRect(); }
 
     Rect dialRect() const;
+    Rect spreadRect() const; // empty without a spread; drag it, or Alt on the dial
     Rect readoutRect() const;
 
     bool press(Point p, Modifiers m = {}) override;
     bool move(Point p, Modifiers m = {}) override;
     bool doubleClick(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
+    bool wheel(Point p, double steps, Modifiers m = {}) override;
+    Cursor cursor(Point p) const override;
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
@@ -168,6 +196,9 @@ private:
     bool editSpread(double f);
     Point m_press;
     double m_pressTravel = 0, m_pressValue = 0, m_spread = 0, m_pressSpread = 0;
+    Point m_last;
+    double m_baseTravel = 0, m_baseSpread = 0;
+    bool m_fine = false;
     bool m_dragSpread = false;
 };
 
@@ -191,11 +222,14 @@ public:
     bool move(Point p, Modifiers m = {}) override;
     bool doubleClick(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
+    bool wheel(Point p, double steps, Modifiers m = {}) override;
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    double m_at = 0, m_fineTravel = 0; // where the pointer was, and the finer hand
+    bool m_fine = false;
     Cursor dragCursor() const override { return Cursor::Horizontal; }
-    Rect dragRect() const override { return trackRect(); }
+    Rect dragRect() const override { return {trackRect().x, m_bounds.y, trackRect().w, m_bounds.h}; } // the whole row
     void restore() override;
     double readoutRoom() const;
     double valueAt(double x) const;

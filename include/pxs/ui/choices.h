@@ -20,6 +20,8 @@ public:
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return Cursor::Hand; }
+    Rect dragRect() const override { return body(label); }
     void flip();
 };
 
@@ -40,9 +42,12 @@ public:
     bool move(Point p, Modifiers m = {}) override;
     bool release(Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
+    bool wheel(Point p, double steps, Modifiers m = {}) override; // scrolls
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return Cursor::Hand; }
+    Rect dragRect() const override { return body(label); }
     void restore() override { m_scroll = m_pressScroll; }
     double contentHeight() const;
     double m_scroll = 0, m_pressScroll = 0, m_pressY = 0;
@@ -51,7 +56,7 @@ private:
 };
 
 // The current choice; a press asks the host for its menu, which answers with choose()
-class ChoiceMenu : public Control
+class ChoiceMenu : public Opener
 {
 public:
     std::string label;
@@ -60,9 +65,17 @@ public:
 
     int selected() const;
     bool choose(int index);
-    bool press(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
     void paint(const Theme &theme, DrawList &out) const override;
+
+private:
+    Cursor dragCursor() const override { return Cursor::Hand; }
+    Rect dragRect() const override { return body(label); }
+    bool hit(Point p) const override { return body(label).contains(p); }
+    void open() override
+    {
+        if (onRequest) onRequest(Request::Menu);
+    }
 };
 
 // Down while the finger is on it; with `tap`, up again shortly after the finger left. The value is 0 or 1.
@@ -84,13 +97,15 @@ public:
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return Cursor::Hand; }
+    Rect dragRect() const override { return body(label); }
     void restore() override;
     void lift();
     double m_releasing = 0;
 };
 
 // Words: shown, and for a field typed by the hand (in place, or by the host on Request::Text)
-class TextBox : public Control
+class TextBox : public Opener
 {
 public:
     static constexpr std::size_t kMax = 4096; // bytes
@@ -100,10 +115,16 @@ public:
     bool field = true;
     std::function<void(const std::string &)> onText; // what the hand wrote
 
-    bool press(Point p, Modifiers m = {}) override;
     Rect textRect() const override;
     bool commitText(std::string_view typed) override;
     void paint(const Theme &theme, DrawList &out) const override;
+
+private:
+    bool hit(Point p) const override { return textRect().contains(p); }
+    void open() override
+    {
+        if (onRequest) onRequest(Request::Text);
+    }
 };
 
 } // namespace pxs::ui

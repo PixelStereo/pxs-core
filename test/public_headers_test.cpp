@@ -58,6 +58,7 @@
 #include <pxs/ui/draw.h>
 #include <pxs/ui/geometry.h>
 #include <pxs/ui/multi.h>
+#include <pxs/ui/surface.h>
 #include <pxs/ui/theme.h>
 #include <pxs/ui/values.h>
 

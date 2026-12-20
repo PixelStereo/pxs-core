@@ -66,6 +66,53 @@ Rect Control::body(const std::string &caption) const
     return {m_bounds.x, m_bounds.y + top, m_bounds.w, std::max(0., m_bounds.h - top)};
 }
 
+int Control::notches(double steps)
+{
+    if (!std::isfinite(steps)) return 0;
+    m_wheel = std::clamp(m_wheel + steps, -20., 20.);
+    const int whole = static_cast<int>(m_wheel);
+    m_wheel -= whole;
+    return whole;
+}
+
+bool Control::wheelKeys(double steps, Modifiers m)
+{
+    if (isEditing() || !editable()) return false;
+    const int n = notches(steps);
+    for (int i = 0; i < std::abs(n); ++i) key(n > 0 ? Key::Up : Key::Down, m);
+    return true;
+}
+
+bool Opener::press(Point p, Modifiers m)
+{
+    if (m_pressed || !editable() || !hit(p)) return false;
+    m_pressed = m_inside = true;
+    m_finger = m.pointer;
+    return true;
+}
+
+bool Opener::move(Point p, Modifiers m)
+{
+    if (!m_pressed || m.pointer != m_finger) return false;
+    m_inside = hit(p);
+    return true;
+}
+
+bool Opener::release(Modifiers m)
+{
+    if (!m_pressed || m.pointer != m_finger) return false;
+    m_pressed = false;
+    if (m_inside && editable()) open();
+    return true;
+}
+
+bool Opener::cancel()
+{
+    if (!m_pressed) return false;
+    m_pressed = false;
+    return true;
+}
+
 Cursor Control::cursor(Point p) const
 {
     if (m_editing) return dragCursor();
@@ -211,14 +258,37 @@ bool RangeKnob::editSpread(double f)
     return true;
 }
 
+Rect RangeKnob::spreadRect() const
+{
+    if (!hasSpread) return {};
+    const Rect r = readoutRect();
+    return {r.x, r.bottom() + 2, r.w, 26};
+}
+
+Cursor RangeKnob::cursor(Point p) const
+{
+    return !isEditing() && editable() && spreadRect().contains(p) ? Cursor::Vertical : Control::cursor(p);
+}
+
+bool RangeKnob::wheel(Point p, double steps, Modifiers m)
+{
+    if (spreadRect().contains(p)) m.alt = true;
+    else if (!dialRect().contains(p)) return false;
+    return wheelKeys(steps, m);
+}
+
 bool RangeKnob::press(Point p, Modifiers m)
 {
-    if (isEditing() || !editable() || !dialRect().contains(p)) return false;
-    m_press = p;
-    m_dragSpread = hasSpread && m.alt;
+    const bool onSpread = spreadRect().contains(p);
+    if (isEditing() || !editable() || (!onSpread && !dialRect().contains(p))) return false;
+    m_press = m_last = p;
+    m_fine = m.fine;
+    m_dragSpread = onSpread || (hasSpread && m.alt);
     m_pressValue = value.value();
     m_pressTravel = value.toTravel(m_pressValue);
     m_pressSpread = m_spread;
+    m_baseTravel = m_pressTravel;
+    m_baseSpread = m_spread;
     begin(m.pointer);
     return true;
 }
@@ -226,16 +296,24 @@ bool RangeKnob::press(Point p, Modifiers m)
 bool RangeKnob::move(Point p, Modifiers m)
 {
     if (!movable(p, m.pointer)) return false;
+    if (m.fine != m_fine) { // from here on, finer or coarser: nothing jumps
+        m_fine = m.fine;
+        m_press = m_last;
+        m_baseTravel = value.toTravel(value.value());
+        m_baseSpread = m_spread;
+    }
+    m_last = p;
     const double d = (m_press.y - p.y) / std::max(1., travel) * (m.fine ? 0.1 : 1.);
-    if (m_dragSpread ? editSpread(m_pressSpread + d) : value.edit(value.fromTravel(m_pressTravel + d))) update();
+    if (m_dragSpread ? editSpread(m_baseSpread + d) : value.edit(value.fromTravel(m_baseTravel + d))) update();
     return true;
 }
 
 bool RangeKnob::doubleClick(Point p, Modifiers m)
 {
-    if (isEditing() || !editable() || !dialRect().contains(p)) return false;
+    const bool onSpread = spreadRect().contains(p);
+    if (isEditing() || !editable() || (!onSpread && !dialRect().contains(p))) return false;
     instant([&] {
-        if (hasSpread && m.alt)
+        if (onSpread || (hasSpread && m.alt))
             editSpread(0);
         else
             value.edit(value.defaultValue);
@@ -294,13 +372,15 @@ double Slider::valueAt(double x) const
     return value.fromTravel((x - t.x - knob) / std::max(1., t.w - 2 * knob));
 }
 
+bool Slider::wheel(Point p, double steps, Modifiers m) { return m_bounds.contains(p) && wheelKeys(steps, m); }
+
 bool Slider::press(Point p, Modifiers m)
 {
-    Rect hit = trackRect();
-    hit.y -= 4;
-    hit.h += 8;
+    const Rect hit{trackRect().x, m_bounds.y, trackRect().w, m_bounds.h}; // the whole row: a finger is wide
     if (isEditing() || !editable() || !hit.contains(p)) return false;
     m_pressValue = value.value();
+    m_at = value.toTravel(valueAt(p.x));
+    m_fine = false;
     begin(m.pointer);
     if (value.edit(valueAt(p.x))) update(); // a jump, with Shift too: fine adjustment is for the drag
     return true;
@@ -312,19 +392,22 @@ bool Slider::move(Point p, Modifiers m)
     double v = valueAt(p.x);
     const double at = value.toTravel(v);
     if (m.fine) { // ten times finer, from where the value is
-        const double now = value.toTravel(value.value());
-        v = value.fromTravel(now + (at - now) * 0.1);
+        if (!m_fine) m_fineTravel = value.toTravel(value.value());
+        m_fineTravel = std::clamp(m_fineTravel + (at - m_at) * 0.1, 0., 1.);
+        v = value.fromTravel(m_fineTravel);
     } else {
         for (double snap : snaps)
             if (snap >= value.range.min && snap <= value.range.max && std::abs(at - value.toTravel(snap)) < 0.012) v = snap;
     }
+    m_fine = m.fine;
+    m_at = at;
     if (value.edit(v)) update();
     return true;
 }
 
 bool Slider::doubleClick(Point p, Modifiers)
 {
-    if (isEditing() || !editable() || !trackRect().contains(p)) return false;
+    if (isEditing() || !editable() || !Rect{trackRect().x, m_bounds.y, trackRect().w, m_bounds.h}.contains(p)) return false;
     instant([&] { value.edit(value.defaultValue); });
     return true;
 }

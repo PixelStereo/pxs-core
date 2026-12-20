@@ -139,6 +139,16 @@ bool ChoiceButtons::release(Modifiers m)
     return true;
 }
 
+bool ChoiceButtons::wheel(Point p, double steps, Modifiers)
+{
+    const Rect b = body(label);
+    if (isEditing() || !editable() || !b.contains(p)) return false;
+    const double room = std::max(0., contentHeight() - b.h), to = std::clamp(m_scroll - steps * 30, 0., room);
+    if (to == m_scroll) return false;
+    m_scroll = to;
+    return true;
+}
+
 bool ChoiceButtons::key(Key k, Modifiers)
 {
     if (k == Key::Escape) return cancel();
@@ -186,13 +196,6 @@ bool ChoiceMenu::choose(int index)
         value.setValue(index);
         update();
     });
-    return true;
-}
-
-bool ChoiceMenu::press(Point p, Modifiers)
-{
-    if (!editable() || !body(label).contains(p)) return false;
-    if (onRequest) onRequest(Request::Menu);
     return true;
 }
 
@@ -307,13 +310,6 @@ void PushButton::paint(const Theme &theme, DrawList &out) const
 // --- TextBox
 
 Rect TextBox::textRect() const { return field && editable() ? body(label) : Rect{}; }
-
-bool TextBox::press(Point p, Modifiers)
-{
-    if (!textRect().contains(p)) return false;
-    if (onRequest) onRequest(Request::Text);
-    return true;
-}
 
 bool TextBox::commitText(std::string_view typed)
 {

@@ -68,13 +68,6 @@ bool ColorSwatch::choose(Rgb c)
     return true;
 }
 
-bool ColorSwatch::press(Point p, Modifiers)
-{
-    if (!editable() || !body(label).contains(p)) return false;
-    if (onRequest) onRequest(Request::ColorSheet);
-    return true;
-}
-
 bool ColorSwatch::key(Key k, Modifiers)
 {
     if (!editable() || k != Key::Activate) return false;
@@ -135,10 +128,16 @@ void ColorPicker::apply(Point p)
     update();
 }
 
+bool ColorPicker::wheel(Point p, double steps, Modifiers m)
+{
+    m.alt = true;
+    return hueRect().contains(p) && wheelKeys(steps, m);
+}
+
 bool ColorPicker::press(Point p, Modifiers m)
 {
     if (isEditing() || !editable()) return false;
-    const bool hue = hueRect().contains(p);
+    const bool hue = hueRect().inset(-5).contains(p);
     if (!hue && !squareRect().contains(p)) return false;
     m_onHue = hue;
     m_before = m_hsv;

@@ -23,15 +23,17 @@ public:
     bool move(Point p, Modifiers m = {}) override;
     bool doubleClick(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
+    bool wheel(Point p, double steps, Modifiers m = {}) override;
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
     void restore() override { value.setValue(m_pressValue); }
     Cursor dragCursor() const override { return vertical ? Cursor::Vertical : Cursor::Horizontal; }
     Rect dragRect() const override { return body(label); }
-    void apply(Point p);
+    void apply(Point p, bool fine);
     double travelAt(Point p) const;
-    double m_pressValue = 0;
+    double m_pressValue = 0, m_at = 0, m_fineTravel = 0;
+    bool m_fine = false;
     int m_end = 0; // the end of the range the hand is against: -1, 0, 1
 };
 
@@ -55,6 +57,8 @@ public:
     bool animating() const override { return isEditing(); }
     Rect textRect() const override;
     bool commitText(std::string_view typed) override { return commitNumber(value, typed); }
+    bool wheel(Point p, double steps, Modifiers m = {}) override;
+    Cursor cursor(Point p) const override;
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:

@@ -41,6 +41,8 @@ public:
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return Cursor::Cross; }
+    Rect dragRect() const override { return body(label); }
     void put(std::size_t ball, Point p);
     std::map<int, std::size_t> m_held; // pointer -> ball
     std::vector<Ball> m_before;
@@ -65,9 +67,12 @@ public:
     bool press(Point p, Modifiers m = {}) override;
     bool move(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
+    bool wheel(Point p, double steps, Modifiers m = {}) override; // the bar under the pointer
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return horizontal ? Cursor::Horizontal : Cursor::Vertical; }
+    Rect dragRect() const override { return body(label); }
     void restore() override { values = m_before; }
     void apply(Point p);
     double snapped(double fraction) const;
@@ -95,6 +100,8 @@ public:
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return Cursor::Cross; }
+    Rect dragRect() const override { return body(label); }
     void restore() override { values = m_before; }
     void apply(Point p);
     double top() const { return seconds > 0 ? seconds : 2; }
@@ -130,6 +137,8 @@ public:
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
+    Cursor dragCursor() const override { return Cursor::Cross; }
+    Rect dragRect() const override { return body(label); }
     static std::vector<core::timeline::Key> straight()
     {
         std::vector<core::timeline::Key> k(2);

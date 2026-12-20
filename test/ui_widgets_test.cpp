@@ -203,7 +203,13 @@ void testToggleAndChoices()
     int asked = 0;
     m.onRequest = [&](Request r) { asked += r == Request::Menu; };
     CHECK(m.press({80, 20}));
+    CHECK_EQ(asked, 0); // not before the finger leaves it
+    CHECK(m.release());
     CHECK_EQ(asked, 1);
+    m.press({80, 20});
+    m.move({80, 500});
+    m.release();
+    CHECK_EQ(asked, 1); // dragged away
     CHECK(m.choose(1));
     CHECK(!m.choose(2));
     CHECK_EQ(m.selected(), 1);
@@ -453,6 +459,7 @@ void testColor()
     int asked = 0;
     s.onRequest = [&](Request r) { asked += r == Request::ColorSheet; };
     CHECK(s.press({50, 30}));
+    CHECK(s.release());
     CHECK_EQ(asked, 1);
     CHECK(s.choose({1, 0, 0}));
     checkPaint(s);

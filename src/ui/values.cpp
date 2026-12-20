@@ -36,9 +36,19 @@ double Fader::travelAt(Point p) const
     return std::clamp(((vertical ? b.bottom() - p.y : p.x - b.x) - inset) / length, 0., 1.);
 }
 
-void Fader::apply(Point p)
+bool Fader::wheel(Point p, double steps, Modifiers m) { return body(label).contains(p) && wheelKeys(steps, m); }
+
+void Fader::apply(Point p, bool fine)
 {
-    const double t = travelAt(p);
+    const double at = travelAt(p);
+    double t = at;
+    if (fine) { // ten times finer, from where the level is
+        if (!m_fine) m_fineTravel = value.toTravel(value.value());
+        m_fineTravel = std::clamp(m_fineTravel + (at - m_at) * 0.1, 0., 1.);
+        t = m_fineTravel;
+    }
+    m_fine = fine;
+    m_at = at;
     const int end = t <= 0.001 ? -1 : t >= 0.999 ? 1 : 0;
     if (end != 0 && end != m_end) haptic(Haptic::Tick);
     m_end = end;
@@ -50,15 +60,16 @@ bool Fader::press(Point p, Modifiers m)
     if (isEditing() || !editable() || !body(label).contains(p)) return false;
     m_pressValue = value.value();
     m_end = 0;
+    m_fine = false;
     begin(m.pointer);
-    apply(p);
+    apply(p, false);
     return true;
 }
 
 bool Fader::move(Point p, Modifiers m)
 {
     if (!movable(p, m.pointer)) return false;
-    apply(p);
+    apply(p, m.fine);
     return true;
 }
 
@@ -136,6 +147,15 @@ double Stepper::stepSize() const
 {
     if (value.step > 0) return value.step;
     return value.whole ? 1 : std::pow(10., -std::clamp(value.decimals, 0, 12));
+}
+
+bool Stepper::wheel(Point p, double steps, Modifiers m) { return body(label).contains(p) && wheelKeys(steps, m); }
+
+Cursor Stepper::cursor(Point p) const
+{
+    if (!editable()) return Cursor::Default;
+    if (minusRect().contains(p) || plusRect().contains(p)) return Cursor::Hand;
+    return textRect().contains(p) ? Cursor::Text : Cursor::Default;
 }
 
 bool Stepper::step(int direction)
