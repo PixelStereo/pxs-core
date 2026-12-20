@@ -11,6 +11,12 @@ inline constexpr double kPi = 3.14159265358979323846;
 constexpr double kDialStart = 0.75 * kPi, kDialSweep = 1.5 * kPi; // from lower left, clockwise, to lower right
 inline constexpr Color kWhite = Color::rgb(0xffffff);
 
+// One measure for each thing, so that the widgets read as one family
+inline constexpr double kCorner = 12;     // every surface and every key
+inline constexpr double kSmallCorner = 6; // what is thinner than two corners
+inline constexpr double kCap = 11, kHotCap = 13; // the handle, and the handle in the hand
+inline constexpr double kWords = 15;      // what a key or a field says
+
 // The colours of one control in its state
 struct Look {
     Theme theme;
@@ -70,13 +76,24 @@ inline void well(DrawList &out, Rect r, double radius, const Look &l, bool editi
     out.strokeRect(r.inset(0.5), radius, 1, editing ? l.accent : t.shadow.alpha(0.5));
 }
 
-// A round handle: shadow, a domed face and a lit upper edge
-inline void handle(DrawList &out, Point c, double r, const Look &l)
+// The keyboard's place, the same around everything
+inline void ring(DrawList &out, const Look &l, Rect r, double radius)
 {
-    const Theme &t = l.theme;
-    circleShadow(out, c, r, t.shadow, 1);
-    out.fillCircle(c, r, Paint::linear({c.x, c.y - r}, {c.x, c.y + r}, kWhite, Color::rgb(0xc4c9cf)));
-    out.arc(c, r - 0.5, kPi * 1.15, kPi * 0.7, 1, kWhite);
+    out.strokeRect(r.inset(-3), radius + 3, 1.5, l.accent.alpha(0.9));
+}
+
+// The one handle: a white disc ringed with its colour, glowing. What cannot be taken is a flat dot.
+inline void cap(DrawList &out, const Look &l, const Control &c, Point at, double radius, Color colour, bool hot)
+{
+    if (!c.enabled || c.readOnly) {
+        out.fillCircle(at, radius - 2, colour);
+        return;
+    }
+    const double light = hot ? 0.85 : c.hovered ? 0.65 : 0.45;
+    out.fillCircle(at, radius * 1.9, Paint::radial(at, radius * 1.9, colour.alpha(light), colour.alpha(0)));
+    circleShadow(out, at, radius, l.theme.shadow, 1);
+    out.fillCircle(at, radius, Color::rgb(0xf2f2f5));
+    out.arc(at, radius - 1.5, 0, 2 * kPi, 3, colour);
 }
 
 inline void caption(DrawList &out, const Look &l, Rect bounds, const std::string &label)
@@ -84,16 +101,71 @@ inline void caption(DrawList &out, const Look &l, Rect bounds, const std::string
     out.text({bounds.x + 2, bounds.y, bounds.w - 4, 16}, label, l.theme.caption, l.muted, Align::Left, Weight::Bold);
 }
 
-// The surface a control is drawn on
+// The surface a control is played or shown on
 inline void slab(DrawList &out, const Look &l, Rect r, double radius)
 {
     const Theme &t = l.theme;
     out.fillRect(r, radius, Paint::linear({r.x, r.y}, {r.x, r.bottom()}, t.dark.mix(t.base, 0.2), t.base.mix(t.button, 0.5)));
 }
 
+// The edge of everything: brighter under the pointer, the accent in the hand
+inline Color edge(const Look &l, const Control &c)
+{
+    if (c.isEditing()) return l.accent.alpha(0.85);
+    return c.hovered && c.enabled && !c.readOnly ? l.theme.muted.alpha(0.8) : l.theme.light.alpha(0.8);
+}
+
 inline void rim(DrawList &out, const Look &l, const Control &c, Rect r, double radius)
 {
-    out.strokeRect(r.inset(0.5), radius, 1, c.focused ? l.accent : l.theme.light.alpha(0.8));
+    out.strokeRect(r.inset(0.5), radius, 1, edge(l, c));
+    if (c.focused) ring(out, l, r, radius);
+}
+
+// A surface with its grid: the pads, the envelope, the curve
+inline void board(DrawList &out, const Look &l, const Control &c, Rect r, int divisions)
+{
+    slab(out, l, r, kCorner);
+    out.pushClip(r, kCorner);
+    for (int i = 1; i < divisions; ++i) {
+        const double f = static_cast<double>(i) / divisions;
+        const Color line = l.theme.light.alpha(2 * i == divisions ? 0.75 : 0.4);
+        out.line({r.x + r.w * f, r.y}, {r.x + r.w * f, r.bottom()}, 1, line);
+        out.line({r.x, r.y + r.h * f}, {r.right(), r.y + r.h * f}, 1, line);
+    }
+    out.popClip();
+    rim(out, l, c, r, kCorner);
+}
+
+// What the finger presses: raised; tinted and outlined when it holds a choice; filled while a momentary one is down
+enum class Face { Up, On, Down };
+
+inline void face(DrawList &out, const Look &l, const Control &c, Rect r, double radius, Face state, bool over)
+{
+    const Theme &t = l.theme;
+    over = over && c.enabled && !c.readOnly;
+    if (state == Face::Up)
+        rectShadow(out, r, radius, t.shadow, 0.6);
+    else
+        for (int i = 4; i >= 1; --i) out.fillRect(r.inset(-i), radius + i, l.accent.alpha((state == Face::Down ? 0.1 : 0.06) * l.halo + 0.01));
+    Color top = t.button.mix(t.light, over ? 0.75 : 0.35), bottom = t.base.mix(t.button, over ? 0.9 : 0.6);
+    if (state == Face::On) top = t.base.mix(l.accent, over ? 0.32 : 0.24), bottom = t.base.mix(l.accent, over ? 0.18 : 0.12);
+    if (state == Face::Down) top = l.accent.mix(kWhite, 0.18), bottom = l.accent.mix(t.dark, 0.18);
+    out.fillRect(r, radius, Paint::linear({r.x, r.y}, {r.x, r.bottom()}, top, bottom));
+    const Color line = state == Face::Up ? (over ? t.muted.alpha(0.8) : t.light.alpha(0.8))
+                       : state == Face::On ? l.accent
+                                           : l.accent.mix(kWhite, 0.3);
+    out.strokeRect(r.inset(0.5), radius, state == Face::On ? 1.4 : 1, line);
+}
+
+// The groove a slim handle runs in, from a to z, filled from `from` to the handle
+inline void groove(DrawList &out, const Look &l, Point a, Point z, Point from, Point to)
+{
+    const Theme &t = l.theme;
+    out.line(a, z, 10, t.shadow.alpha(0.55));
+    out.line(a, z, 8, t.dark.mix(t.light, 0.3));
+    if (std::abs(to.x - from.x) + std::abs(to.y - from.y) < 0.5) return;
+    out.line(from, to, 14, l.accent.alpha(0.18 * l.halo));
+    out.line(from, to, 8, Paint::linear(a, z, l.accent.mix(t.dark, 0.3), l.accent));
 }
 
 // What a fader or a meter has filled, brighter towards its edge, and the edge itself as a line of light

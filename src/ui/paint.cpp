@@ -16,7 +16,7 @@ void RangeKnob::paint(const Theme &theme, DrawList &out) const
     const double R = d.w / 2;
     if (R < 8) return;
 
-    out.text({m_bounds.x, m_bounds.y, m_bounds.w, 16}, label, t.caption, l.muted, Align::Center, Weight::Bold);
+    caption(out, l, m_bounds, label);
 
     const double ring = std::max(3., d.w / 18);
     const double track = R - ring * 1.7; // inside it, room for the spread ring
@@ -62,7 +62,7 @@ void RangeKnob::paint(const Theme &theme, DrawList &out) const
     else
         out.line(from, to, pointer, readOnly ? l.muted : l.text);
 
-    if (focused) out.arc(c, R + 2, 0, 2 * kPi, 1.5, l.accent.alpha(0.8));
+    if (focused) out.arc(c, R + 3, 0, 2 * kPi, 1.5, l.accent.alpha(0.9));
 
     // The value, in a small well
     const Rect r = readoutRect();
@@ -80,39 +80,23 @@ void Slider::paint(const Theme &theme, DrawList &out) const
     const double r = tr.h / 2;
     if (tr.w < tr.h) return;
 
-    out.text({tr.x + 2, m_bounds.y, m_bounds.w - 2, std::max(0., tr.y - m_bounds.y - 2)}, label, t.caption, l.muted, Align::Left, Weight::Bold);
-
-    out.fillRect(tr, r, Paint::linear({tr.x, tr.y}, {tr.x, tr.bottom()}, t.dark.mix(t.shadow, 0.6), t.dark.mix(t.light, 0.2)));
-    out.strokeRect(tr.inset(0.5), r, 1, t.shadow.alpha(0.6));
+    caption(out, l, {m_bounds.x, m_bounds.y, m_bounds.w, 16}, label);
 
     const auto xOf = [&](double v) { return tr.x + r + value.toTravel(v) * (tr.w - tr.h); };
-    const double x0 = xOf(origin), xv = xOf(value.value());
-
-    // The fill, from the origin to the handle; from the start of the bar it takes its rounded end
+    const double y = tr.center().y, x0 = xOf(origin), xv = xOf(value.value());
     const bool fromStart = value.toTravel(origin) <= 0;
-    const double left = fromStart ? tr.x + 2 : std::min(x0, xv);
-    const double right = fromStart ? xv + r - 2 : std::max(x0, xv);
-    const Rect fill{left, tr.y + 2, right - left, tr.h - 4};
-    if (l.halo > 0) out.fillRect(fill.inset(-2), r, l.accent.alpha(0.16 * l.halo));
-    out.fillRect(fill, r - 2, Paint::linear({fill.x, tr.y}, {fill.right(), tr.y}, l.accent.mix(t.dark, 0.35), l.accent));
-
+    groove(out, l, {tr.x + r, y}, {tr.right() - r, y}, {fromStart ? tr.x + r : x0, y}, {xv, y});
     for (int i = 1; i < ticks; ++i) {
         const double x = tr.x + r + (tr.w - tr.h) * i / ticks;
-        out.line({x, tr.y + 5}, {x, tr.bottom() - 5}, 1, t.text.alpha(0.18));
+        out.line({x, y - 2}, {x, y + 2}, 1, t.text.alpha(0.3));
     }
-    if (!fromStart) out.line({x0, tr.y + 2}, {x0, tr.bottom() - 2}, 1.5, l.muted);
+    if (!fromStart) out.line({x0, y - 6}, {x0, y + 6}, 1.5, l.muted);
 
-    const Point at{xv, tr.y + r};
-    if (editable() && (hovered || isEditing())) out.fillCircle(at, r + 6, l.accent.alpha(isEditing() ? 0.28 : 0.16));
-    if (editable())
-        handle(out, at, r + 1, l);
-    else
-        out.fillCircle(at, r, l.accent);
-    out.fillCircle(at, 2.5, l.accent);
-    if (focused) out.strokeRect(tr.inset(-3), r + 3, 1.5, l.accent.alpha(0.8));
+    cap(out, l, *this, {xv, y}, isEditing() ? kHotCap : kCap, l.accent, isEditing());
+    if (focused) ring(out, l, tr, r);
 
     const Rect box = readoutRect();
-    well(out, box, 6, l, isEditing());
+    well(out, box, kSmallCorner, l, isEditing());
     out.value({box.x + 4, box.y, box.w - 12, box.h}, value.text(), t.body - 1, l.text, Align::Right);
 }
 
@@ -123,38 +107,20 @@ void XYPad::paint(const Theme &theme, DrawList &out) const
     const Rect a = areaRect();
     if (a.w < 32 || a.h < 32) return;
 
-    out.text({a.x + 2, m_bounds.y, a.w * 0.45, 16}, label, t.caption, l.muted, Align::Left, Weight::Bold);
-    out.value({a.x + a.w * 0.45, m_bounds.y, a.w * 0.55 - 2, 16}, x.text() + "   " + y.text(), t.caption, l.text, Align::Right);
+    out.text({m_bounds.x + 2, m_bounds.y, m_bounds.w * 0.45, 16}, label, t.caption, l.muted, Align::Left, Weight::Bold);
+    out.value({m_bounds.x + m_bounds.w * 0.45, m_bounds.y, m_bounds.w * 0.55 - 2, 16}, x.text() + "   " + y.text(), t.caption, l.text,
+              Align::Right);
 
-    rectShadow(out, a, t.radius + 2, t.shadow, 0.8);
-    out.fillRect(a, t.radius + 2, Paint::linear({a.x, a.y}, {a.x, a.bottom()}, t.dark.mix(t.base, 0.25), t.base));
-
+    board(out, l, *this, a, 4);
     const Rect in = a.inset(inset);
     const Point at{in.x + x.toTravel(x.value()) * in.w, in.bottom() - y.toTravel(y.value()) * in.h};
 
-    // A pool of light around the point
+    // A pool of light around the point, and the two axes through it
     const double reach = std::min(in.w, in.h) * 0.6;
-    out.fillRect(a, t.radius + 2, Paint::radial(at, reach, l.accent.alpha(0.28 * l.halo), l.accent.alpha(0)));
-
-    // A grid of dots, then the two axes through the point
-    for (int i = 0; i <= 8; ++i)
-        for (int j = 0; j <= 8; ++j) {
-            const bool middle = i == 4 || j == 4;
-            out.fillCircle({in.x + in.w * i / 8, in.y + in.h * j / 8}, middle ? 1.4 : 1, t.muted.alpha(middle ? 0.45 : 0.22));
-        }
+    out.fillRect(a, kCorner, Paint::radial(at, reach, l.accent.alpha(0.24 * l.halo), l.accent.alpha(0)));
     out.line({at.x, a.y + 3}, {at.x, a.bottom() - 3}, 1, l.accent.alpha(0.45));
     out.line({a.x + 3, at.y}, {a.right() - 3, at.y}, 1, l.accent.alpha(0.45));
-
-    out.strokeRect(a.inset(0.5), t.radius + 2, 1, focused ? l.accent : t.light.alpha(0.8));
-
-    const double r = isEditing() ? 10 : hovered && editable() ? 9 : 8;
-    if (editable()) {
-        out.fillCircle(at, r * 2, Paint::radial(at, r * 2, l.accent.alpha(0.55 * l.halo), l.accent.alpha(0)));
-        handle(out, at, r, l);
-    } else {
-        out.fillCircle(at, r, l.accent);
-    }
-    out.fillCircle(at, r * 0.45, l.accent);
+    cap(out, l, *this, at, isEditing() ? kHotCap : kCap, l.accent, isEditing());
 }
 
 } // namespace pxs::ui

@@ -93,7 +93,7 @@ void Fader::paint(const Theme &theme, DrawList &out) const
     const double halo = enabled ? (isEditing() ? 1. : hovered && editable() ? 0.75 : 0.5) : 0;
 
     if (style == Style::Slab) {
-        const double radius = std::min(12., std::min(b.w, b.h) / 2);
+        const double radius = std::min(kCorner, std::min(b.w, b.h) / 2);
         slab(out, l, b, radius);
         filled(out, l, b, radius, at, vertical, halo);
         rim(out, l, *this, b, radius);
@@ -105,21 +105,9 @@ void Fader::paint(const Theme &theme, DrawList &out) const
     const Point a = vertical ? Point{b.center().x, b.bottom() - kSlimInset} : Point{b.x + kSlimInset, b.center().y};
     const Point z = vertical ? Point{b.center().x, b.y + kSlimInset} : Point{b.right() - kSlimInset, b.center().y};
     const Point cap{a.x + (z.x - a.x) * at, a.y + (z.y - a.y) * at};
-    out.line(a, z, 10, t.shadow.alpha(0.55));
-    out.line(a, z, 8, t.dark.mix(t.light, 0.3));
-    if (at > 0.002) {
-        out.line(a, cap, 14, l.accent.alpha(0.18 * halo));
-        out.line(a, cap, 8, Paint::linear(a, z, l.accent.mix(t.dark, 0.3), l.accent));
-    }
-    const double r = isEditing() ? 13 : 11;
-    if (editable()) {
-        out.fillCircle(cap, r + 5, Paint::radial(cap, r + 7, l.accent.alpha(0.55 * halo), l.accent.alpha(0)));
-        handle(out, cap, r, l);
-    } else {
-        out.fillCircle(cap, r, l.accent);
-    }
-    out.arc(cap, r - 1.5, 0, 2 * kPi, 3, l.accent);
-    if (focused) out.strokeRect(b.inset(1), 10, 1.5, l.accent.alpha(0.8));
+    groove(out, l, a, z, a, cap);
+    pxs::ui::cap(out, l, *this, cap, isEditing() ? kHotCap : kCap, l.accent, isEditing());
+    if (focused) ring(out, l, b, kCorner);
 }
 
 // --- Stepper
@@ -198,26 +186,22 @@ void Stepper::paint(const Theme &theme, DrawList &out) const
 {
     const Look l = look(theme, *this);
     const Theme &t = l.theme;
-    const Rect minus = minusRect();
+    const Rect b = body(label), minus = minusRect();
     if (minus.w < 8) return;
     caption(out, l, m_bounds, label);
     for (const int direction : {-1, 1}) {
         const Rect r = direction < 0 ? minus : plusRect();
         const bool down = isEditing() && m_direction == direction;
         const Point c = r.center();
-        const double radius = r.w / 2 - 1;
-        if (!down) circleShadow(out, c, radius, t.shadow, 0.8);
-        out.fillCircle(c, radius, Paint::linear({c.x, r.y}, {c.x, r.bottom()}, down ? l.accent : t.button.mix(t.light, 0.5),
-                                                down ? l.accent.mix(t.dark, 0.3) : t.button));
-        out.arc(c, radius - 0.5, kPi * 1.15, kPi * 0.7, 1, kWhite.alpha(0.2));
-        const double s = radius * 0.38;
+        face(out, l, *this, r, r.w / 2, down ? Face::Down : Face::Up, hovered && r.contains(pointerAt));
+        const double s = r.w * 0.19;
         const Color ink = down ? t.dark : l.text;
         out.line({c.x - s, c.y}, {c.x + s, c.y}, 2, ink);
         if (direction > 0) out.line({c.x, c.y - s}, {c.x, c.y + s}, 2, ink);
     }
     const Rect mid = textRect();
-    out.value(mid, value.text(), std::min(26., mid.h * 0.6), l.accent);
-    if (focused) out.strokeRect(mid.inset(1), 8, 1.5, l.accent.alpha(0.8));
+    out.value(mid, value.text(), std::min(28., mid.h * 0.6), l.text);
+    if (focused) ring(out, l, b, kCorner);
 }
 
 // --- the views
@@ -228,7 +212,7 @@ void Readout::paint(const Theme &theme, DrawList &out) const
     const Rect b = body(label);
     if (b.w < 8 || b.h < 8) return;
     caption(out, l, m_bounds, label);
-    out.value(b, text.empty() ? value.text() : text, std::min(30., b.h * 0.65), l.accent);
+    out.value(b, text.empty() ? value.text() : text, std::min(28., b.h * 0.6), l.accent);
 }
 
 bool Meter::tick(double dt)
@@ -248,7 +232,7 @@ void Meter::paint(const Theme &theme, DrawList &out) const
     const Rect b = body(label);
     if (b.w < 6 || b.h < 6) return;
     caption(out, l, m_bounds, label);
-    const double radius = std::min(10., std::min(b.w, b.h) / 2);
+    const double radius = std::min(kCorner, std::min(b.w, b.h) / 2);
     slab(out, l, b, radius);
     filled(out, l, b, radius, level(), vertical, enabled ? 0.4 : 0);
     const double top = peak();
@@ -287,7 +271,7 @@ void Graph::paint(const Theme &theme, DrawList &out) const
     const Rect b = body(label);
     if (b.w < 16 || b.h < 16) return;
     caption(out, l, m_bounds, label);
-    slab(out, l, b, 10);
+    slab(out, l, b, kCorner);
     if (m_history.size() > 1) {
         std::vector<Point> line;
         line.reserve(m_history.size() + 2);
@@ -296,13 +280,13 @@ void Graph::paint(const Theme &theme, DrawList &out) const
         std::vector<Point> area = line;
         area.push_back({line.back().x, b.bottom()});
         area.push_back({b.x, b.bottom()});
-        out.pushClip(b, 10);
+        out.pushClip(b, kCorner);
         out.polygon(std::move(area), Paint::linear({b.x, b.y}, {b.x, b.bottom()}, l.accent.alpha(0.28), l.accent.alpha(0.03)));
         out.polyline(line, 5, l.accent.alpha(0.18));
         out.polyline(std::move(line), 1.8, l.accent);
         out.popClip();
     }
-    rim(out, l, *this, b, 10);
+    rim(out, l, *this, b, kCorner);
 }
 
 void Section::paint(const Theme &theme, DrawList &out) const

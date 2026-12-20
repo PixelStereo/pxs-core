@@ -8,20 +8,6 @@
 namespace pxs::ui {
 namespace {
 
-// A panel that is lit when it holds: tinted, outlined and glowing in the accent
-void key(DrawList &out, const Look &l, Rect r, double radius, bool on)
-{
-    const Theme &t = l.theme;
-    if (on)
-        for (int i = 4; i >= 1; --i) out.fillRect(r.inset(-i), radius + i, l.accent.alpha(0.07 * l.halo + 0.01));
-    else
-        rectShadow(out, r, radius, t.shadow, 0.6);
-    out.fillRect(r, radius,
-                 Paint::linear({r.x, r.y}, {r.x, r.bottom()}, on ? t.base.mix(l.accent, 0.24) : t.button.mix(t.light, 0.3),
-                               on ? t.base.mix(l.accent, 0.12) : t.base.mix(t.button, 0.6)));
-    out.strokeRect(r.inset(0.5), radius, on ? 1.4 : 1, on ? l.accent : t.light.alpha(0.8));
-}
-
 bool activates(Key k) { return k == Key::Activate; }
 
 int stepOf(Key k)
@@ -71,14 +57,14 @@ void Toggle::paint(const Theme &theme, DrawList &out) const
     if (b.w < 16 || b.h < 10) return;
     caption(out, l, m_bounds, label);
     const bool lit = on();
-    pxs::ui::key(out, l, b, std::min(12., b.h / 2), lit);
+    face(out, l, *this, b, std::min(kCorner, b.h / 2), lit ? Face::On : Face::Up, hovered);
     const double d = std::clamp(b.h - 4, 6., 14.);
     const Point dot{b.x + 14 + d / 2, b.center().y};
     if (lit && enabled) out.fillCircle(dot, d * 1.3, Paint::radial(dot, d * 1.3, l.accent.alpha(0.7), l.accent.alpha(0)));
     out.fillCircle(dot, d / 2, lit ? l.accent.mix(kWhite, 0.25) : t.dark);
     const Rect words{dot.x + d / 2 + 12, b.y, std::max(0., b.right() - dot.x - d / 2 - 20), b.h};
-    out.text(words, lit ? "On" : "Off", b.h < 26 ? 12 : 15, lit ? l.accent : l.muted, Align::Left, Weight::Bold);
-    if (focused) out.strokeRect(b.inset(3), 9, 1, l.accent.alpha(0.8));
+    out.text(words, lit ? "On" : "Off", b.h < 26 ? 12 : kWords, lit ? l.accent : l.muted, Align::Left, Weight::Bold);
+    if (focused) ring(out, l, b, std::min(kCorner, b.h / 2));
 }
 
 // --- ChoiceButtons
@@ -181,12 +167,12 @@ void ChoiceButtons::paint(const Theme &theme, DrawList &out) const
     if (scrolls) out.pushClip(b, 0);
     for (std::size_t i = 0; i < all.size(); ++i) {
         const bool on = static_cast<int>(i) == selected();
-        pxs::ui::key(out, l, all[i], 10, on);
-        out.text(all[i].inset(6), choices[i], 14, on ? l.accent : l.text, Align::Center, on ? Weight::Bold : Weight::Regular);
+        face(out, l, *this, all[i], std::min(kCorner, all[i].h / 2), on ? Face::On : Face::Up, hovered && all[i].contains(pointerAt));
+        out.text(all[i].inset(6), choices[i], kWords, on ? l.accent : l.text, Align::Center, on ? Weight::Bold : Weight::Regular);
     }
     if (scrolls) out.popClip();
     out.popClip();
-    if (focused) out.strokeRect(b.inset(-3), 12, 1, l.accent.alpha(0.8));
+    if (focused) ring(out, l, b, kCorner);
 }
 
 // --- ChoiceMenu
@@ -226,15 +212,15 @@ void ChoiceMenu::paint(const Theme &theme, DrawList &out) const
     const Rect b = body(label);
     if (b.w < 40 || b.h < 10) return;
     caption(out, l, m_bounds, label);
-    pxs::ui::key(out, l, b, std::min(12., b.h / 2), false);
+    face(out, l, *this, b, std::min(kCorner, b.h / 2), Face::Up, hovered || pressed());
     const int i = selected();
     if (i >= 0)
-        out.text({b.x + 14, b.y, b.w - 48, b.h}, choices[static_cast<std::size_t>(i)], 16, l.accent, Align::Left, Weight::Bold);
+        out.text({b.x + 14, b.y, b.w - 48, b.h}, choices[static_cast<std::size_t>(i)], kWords, l.accent, Align::Left, Weight::Bold);
     // unfold: a chevron up, a chevron down
     const Point c{b.right() - 20, b.center().y};
     out.polyline({{c.x - 4, c.y - 3}, {c.x, c.y - 7}, {c.x + 4, c.y - 3}}, 1.8, l.muted);
     out.polyline({{c.x - 4, c.y + 3}, {c.x, c.y + 7}, {c.x + 4, c.y + 3}}, 1.8, l.muted);
-    if (focused) out.strokeRect(b.inset(3), 9, 1, l.accent.alpha(0.8));
+    if (focused) ring(out, l, b, std::min(kCorner, b.h / 2));
 }
 
 // --- PushButton
@@ -302,20 +288,12 @@ bool PushButton::tick(double dt)
 void PushButton::paint(const Theme &theme, DrawList &out) const
 {
     const Look l = look(theme, *this);
-    const Theme &t = l.theme;
     const Rect b = body(label);
     if (b.w < 16 || b.h < 16) return;
     caption(out, l, m_bounds, label);
     const bool lit = down();
-    const double radius = std::min(14., b.h / 2);
-    if (lit)
-        for (int i = 6; i >= 1; --i) out.fillRect(b.inset(-i * 1.5), radius + i * 1.5, l.accent.alpha(0.07 * (enabled ? 1 : 0)));
-    else
-        rectShadow(out, b, radius, t.shadow, 1);
-    out.fillRect(b, radius,
-                 Paint::linear({b.x, b.y}, {b.x, b.bottom()}, lit ? l.accent.mix(kWhite, 0.18) : t.button.mix(t.light, 0.45),
-                               lit ? l.accent.mix(t.dark, 0.18) : t.base.mix(t.button, 0.5)));
-    out.strokeRect(b.inset(0.5), radius, 1, lit ? l.accent.mix(kWhite, 0.3) : t.light);
+    const double radius = std::min(kCorner, b.h / 2);
+    face(out, l, *this, b, radius, lit ? Face::Down : Face::Up, hovered);
     // hold: a disc in a ring; tap: a dot and two rings around it
     const Point c = b.center();
     const Color ink = lit ? Color::rgb(0x06222a) : l.muted;
@@ -323,7 +301,7 @@ void PushButton::paint(const Theme &theme, DrawList &out) const
     out.fillCircle(c, r * 0.42, ink);
     out.arc(c, r * 0.8, 0, 2 * kPi, 2, ink);
     if (tap) out.arc(c, r * 1.2, kPi * 1.15, kPi * 0.7, 2, ink);
-    if (focused) out.strokeRect(b.inset(3), radius - 2, 1.5, lit ? ink : l.accent);
+    if (focused) ring(out, l, b, radius);
 }
 
 // --- TextBox
@@ -352,18 +330,17 @@ bool TextBox::commitText(std::string_view typed)
 void TextBox::paint(const Theme &theme, DrawList &out) const
 {
     const Look l = look(theme, *this);
-    const Theme &t = l.theme;
     const Rect b = body(label);
     if (b.w < 24 || b.h < 14) return;
     caption(out, l, m_bounds, label);
     const int lines = std::clamp(static_cast<int>(b.h / 18), 1, 3);
     if (!field) {
-        out.paragraph(b.inset(4), text, 15, l.accent, lines, Align::Center);
+        out.paragraph(b.inset(4), text, kWords, l.accent, lines, Align::Center);
         return;
     }
-    well(out, b, std::min(10., b.h / 2), l, focused);
-    if (enabled && !readOnly) out.strokeRect(b.inset(0.5), std::min(10., b.h / 2), 1, focused ? l.accent : t.light.alpha(0.8));
-    out.paragraph({b.x + 10, b.y, b.w - 20, b.h}, text, 15, l.text, lines);
+    slab(out, l, b, std::min(kCorner, b.h / 2));
+    rim(out, l, *this, b, std::min(kCorner, b.h / 2));
+    out.paragraph({b.x + 10, b.y, b.w - 20, b.h}, text, kWords, l.text, lines);
 }
 
 } // namespace pxs::ui

@@ -14,29 +14,6 @@ using TimeKey = core::timeline::Key;
 double unit(double v, double lo, double hi) { return hi != lo && std::isfinite(v) ? std::clamp((v - lo) / (hi - lo), 0., 1.) : 0; }
 double rounded(double v, double scale) { return std::round(v * scale) / scale; }
 
-// A dot of a control: white, ringed with its colour, glowing
-void cap(DrawList &out, Point at, double radius, double ring, Color colour, double halo)
-{
-    if (halo > 0) out.fillCircle(at, radius * 1.9, Paint::radial(at, radius * 1.9, colour.alpha(0.8 * halo), colour.alpha(0)));
-    out.fillCircle(at, radius, Color::rgb(0xf2f2f5));
-    out.arc(at, radius - ring / 2, 0, 2 * kPi, ring, colour);
-}
-
-// The panel several things are played on, with its grid
-void board(DrawList &out, const Look &l, Rect r, int divisions, bool focused)
-{
-    slab(out, l, r, 12);
-    out.pushClip(r, 12);
-    for (int i = 1; i < divisions; ++i) {
-        const double f = static_cast<double>(i) / divisions;
-        const Color line = l.theme.light.alpha(2 * i == divisions ? 0.75 : 0.4);
-        out.line({r.x + r.w * f, r.y}, {r.x + r.w * f, r.bottom()}, 1, line);
-        out.line({r.x, r.y + r.h * f}, {r.right(), r.y + r.h * f}, 1, line);
-    }
-    out.popClip();
-    out.strokeRect(r.inset(0.5), 12, 1, focused ? l.accent : l.theme.light.alpha(0.8));
-}
-
 } // namespace
 
 Color hueColor(std::size_t i)
@@ -145,14 +122,14 @@ void PointsPad::paint(const Theme &theme, DrawList &out) const
     const Rect a = body(label);
     if (a.w < 32 || a.h < 32) return;
     caption(out, l, m_bounds, label);
-    board(out, l, a, 2, focused);
+    board(out, l, *this, a, 2);
     for (std::size_t i = 0; i < std::min(balls.size(), kMax); ++i) {
         const Point q = at(i);
         const bool hot = held(i);
         const Color colour = enabled ? balls[i].color.value_or(hueColor(i)) : l.muted;
-        const double r = hot ? 15 : 13;
-        cap(out, q, r, 4, colour, enabled ? (hot ? 0.9 : 0.55) : 0);
-        out.text({q.x - r, q.y - 8, 2 * r, 16}, std::to_string(i + 1), 12, Color::rgb(0x14141a), Align::Center, Weight::Bold);
+        const double r = hot ? kHotCap + 2 : kCap + 2; // room for its number
+        cap(out, l, *this, q, r, colour, hot);
+        out.text({q.x - r, q.y - 8, 2 * r, 16}, std::to_string(i + 1), 12, enabled && !readOnly ? Color::rgb(0x14141a) : theme.window, Align::Center, Weight::Bold);
     }
 }
 
@@ -247,10 +224,11 @@ void MultiSlider::paint(const Theme &theme, DrawList &out) const
     caption(out, l, m_bounds, label);
     for (std::size_t i = 0; i < std::min(values.size(), kMax); ++i) {
         const Rect r = barRect(i);
-        const double radius = std::min({6., r.w / 2, r.h / 2});
+        const double radius = std::min({kSmallCorner, r.w / 2, r.h / 2});
         slab(out, l, r, radius);
         filled(out, l, r, radius, unit(values[i], min, max), !horizontal, enabled ? 0.7 : 0);
-        out.strokeRect(r.inset(0.5), radius, 1, focused && i == m_current ? l.accent : l.theme.light.alpha(0.6));
+        out.strokeRect(r.inset(0.5), radius, 1, edge(l, *this));
+        if (focused && i == m_current) ring(out, l, r, radius);
     }
 }
 
@@ -342,21 +320,23 @@ void AdsrEditor::paint(const Theme &theme, DrawList &out) const
     const Rect b = body(label);
     if (b.w < 80 || b.h < 72) return;
     caption(out, l, m_bounds, label);
-    board(out, l, b, 1, focused);
+    board(out, l, *this, b, 1);
     const Rect a = area();
     const std::array<Point, 4> h = handles();
     std::vector<Point> line{{a.x, a.bottom()}, h[0], h[1], h[2], h[3]};
     std::vector<Point> under = line;
     under.push_back({h[3].x, a.bottom()});
-    out.pushClip(b, 12);
+    out.pushClip(b, kCorner);
     out.polygon(std::move(under), Paint::linear({a.x, a.y}, {a.x, a.bottom()}, l.accent.alpha(0.28), l.accent.alpha(0.05)));
     out.polyline(line, 9, l.accent.alpha(0.12));
     out.polyline(line, 6, l.accent.alpha(0.22));
     out.polyline(std::move(line), 3, l.accent);
     out.popClip();
     for (int i = 0; i < 4; ++i)
-        cap(out, h[static_cast<std::size_t>(i)], 9, 3, l.accent,
-            !editable() ? 0 : (isEditing() && m_grab == i) || (focused && m_current == i) ? 0.9 : 0.4);
+    {
+        const bool hot = isEditing() && m_grab == i;
+        cap(out, l, *this, h[static_cast<std::size_t>(i)], hot ? kHotCap : kCap - 2, l.accent, hot || (focused && m_current == i));
+    }
     char words[96];
     std::snprintf(words, sizeof words, "A %.2f s   D %.2f s   S %.2f   R %.2f s", values[0], values[1], values[2], values[3]);
     std::string said = words;
@@ -585,7 +565,7 @@ void CurveEditor::paint(const Theme &theme, DrawList &out) const
     const Rect b = body(label);
     if (b.w < 32 || b.h < 32) return;
     caption(out, l, m_bounds, label);
-    board(out, l, b, 4, focused);
+    board(out, l, *this, b, 4);
     const auto point = [&](double t, double v) {
         return Point{b.x + std::clamp(t, 0., 1.) * b.w, b.bottom() - std::clamp(std::isfinite(v) ? v : 0., 0., 1.) * b.h};
     };
@@ -623,10 +603,10 @@ void CurveEditor::paint(const Theme &theme, DrawList &out) const
     for (std::size_t i = 0; i < keys.size(); ++i) {
         const bool picked = static_cast<int>(i) == m_selected;
         const Point q = at(i);
-        const double r = picked ? 9 : 7, halo = !editable() ? 0 : picked ? 0.8 : 0.3;
+        const double r = picked ? kCap - 1 : kCap - 3, halo = !editable() ? 0 : picked ? 0.8 : 0.3;
         const int curve = i + 1 < keys.size() ? keys[i].curve : 0;
         if (curve != core::timeline::kBezier && curve != core::timeline::kHold) {
-            cap(out, q, r, 3, l.accent, halo);
+            cap(out, l, *this, q, r, l.accent, picked);
             continue;
         }
         // a diamond starts a Bézier segment, a square a held value

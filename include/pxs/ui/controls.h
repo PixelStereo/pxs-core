@@ -77,6 +77,8 @@ public:
     bool enabled = true;
     bool readOnly = false;
     bool hovered = false, focused = false; // what the host knows of the pointer and the keyboard
+    Point pointerAt;                       // where the pointer is while hovered: the part under it lights up
+    bool pressed() const { return m_pressed; } // held down without editing anything: what opens something
 
     virtual ~Control() = default;
 
@@ -124,6 +126,7 @@ protected:
     virtual Rect dragRect() const { return {}; }
     bool commitNumber(Number &n, std::string_view typed);
     Rect m_bounds;
+    bool m_pressed = false;
 
 private:
     int m_pointer = 0;

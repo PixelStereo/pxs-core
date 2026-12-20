@@ -88,12 +88,12 @@ void ColorSwatch::paint(const Theme &theme, DrawList &out) const
     const Rect b = body(label);
     if (b.w < 16 || b.h < 16) return;
     caption(out, l, m_bounds, label);
-    const double radius = std::min(12., b.h / 2);
+    const double radius = std::min(kCorner, b.h / 2);
     const Color c = enabled ? toColor(value) : toColor(value).mix(theme.window, 0.65);
     if (enabled)
         for (int i = 6; i >= 1; --i) out.fillRect(b.inset(-i * 1.5), radius + i * 1.5, c.alpha(0.06));
     out.fillRect(b, radius, c);
-    out.strokeRect(b.inset(0.5), radius, 1, focused ? l.accent : theme.light);
+    rim(out, l, *this, b, radius);
 }
 
 // --- ColorPicker
@@ -182,24 +182,22 @@ void ColorPicker::paint(const Theme &theme, DrawList &out) const
     caption(out, l, m_bounds, label);
     out.value({m_bounds.right() - 90, m_bounds.y, 88, 16}, toHex(value()), theme.caption, l.muted, Align::Right);
     const Color black = Color::rgb(0x000000);
-    out.fillRect(square, 12, Paint::linear({square.x, square.y}, {square.right(), square.y}, kWhite, toColor(toRgb({m_hsv.h, 1, 1}))));
-    out.fillRect(square, 12, Paint::linear({square.x, square.y}, {square.x, square.bottom()}, black.alpha(0), black));
+    out.fillRect(square, kCorner, Paint::linear({square.x, square.y}, {square.right(), square.y}, kWhite, toColor(toRgb({m_hsv.h, 1, 1}))));
+    out.fillRect(square, kCorner, Paint::linear({square.x, square.y}, {square.x, square.bottom()}, black.alpha(0), black));
     const Rect track{bar.x, bar.center().y - 9, bar.w, 18};
     Paint rainbow = Paint::linear({track.x, track.y}, {track.right(), track.y}, toColor(toRgb({0, 1, 1})), toColor(toRgb({1, 1, 1})));
     for (int i = 1; i < 6; ++i) rainbow.stops.emplace_back(i / 6., toColor(toRgb({i / 6., 1, 1})));
     out.fillRect(track, 9, rainbow);
     if (!enabled) {
-        out.fillRect(square, 12, theme.window.alpha(0.65));
+        out.fillRect(square, kCorner, theme.window.alpha(0.65));
         out.fillRect(track, 9, theme.window.alpha(0.65));
     }
-    const auto ring = [&](Point at, double r, Color fill) {
-        circleShadow(out, at, r, theme.shadow, 1);
-        out.fillCircle(at, r, kWhite);
-        out.fillCircle(at, r - 3, fill);
-    };
-    ring({square.x + m_hsv.s * square.w, square.bottom() - m_hsv.v * square.h}, 11, toColor(value()));
-    ring({track.x + m_hsv.h * track.w, track.center().y}, 14, toColor(toRgb({m_hsv.h, 1, 1})));
-    if (focused) out.strokeRect(square.inset(-2), 14, 1.5, l.accent);
+    const Point at{square.x + m_hsv.s * square.w, square.bottom() - m_hsv.v * square.h};
+    const bool taken = isEditing();
+    cap(out, l, *this, at, taken && !m_onHue ? kHotCap : kCap, toColor(value()), taken && !m_onHue);
+    cap(out, l, *this, {track.x + m_hsv.h * track.w, track.center().y}, taken && m_onHue ? kHotCap : kCap, toColor(toRgb({m_hsv.h, 1, 1})),
+        taken && m_onHue);
+    if (focused) ring(out, l, square, kCorner);
 }
 
 } // namespace pxs::ui
