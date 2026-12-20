@@ -87,7 +87,7 @@ struct CueRelease {
 // so another cue can take over any one of these destinations independently.
 template<class Destination>
 struct ReleaseFade {
-    double start;
+    double start = 0;
     CueRelease release;
     std::map<Destination, double> values;
     double gain(double now) const { return release.remaining(now - start); }
