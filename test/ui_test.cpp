@@ -302,6 +302,22 @@ void testHostHints()
     CHECK(k.cursor(k.dialRect().center()) == Cursor::Default);
 }
 
+// The mark the host asks for, whatever the locale
+void testDecimalSeparator()
+{
+    Number n;
+    n.setRange(0, 10);
+    n.suffix = " s";
+    n.setValue(2.5);
+    setDecimalSeparator(',');
+    CHECK(n.text() == "2,50 s");
+    double typed = 0;
+    CHECK(n.parse("3,5 s", typed) && typed == 3.5);
+    CHECK(n.parse("3.5", typed) && typed == 3.5);
+    setDecimalSeparator(';'); // no mark: the point
+    CHECK(n.text() == "2.50 s");
+}
+
 // A host in a locale with a decimal comma
 void testLocale()
 {
@@ -412,6 +428,7 @@ int main()
     testSlider();
     testPad();
     testGestureSafety();
+    testDecimalSeparator();
     testLocale();
     testHostHints();
     testPointersAndStep();

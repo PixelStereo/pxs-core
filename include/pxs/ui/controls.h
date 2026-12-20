@@ -38,6 +38,11 @@ struct Binding {
     std::function<void(double)> set;
 };
 
+// The mark between a number's whole part and its decimals where one is shown, for the whole process: a host sets its user's,
+// ',' or '.' (the default; anything else counts as it). A typed number takes either.
+void setDecimalSeparator(char separator);
+char decimalSeparator();
+
 // One number of a control: its range, how it is shown, and where it is held
 class Number
 {

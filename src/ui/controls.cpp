@@ -1,6 +1,7 @@
 #include <pxs/ui/controls.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <locale>
 #include <sstream>
@@ -204,6 +205,13 @@ double Number::fromTravel(double t) const
     return range.fromFraction(std::pow(std::clamp(t, 0., 1.), usable(skew)));
 }
 
+namespace {
+std::atomic<char> g_separator{'.'};
+}
+
+void setDecimalSeparator(char separator) { g_separator = separator == ',' ? ',' : '.'; }
+char decimalSeparator() { return g_separator; }
+
 // The classic locale both ways: a host that sets the user's (Qt does) must not change what is shown or understood
 std::string Number::text() const
 {
@@ -214,7 +222,9 @@ std::string Number::text() const
     out.imbue(std::locale::classic());
     out.precision(d);
     out << std::fixed << v;
-    return out.str() + suffix;
+    std::string words = out.str();
+    std::replace(words.begin(), words.end(), '.', decimalSeparator());
+    return words + suffix;
 }
 
 bool Number::parse(std::string_view typed, double &out) const
