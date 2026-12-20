@@ -38,6 +38,11 @@ class Host
 {
 public:
     virtual ~Host() = default;
+    // Pure query, also checked at dispatch after a pre-wait.
+    virtual bool permits(const CueControl &control) const { return !control.controlled(); }
+    virtual void cueTimeline(const Step &st) {
+        controlTimeline(st.timeline, st.action, st.action == timeline::Action::Speed ? st.speed : st.seekTime, st.loop, st.repeat);
+    }
 
     // Snapshots: whether an id is one, its recall (false: not found), and how long the recall takes
     virtual bool hasSnapshot(std::uint64_t) const { return false; }
@@ -98,6 +103,8 @@ public:
     Sequencer &operator=(const Sequencer &) = delete;
 
     // ---- what the show keeps: the sequences and the timing profiles
+    // Changes only on wholesale replacement, including clear and import.
+    std::uint64_t documentRevision() const { return m_documentRevision; }
     const Document &document() const { return m_document; }
     // Replaces everything (the profiles too), stopping what is on its way; the playheads start again. `current`: the sequence selected
     void setDocument(Document document, int current = 0);
@@ -175,6 +182,9 @@ public:
     // A real-time host settles elapsed time before a new GO joins existing waits.
     std::function<void()> beforeGo;
 
+    // A scene is armed after dispatch, until STOP, loss of a hold or a new GO.
+    bool sceneActive(int index) const;
+    void revokeScenes();
     bool running() const;               // waits or follows pending in the selected sequence (Stop is enabled)
     bool active(int sequenceIndex) const; // any step on its way
     bool anyActive() const { return !m_runs.empty(); }
@@ -212,7 +222,9 @@ private:
 
     Host &m_host;
     Document m_document;
+    std::uint64_t m_documentRevision = 0;
     int m_current = -1;
+    std::map<std::uint64_t, std::uint64_t> m_scenes;
     std::vector<int> m_positions; // the playhead of each sequence (not saved)
     std::map<std::uint64_t, std::uint64_t> m_loadedNext; // sequence id -> the step GO plays next (Load as Next), by its runtime id
     std::map<std::uint64_t, double> m_stepElapsed;        // sequence id -> seconds since its step's GO

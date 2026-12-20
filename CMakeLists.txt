@@ -16,6 +16,15 @@ if(TARGET pxs-core::osc)
     return()
 endif()
 
+# Apple ld resolves archive references regardless of order. Let CMake emit
+# each archive once and preserve the first occurrence when supported.
+if(APPLE AND POLICY CMP0156)
+    cmake_policy(SET CMP0156 NEW)
+    if(POLICY CMP0179)
+        cmake_policy(SET CMP0179 NEW)
+    endif()
+endif()
+
 option(PXS_CORE_BUILD_TESTS "Build the pxs-core tests" ${PROJECT_IS_TOP_LEVEL})
 option(PXS_CORE_BUILD_FUZZERS "Build the libFuzzer targets (clang)" OFF)
 option(PXS_CORE_INSTALL "Install pxs-core and its CMake package" ${PROJECT_IS_TOP_LEVEL})

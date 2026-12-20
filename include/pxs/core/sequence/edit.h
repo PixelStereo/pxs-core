@@ -54,8 +54,16 @@ inline bool groupTogether(Sequence &sequence, int first, int last, bool leaveFol
     group.actions.clear();
     for (int row = first; row <= last; ++row) {
         const auto &step = sequence.steps[std::size_t(row)];
+        if (row != first && step.at >= 0) return false;
         if (step.actions.empty()) group.actions.push_back(step);
-        else group.actions.insert(group.actions.end(), step.actions.begin(), step.actions.end());
+        else {
+            const auto start = group.actions.size();
+            group.actions.insert(group.actions.end(), step.actions.begin(), step.actions.end());
+            auto &front = group.actions[start];
+            if (row != first) front.preWait += step.preWait;
+            if (row != last) group.actions.back().postWait += step.postWait;
+            if (!step.description.empty()) front.description = step.description;
+        }
         if (group.actions.size() > 64) return false;
     }
     for (auto &action : group.actions) {

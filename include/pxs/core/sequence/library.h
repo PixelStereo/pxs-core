@@ -153,6 +153,7 @@ template<class Name>
 bool moveNode(std::vector<LibraryNode<Name>> &tree, NodeKey key, NodeKey target, Placement placement)
 {
     if (key == target) return false;
+    if (placement != Placement::End && (!target.id || !findNode(tree, target))) return false;
     auto *from = findNode(tree, key);
     if (!from || (target.id && findNode(from->children, target))) return false;
     LibraryNode<Name> node;

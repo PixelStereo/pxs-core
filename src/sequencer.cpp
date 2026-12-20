@@ -34,8 +34,10 @@ void highestSequenceId(const Step &st, std::uint64_t *highest)
 
 void Sequencer::setDocument(Document document, int current)
 {
+    ++m_documentRevision;
     ++m_globalEpoch; // what was on its way is void
     m_runs.clear();
+    m_scenes.clear();
     m_loadedNext.clear();
     m_stepElapsed.clear();
     m_epochs.clear();

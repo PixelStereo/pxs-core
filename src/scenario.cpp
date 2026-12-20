@@ -8,22 +8,30 @@ using Kind = Decision::Kind;
 
 void Graph::setRules(std::vector<Rule> rules)
 {
+    ++m_revision;
+    if (rules == m_rules) return;
+    std::vector<Runtime> runtime(rules.size());
+    for (std::size_t i = 0; i < rules.size() && i < m_rules.size(); ++i)
+        if (rules[i] == m_rules[i]) runtime[i] = m_runtime[i];
     m_rules = std::move(rules);
-    reset();
+    m_runtime = std::move(runtime);
 }
 
 void Graph::reset()
 {
+    ++m_revision;
     m_runtime.assign(m_rules.size(), Runtime{});
 }
 
 void Graph::cancelWaiting()
 {
+    ++m_revision;
     for (auto &runtime : m_runtime) runtime.waiting = false;
 }
 
 void Graph::seed(const Address &source, double value)
 {
+    if (!std::isfinite(value)) return;
     for (std::size_t i = 0; i < m_rules.size(); ++i)
         if (!m_rules[i].completed && m_rules[i].source == source)
             m_runtime[i].high = value >= m_rules[i].threshold;
@@ -31,9 +39,12 @@ void Graph::seed(const Address &source, double value)
 
 bool Graph::accept(std::size_t i, Time now, Id cause, const Status &status, const Dispatch &dispatch)
 {
+    const auto revision = m_revision;
     const auto &rule = m_rules[i];
     auto &runtime = m_runtime[i];
-    if (rule.onlyWhile && status(rule.onlyWhile) != State::Playing) {
+    const bool blocked = rule.onlyWhile && status(rule.onlyWhile) != State::Playing;
+    if (revision != m_revision) return false;
+    if (blocked) {
         dispatch({Kind::Blocked, i, 0, 0, cause});
         return false;
     }
@@ -41,43 +52,55 @@ bool Graph::accept(std::size_t i, Time now, Id cause, const Status &status, cons
         dispatch({Kind::Cooldown, i, 0, 0, cause});
         return false;
     }
+    // Debounce accepted input edges, including busy or missing destinations.
     runtime.last = now;
     return true;
 }
 
 void Graph::input(const Address &source, double value, Time now, Id cause, const Status &status, const Dispatch &dispatch)
 {
+    const auto revision = m_revision;
     if (!std::isfinite(value)) return;
-    for (std::size_t i = 0; i < m_rules.size(); ++i) {
+    for (std::size_t i = 0; revision == m_revision && i < m_rules.size(); ++i) {
         const auto &rule = m_rules[i];
         if (rule.completed || rule.source != source) continue;
         if (!rule.timeline) {
-            dispatch({Kind::Relay, i, 0, value, cause});
+            if ((enabled && !enabled(i)) || revision != m_revision) continue;
+            // Continuous relay values have no edge or debounce, but respect the gate.
+            const bool blocked = rule.onlyWhile && status(rule.onlyWhile) != State::Playing;
+            if (revision != m_revision) return;
+            dispatch({blocked ? Kind::Blocked : Kind::Relay, i, 0, value, cause});
             continue;
         }
         auto &runtime = m_runtime[i];
         const bool high = value >= rule.threshold;
         const bool crossed = rule.edge == Edge::Rising ? high && !runtime.high : !high && runtime.high;
         runtime.high = high;
-        if (!crossed) continue;
+        if (!crossed || (enabled && !enabled(i)) || revision != m_revision) continue;
         dispatch({Kind::Crossed, i, 0, value, cause});
-        if (accept(i, now, cause, status, dispatch)) launch(i, cause, status, dispatch);
+        if (revision == m_revision && accept(i, now, cause, status, dispatch)) launch(i, cause, status, dispatch);
     }
 }
 
 void Graph::completed(Id timeline, Time now, Id cause, const Status &status, const Dispatch &dispatch)
 {
-    for (std::size_t i = 0; i < m_rules.size(); ++i)
-        if (timeline && timeline == m_rules[i].completed && accept(i, now, cause, status, dispatch))
+    const auto revision = m_revision;
+    for (std::size_t i = 0; revision == m_revision && i < m_rules.size(); ++i)
+        if (timeline && timeline == m_rules[i].completed && (!enabled || enabled(i))
+            && revision == m_revision && accept(i, now, cause, status, dispatch))
             launch(i, cause, status, dispatch);
 }
 
 void Graph::launch(std::size_t i, Id cause, const Status &status, const Dispatch &dispatch)
 {
+    const auto revision = m_revision;
     const auto &rule = m_rules[i];
     const auto target = status(rule.timeline);
+    if (revision != m_revision) return;
     const auto other = status(rule.other);
+    if (revision != m_revision) return;
     if (target == State::Missing || (rule.mode != Mode::Parallel && (other == State::Missing || rule.timeline == rule.other))) {
+        m_runtime[i].waiting = false;
         dispatch({Kind::Missing, i, 0, 0, cause});
         return;
     }
@@ -92,23 +115,43 @@ void Graph::launch(std::size_t i, Id cause, const Status &status, const Dispatch
         dispatch({Kind::Waiting, i, 0, 0, cause});
         return;
     }
+    // A direct start supersedes the pending request for this rule.
+    m_runtime[i].waiting = false;
     if (rule.mode == Mode::Replace && other != State::Stopped)
         dispatch({Kind::Stop, i, rule.other, 0, cause});
+    if (revision != m_revision) return;
     if (running) dispatch({Kind::Stop, i, rule.timeline, 0, cause});
+    if (revision != m_revision) return;
     dispatch({Kind::Start, i, rule.timeline, 0, cause});
 }
 
 void Graph::advance(const Status &status, const Dispatch &dispatch)
 {
-    for (std::size_t i = 0; i < m_rules.size(); ++i) {
+    const auto revision = m_revision;
+    for (std::size_t i = 0; revision == m_revision && i < m_rules.size(); ++i) {
         auto &runtime = m_runtime[i];
         if (!runtime.waiting) continue;
+        const bool disabled = enabled && !enabled(i);
+        if (revision != m_revision) return;
+        if (disabled) {
+            runtime.waiting = false;
+            dispatch({Kind::Blocked, i, 0, 0, runtime.cause});
+            continue;
+        }
         const auto &rule = m_rules[i];
         const auto target = status(rule.timeline);
+        if (revision != m_revision) return;
         const auto other = status(rule.other);
+        if (revision != m_revision) return;
         if (target == State::Playing || target == State::Paused) continue;
         if (rule.mode == Mode::After && (other == State::Playing || other == State::Paused)) continue;
+        const bool blocked = rule.onlyWhile && status(rule.onlyWhile) != State::Playing;
+        if (revision != m_revision) return;
         runtime.waiting = false;
+        if (blocked) {
+            dispatch({Kind::Blocked, i, 0, 0, runtime.cause});
+            continue;
+        }
         launch(i, runtime.cause, status, dispatch);
     }
 }

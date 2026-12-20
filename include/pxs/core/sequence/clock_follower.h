@@ -12,12 +12,15 @@ namespace pxs::core::sequence {
 // seeks or loops chase the last cue at the destination. The host chooses how to read the clock.
 class ClockFollower {
 public:
+    // Seed is silent on attachment. Chase emits the last cue at or before the first sample.
+    enum class Initial { Seed, Chase };
+    enum class Motion { Detect, Continuous, Seek };
     void setSequences(std::span<const Sequence> sequences)
     {
         std::vector<Clock> clocks;
         for (const auto &sequence : sequences) {
             if (sequence.clockParam.empty()) continue;
-            Clock clock{sequence.id, sequence.clockLayer, sequence.clockParam, sequence.editMode};
+            Clock clock{sequence.id, sequence.clockLayer, sequence.clockParam, sequence.editMode, {}};
             for (const auto &cue : sequence.steps)
                 if (cue.at >= 0) clock.cues.emplace_back(cue.at, cue.runtimeId);
             if (clock.cues.empty()) continue;
@@ -31,7 +34,8 @@ public:
     }
 
     template<class Read, class Fire>
-    void advance(Read read, Fire fire, bool held = false)
+    void advance(Read read, Fire fire, bool held = false, Initial initial = Initial::Seed,
+                 Motion motion = Motion::Detect)
     {
         std::vector<std::pair<std::uint64_t, std::uint64_t>> crossed;
         for (auto &clock : m_clocks) {
@@ -39,13 +43,15 @@ public:
             if (!std::isfinite(now)) continue;
             const double last = clock.last;
             clock.last = now;
-            if (held || clock.muted || !std::isfinite(last) || now == last) continue;
+            const bool first = !std::isfinite(last);
+            if (held || clock.muted || (first && initial == Initial::Seed) || now == last) continue;
             const auto upper = [&](double value) {
                 return std::upper_bound(clock.cues.begin(), clock.cues.end(), value,
                                         [](double t, const auto &cue) { return t < cue.first; });
             };
             const auto end = upper(now);
-            if (now > last && now - last <= 1.0) {
+            if (!first && now > last && (motion == Motion::Continuous
+                || (motion == Motion::Detect && now - last <= 1.0))) {
                 for (auto cue = upper(last); cue != end; ++cue) crossed.emplace_back(clock.id, cue->second);
             } else if (end != clock.cues.begin()) {
                 crossed.emplace_back(clock.id, std::prev(end)->second);

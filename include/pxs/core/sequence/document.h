@@ -8,6 +8,8 @@
 #include <pxs/core/timeline/timeline.h>
 #include <pxs/core/tree/preset.h>
 
+#include <array>
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -70,6 +72,66 @@ StepFade resolved(const StepFade &own, const std::vector<TimingProfile> &profile
 
 enum class Continue { Wait = 0, AutoFollow = 1 };
 
+struct CueRelease {
+    enum class Mode { Stop, Pause, Fade, Preset };
+    Mode mode = Mode::Stop;
+    double seconds = 1;
+    std::uint64_t snapshot = 0;
+    bool operator==(const CueRelease &) const = default;
+    double remaining(double elapsed) const {
+        return seconds > 0 ? std::clamp(1. - elapsed / seconds, 0., 1.) : 0.;
+    }
+};
+
+// A release fades the frozen, post-modulation values. The host tracks ownership
+// so another cue can take over any one of these destinations independently.
+template<class Destination>
+struct ReleaseFade {
+    double start = 0;
+    CueRelease release;
+    std::map<Destination, double> values;
+    double gain(double now) const { return release.remaining(now - start); }
+    template<class Write>
+    bool advance(double now, Write write) const {
+        const double scale = gain(now);
+        for (const auto &[target, initial] : values) write(target, initial * scale);
+        return scale <= 0;
+    }
+};
+
+struct CueControl {
+    // Section, group and cue are conjunctive. Copies travel with a cue on moves and clipboard operations.
+    std::array<std::uint64_t, 3> holds{};
+    std::uint64_t weight = 0;
+    double depth = 1;
+
+    CueRelease release;
+    enum class Condition { Unused, Missing, Expired, Low, Held };
+    struct Assessment {
+        std::array<Condition, 3> gates{};
+        std::optional<double> multiplier;
+        bool permitted = true;
+    };
+    template<class Read, class Fresh>
+    Assessment assess(Read read, Fresh fresh) const {
+        Assessment result;
+        for (std::size_t i = 0; i < holds.size(); ++i) {
+            if (!holds[i]) continue;
+            const auto v = read(holds[i]);
+            result.gates[i] = !v ? Condition::Missing : !fresh(holds[i]) ? Condition::Expired
+                : *v >= .5 ? Condition::Held : Condition::Low;
+            if (result.gates[i] != Condition::Held) result.permitted = false;
+        }
+        if (weight) {
+            if (const auto v = read(weight)) result.multiplier = factor(*v);
+            else result.permitted = false;
+        }
+        return result;
+    }
+    bool controlled() const { return weight || holds[0] || holds[1] || holds[2]; }
+    double factor(double input) const { return 1 - depth * (1 - std::clamp(input, 0., 1.)); }
+};
+
 struct Step {
     std::uint64_t snapshot = 0; // its id (0: none yet)
     std::string description;    // advance notice for the operator
@@ -94,6 +156,8 @@ struct Step {
     std::uint64_t folder = 0;
     double at = -1; // its timecode on the sequence's clock, in seconds (< 0: none)
     std::uint64_t runtimeId = 0; // stable across edits; given by the engine, not written
+    std::string section{}, group{}, scene{};
+    CueControl control{};
 };
 
 struct Sequence {
@@ -108,6 +172,18 @@ struct Sequence {
     std::vector<Step> steps;
     std::uint64_t clockLayer = 0; // the clock its steps' timecodes are on: a value of the show (a layer's id, 0: the composition)
     std::string clockParam;       // in seconds, as "playhead" or "tc/position" (empty: none)
+
+    // Extend a range to the boundaries of its contiguous sections or groups.
+    void assignHold(std::size_t first, std::size_t end, std::size_t level, std::uint64_t variable) {
+        if (first >= end || end > steps.size() || level > 2) return;
+        const auto together = [&](std::size_t left, std::size_t right) {
+            return level < 2 && steps[left].section == steps[right].section
+                && (!level || steps[left].group == steps[right].group);
+        };
+        while (first && together(first - 1, first)) --first;
+        while (end < steps.size() && together(end - 1, end)) ++end;
+        for (; first < end; ++first) steps[first].control.holds[level] = variable;
+    }
 };
 
 // Everything a show keeps of its sequences, in one document: the profiles are read with the sequences, never before or after
