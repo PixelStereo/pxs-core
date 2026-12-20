@@ -51,7 +51,7 @@ private:
     void restore() override { m_scroll = m_pressScroll; }
     double contentHeight() const;
     double m_scroll = 0, m_pressScroll = 0, m_pressY = 0;
-    int m_pressed = -1;
+    int m_under = -1; // the choice the finger went down on
     bool m_dragged = false;
 };
 

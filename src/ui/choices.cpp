@@ -100,7 +100,7 @@ double ChoiceButtons::contentHeight() const
 
 bool ChoiceButtons::choose(int index)
 {
-    if (!editable() || index < 0 || index >= static_cast<int>(choices.size())) return false;
+    if (isEditing() || !editable() || index < 0 || index >= static_cast<int>(choices.size())) return false;
     instant([&] {
         value.setValue(index);
         update();
@@ -116,7 +116,7 @@ bool ChoiceButtons::press(Point p, Modifiers m)
     const auto it = std::find_if(all.begin(), all.end(), [&](const Rect &r) { return r.contains(p); });
     const int hit = it == all.end() ? -1 : static_cast<int>(it - all.begin());
     if (contentHeight() <= body(label).h + 0.5) return choose(hit); // nothing to scroll: chosen at once
-    m_pressed = hit;
+    m_under = hit;
     m_pressY = p.y;
     m_scroll = m_pressScroll = std::clamp(m_scroll, 0., contentHeight() - body(label).h);
     m_dragged = false;
@@ -135,7 +135,7 @@ bool ChoiceButtons::move(Point p, Modifiers m)
 bool ChoiceButtons::release(Modifiers m)
 {
     if (!Control::release(m)) return false;
-    if (!m_dragged) choose(m_pressed);
+    if (!m_dragged) choose(m_under);
     return true;
 }
 

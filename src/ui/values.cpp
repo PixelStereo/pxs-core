@@ -24,6 +24,21 @@ int arrow(Key k)
     return k == Key::Down || k == Key::Left ? -1 : 0;
 }
 
+// ASCII, the accented letters of Latin-1 and the oe ligature, in UTF-8; other letters stay as they are
+void capitals(std::string &s)
+{
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        const auto next = i + 1 < s.size() ? static_cast<unsigned char>(s[i + 1]) : 0U;
+        if (c >= 'a' && c <= 'z')
+            s[i] = static_cast<char>(c - 'a' + 'A');
+        else if (c == 0xC3U && next >= 0xA0U && next <= 0xBEU && next != 0xB7U) // not the division sign
+            s[++i] = static_cast<char>(next - 0x20U);
+        else if (c == 0xC5U && next == 0x93U)
+            s[++i] = static_cast<char>(0x92U);
+    }
+}
+
 } // namespace
 
 // --- Fader
@@ -315,8 +330,7 @@ void Section::paint(const Theme &theme, DrawList &out) const
     const Rect b = bounds();
     if (b.w < 8 || b.h < 14) return;
     std::string name = label;
-    for (char &c : name) // ASCII only: other letters stay as they are
-        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    capitals(name);
     out.text({b.x + 2, b.y, b.w - 4, b.h - 4}, std::move(name), theme.caption + 1, l.muted, Align::Left, Weight::Bold);
     out.line({b.x, b.bottom() - 1}, {b.right(), b.bottom() - 1}, 1, theme.light);
 }

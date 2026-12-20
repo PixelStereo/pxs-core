@@ -21,7 +21,7 @@ void RangeKnob::paint(const Theme &theme, DrawList &out) const
     const double ring = std::max(3., d.w / 18);
     const double track = R - ring * 1.7; // inside it, room for the spread ring
     const double n = value.toTravel(value.value());
-    const auto angle = [](double travel) { return kDialStart + kDialSweep * travel; };
+    const auto angle = [](double at) { return kDialStart + kDialSweep * at; };
 
     // The recess the arc runs in
     out.arc(c, track, kDialStart, kDialSweep, ring + 2, t.shadow.alpha(0.55));

@@ -131,6 +131,19 @@ bool Control::commitNumber(Number &n, std::string_view typed)
 
 // --- Number
 
+namespace {
+
+// The decimals that write v exactly; 4 for what no short decimal writes (a third)
+int decimalsOf(double v)
+{
+    double scale = 1;
+    for (int d = 0; d <= 9; ++d, scale *= 10)
+        if (std::abs(v * scale - std::round(v * scale)) <= 1e-9 * std::max(1., std::abs(v * scale))) return d;
+    return 4;
+}
+
+} // namespace
+
 void Number::setRange(double min, double max)
 {
     if (!std::isfinite(min)) min = 0;
@@ -139,12 +152,13 @@ void Number::setRange(double min, double max)
     range.max = max;
     defaultValue = std::clamp(defaultValue, min, max);
     m_value = std::clamp(m_value, min, max);
+    if (step > 0) setStep(step); // the grid starts at min: it may need more decimals
 }
 
 void Number::setStep(double s)
 {
     step = std::isfinite(s) && s > 0 ? s : 0;
-    if (step > 0) decimals = step >= 1 ? 0 : std::min(4, static_cast<int>(std::ceil(-std::log10(step) - 1e-9)));
+    if (step > 0) decimals = std::max(decimalsOf(step), decimalsOf(range.min));
     rounded = true;
 }
 
@@ -170,8 +184,10 @@ void Number::setValue(double v)
 bool Number::edit(double v)
 {
     if (!std::isfinite(v)) return false;
-    if (std::isfinite(step) && step > 0) v = range.min + std::round((v - range.min) / step) * step;
-    const double q = std::pow(10., whole ? 0 : std::clamp(decimals, 0, 12));
+    const bool stepped = std::isfinite(step) && step > 0;
+    if (stepped) v = range.min + std::round((v - range.min) / step) * step;
+    // on a step, only the noise of the arithmetic is rounded away: the decimals shown must not move a value off its grid
+    const double q = std::pow(10., whole ? 0 : stepped ? 12 : std::clamp(decimals, 0, 12));
     if (rounded || whole) v = std::round(v * q) / q;
     v = std::clamp(v, range.min, range.max);
     if (v == value()) return false;

@@ -47,6 +47,10 @@ void PointsPad::set(std::size_t ball, double x, double y)
     if (ball >= balls.size() || held(ball) || !std::isfinite(x) || !std::isfinite(y)) return;
     balls[ball].x = x;
     balls[ball].y = y;
+    if (ball < m_before.size()) { // newer than the gesture: a cancel keeps it
+        m_before[ball].x = x;
+        m_before[ball].y = y;
+    }
 }
 
 void PointsPad::put(std::size_t i, Point p)
@@ -80,9 +84,11 @@ bool PointsPad::press(Point p, Modifiers m)
     if (best == balls.size()) return false;
     if (m_held.empty()) {
         m_before = balls;
+        m_touched = 0;
         begin(m.pointer);
     }
     m_held[m.pointer] = best;
+    m_touched |= 1U << best;
     haptic(Haptic::Tick);
     put(best, p);
     return true;
@@ -111,7 +117,11 @@ bool PointsPad::release(Modifiers m)
 bool PointsPad::cancel()
 {
     if (m_held.empty()) return false;
-    balls = m_before;
+    for (std::size_t i = 0; i < std::min(balls.size(), m_before.size()); ++i)
+        if ((m_touched >> i) & 1U) {
+            balls[i].x = m_before[i].x;
+            balls[i].y = m_before[i].y;
+        }
     m_held.clear();
     return Control::cancel();
 }

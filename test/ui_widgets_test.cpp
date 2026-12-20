@@ -465,10 +465,76 @@ void testColor()
     checkPaint(s);
 }
 
+// A step is its own rounding: no value leaves the grid for the sake of the decimals shown
+void testStepGrid()
+{
+    for (const double step : {0.25, 0.125, 0.025, 2.5, 0.00001}) {
+        Number n;
+        n.setRange(0, 10);
+        n.setStep(step);
+        n.edit(step * 1.01);
+        CHECK(near(n.value(), step, 1e-12));
+    }
+    Number n;
+    n.setStep(0.1);
+    n.setRange(0.05, 1.05); // the range set after the step
+    n.edit(0.16);
+    CHECK(near(n.value(), 0.15, 1e-12));
+    CHECK_EQ(n.text(), std::string("0.15"));
+}
+
+void testCancelKeepsWhatCameFromOutside()
+{
+    PointsPad p;
+    p.balls.resize(3);
+    p.balls[1].x = 0.9;
+    p.setBounds({0, 0, 100, 100});
+    CHECK(p.press({50, 50})); // takes ball 0
+    p.set(2, 0.1, 0.2);
+    CHECK(p.cancel());
+    CHECK(near(p.balls[0].x, 0.5));
+    CHECK(near(p.balls[2].x, 0.1) && near(p.balls[2].y, 0.2));
+    // a ball let go of, then told a newer place
+    CHECK(p.press({50, 50}, {false, false, 1}));
+    CHECK(p.press({90, 50}, {false, false, 2}));
+    CHECK(p.release({false, false, 1}));
+    p.set(0, 0.3, 0.3);
+    CHECK(p.cancel());
+    CHECK(near(p.balls[0].x, 0.3));
+}
+
+void testNoChoiceDuringAGesture()
+{
+    ChoiceButtons c;
+    c.choices.assign(12, "x");
+    c.value.setRange(0, 11);
+    c.setBounds({0, 0, 160, 60});
+    int begins = 0;
+    c.onEdit = [&](Edit e) { begins += e == Edit::Begin; };
+    CHECK(c.press(c.rects()[0].center()));
+    CHECK(!c.choose(1));
+    CHECK_EQ(begins, 1);
+    CHECK(c.release());
+}
+
+void testSectionCapitals()
+{
+    Section s;
+    s.label = "sc\xC3\xA8ne \xC5\x93 \xC3\xB7";
+    s.setBounds({0, 0, 200, 30});
+    DrawList d;
+    s.paint(graphite(), d);
+    CHECK_EQ(d.commands().front().text, std::string("SC\xC3\x88NE \xC5\x92 \xC3\xB7"));
+}
+
 } // namespace
 
 int main()
 {
+    testStepGrid();
+    testCancelKeepsWhatCameFromOutside();
+    testNoChoiceDuringAGesture();
+    testSectionCapitals();
     testFader();
     testStepper();
     testViews();

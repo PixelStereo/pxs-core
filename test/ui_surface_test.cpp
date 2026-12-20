@@ -124,6 +124,29 @@ void testTyping()
     CHECK_EQ(asked, 1);
 }
 
+// An encoder's value is written in its dial: a tap there types it, a drag there turns it
+void testDragFromAValue()
+{
+    Surface s;
+    RangeKnob k;
+    k.valueInside = true;
+    k.value.setRange(0, 100);
+    k.setBounds({0, 0, 120, 120});
+    s.add(k);
+    int asked = 0;
+    s.onType = [&](Control &) { ++asked; };
+    const Point c = k.dialRect().center();
+    CHECK(s.cursor(c) == Cursor::Text);
+    CHECK(s.down(c, 1, Device::Touch, finger(1)));
+    CHECK(s.move({c.x, c.y - 75}, finger(1)));
+    CHECK(s.up({c.x, c.y - 75}, 1.5, finger(1)));
+    CHECK(near(k.value.value(), 50));
+    CHECK_EQ(asked, 0);
+    tap(s, c, 3);
+    CHECK_EQ(asked, 1);
+    CHECK(near(k.value.value(), 50));
+}
+
 void testFineFinger()
 {
     RangeKnob k;
@@ -256,6 +279,7 @@ int main()
     testEveryWidgetTakesAFinger();
     testDoubleTap();
     testTyping();
+    testDragFromAValue();
     testFineFinger();
     testSpreadAndWheel();
     testHoverFocusCancel();

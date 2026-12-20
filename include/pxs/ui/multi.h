@@ -5,6 +5,7 @@
 #include <pxs/core/timeline/timeline.h>
 
 #include <array>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <vector>
@@ -46,6 +47,7 @@ private:
     void put(std::size_t ball, Point p);
     std::map<int, std::size_t> m_held; // pointer -> ball
     std::vector<Ball> m_before;
+    std::uint32_t m_touched = 0; // the balls this gesture moved, one bit each
     std::size_t m_changed = 0;
 };
 

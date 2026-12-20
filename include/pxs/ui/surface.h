@@ -17,7 +17,7 @@ public:
     static constexpr double kDoubleTap = 0.35;              // seconds between two taps
     static constexpr double kMouseSlop = 5, kTouchSlop = 12; // a pointer that moves less has not moved
 
-    std::function<void(Control &)> onType; // a value was tapped: the host opens its text entry on textRect()
+    std::function<void(Control &)> onType; // a value was tapped (not dragged): the host opens its text entry on textRect()
 
     // The controls, the last one above the others. They stay the caller's.
     void add(Control &c) { m_controls.push_back(&c); }

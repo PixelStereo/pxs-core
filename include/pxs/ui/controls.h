@@ -52,7 +52,7 @@ public:
     double step = 0; // above 0, an edit lands on min + n * step
     Binding binding;
 
-    void setStep(double step);              // and as many decimals as it needs
+    void setStep(double step);              // and as many decimals as it needs to be written
     void setRange(double min, double max); // an empty or non-finite range is made one unit wide
     double value() const;
     void setValue(double v); // from outside: clamped, never signalled; non-finite values are ignored
