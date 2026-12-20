@@ -43,7 +43,21 @@ A widget without a model (a Qt dialog) keeps today's behaviour: it holds the val
 - A held number takes an outside value at once, and the next move of the hand writes over it.
 - `onEdit` says that something changed, not which number (spread or value, x or y, which bar, which handle).
 - OSCQontrol's engine has no cancel. A cancel cannot take back what a filter or a delay already sent: it sends the old value.
-- OSCQontrol's physics and filters run in Dart over the C interface; `Hub` runs them in C++. This proposal leaves each where it is.
+- The physics and the filters are pxs-core's, but what drives them is written twice (below).
+
+### One driver for physics and filters, in C++
+
+The computing is already shared: OSCQontrol calls `physics::step` and the filters' processor over the C interface. What drives them is
+not: when to step, which numbers the hand holds, what to keep, what to send. The filters have `controls::FilterRunner` in C++, not
+exposed in the C interface, and a twin of it in Dart. The physics is driven inside `Hub`, and again in OSCQontrol's `Engine`.
+
+This driver is the table above, so it is written once, in `pxs-core::controls`:
+
+- one class takes begin, update (with the numbers it is about), end, cancel, an outside value and a time step, and gives back the
+  effective values and what to send, after physics and filters;
+- it starts from `FilterRunner` and from the physics now inside `Hub`, which then uses it;
+- it is exposed in the C interface, and OSCQontrol's `FilterRunner` and the body handling of its `Engine` are removed;
+- routing values to devices, and the clock, stay the application's.
 
 `Surface` also needs, before a C interface fixes it: `remove(control)` (ending the gestures held on it, its focus and its last tap),
 and one way to type a text (`Surface` calls `onType`, so `Request::Text` is never sent, and no key opens a text field).
@@ -117,9 +131,9 @@ step that checks the APK holds the library and, better, starts it.
 
 ## Order
 
-1. `Surface`, the value contract, cancel and dirtiness; the C++ gallery; merge.
+1. `Surface`, the value contract and its driver (used by `Hub`), cancel and dirtiness; the C++ gallery; merge.
 2. `ui_controls`, and a gallery fed from real controls.
 3. Qt: knob, slider, switch, pad of balls.
-4. The C interface and Flutter on the same four, then the measures above.
+4. The C interface (the driver included) and Flutter on the same four, then the measures above.
 5. The other widgets, accessibility, theme.
 6. OSCQontrol and pxs-qt, one widget at a time, each old one removed once its replacement is validated.
