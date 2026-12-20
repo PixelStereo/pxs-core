@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -15,6 +17,24 @@ struct Address {
     Id device = 0;
     std::string path;
     bool operator==(const Address &) const = default;
+};
+
+// Selection survives search filters and device changes. A full capture resolves
+// its targets at capture time. A custom selection is keyed by device and path.
+class CaptureScope {
+public:
+    enum class Mode { Empty, Full, Custom };
+    struct Entry { Address target; double value; };
+    struct Result { std::vector<Entry> entries; std::vector<Address> missing; };
+    Mode mode = Mode::Custom;
+    void select(const Address &address, bool included);
+    bool contains(const Address &address) const;
+    void clear() { m_selected.clear(); }
+    std::size_t size() const { return m_selected.size(); }
+    Result capture(std::span<const Address> available,
+                   const std::function<std::optional<double>(const Address &)> &read) const;
+private:
+    std::set<std::pair<Id, std::string>> m_selected;
 };
 
 enum class Mode { Parallel, Replace, After };

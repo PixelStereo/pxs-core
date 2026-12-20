@@ -6,6 +6,34 @@
 namespace {
 using namespace pxs::core::scenario;
 
+bool captureScopes()
+{
+    const Address a{1, "/gain"}, b{2, "/gain"}, missing{3, "/gain"};
+    const Address all[]{a, b, missing};
+    CaptureScope scope;
+    scope.select(a, true);
+    scope.select(a, true);
+    scope.select(b, true);
+    const auto sample = [](const Address &address) -> std::optional<double> {
+        if (address.device == 3) return {};
+        if (address.device == 4) return std::numeric_limits<double>::infinity();
+        return double(address.device);
+    };
+    const auto custom = scope.capture({}, sample);
+    if (custom.entries.size() != 2 || custom.entries[1].value != 2 || scope.size() != 2) return false;
+    scope.mode = CaptureScope::Mode::Empty;
+    if (scope.contains(a) || !scope.capture(all, sample).entries.empty()) return false;
+    scope.mode = CaptureScope::Mode::Full;
+    const auto full = scope.capture(all, sample);
+    if (!scope.contains(missing) || full.entries.size() != 2 || full.missing != std::vector<Address>{missing}) return false;
+    scope.mode = CaptureScope::Mode::Custom;
+    scope.select(b, false);
+    scope.select({4, "/gain"}, true);
+    if (scope.contains(b) || scope.capture({}, sample).missing.size() != 1) return false;
+    scope.clear();
+    return scope.size() == 0;
+}
+
 bool launchMatrix()
 {
     using Kind = Decision::Kind;
@@ -63,6 +91,7 @@ bool launchMatrix()
 
 int main()
 {
+    if (!captureScopes()) return 12;
     if (!launchMatrix()) return 11;
     Graph graph;
     Rule rule;
