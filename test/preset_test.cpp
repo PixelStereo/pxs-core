@@ -355,8 +355,59 @@ void aCallbackFromAWriteIsSafe()
     CHECK(!playback.active());
 }
 
+static void numericPlayback()
+{
+    Preset values;
+    values.values["/level"] = "[0.25]";
+    values.values["/point"] = "[1,2]";
+    CHECK(values.scalar("/level") == .25);
+    CHECK(!values.scalar("/point"));
+    CHECK(!values.scalar("/missing"));
+
+    NumericPresetPlayback<int> player;
+    const auto read = [](int) -> std::optional<double> { return 0.; };
+    std::map<int, double> sent;
+    const auto write = [&](int key, double value, bool) { sent[key] = value; return true; };
+    PresetRamp fade;
+    fade.target = 1;
+    fade.duration = 2;
+    const auto first = player.begin("First", 0);
+    CHECK(player.schedule(first, 1, fade, read, write));
+    fade.delay = 1;
+    CHECK(player.schedule(first, 2, fade, read, write));
+    const auto summary = player.progress().at(first.id);
+    CHECK_EQ(summary.count, std::size_t(2));
+    CHECK_EQ(summary.delay, 0.);
+    CHECK_EQ(summary.end, 3.);
+    fade.delay = 0;
+    fade.target = 0;
+    const auto second = player.begin("Second", 1);
+    CHECK(player.schedule(second, 1, fade, read, write));
+    CHECK_EQ(player.progress().size(), std::size_t(2));
+    player.advance(2, false, read, write);
+    CHECK_EQ(sent.at(1), .25);
+    CHECK_EQ(sent.at(2), .5);
+
+    // Replacing an address from the first output must invalidate the second queued write.
+    player.advance(3, false, read, [&](int key, double value, bool done) {
+        write(key, value, done);
+        if (key == 1) {
+            PresetRamp cut;
+            cut.target = .75;
+            CHECK(player.schedule(player.begin("Cut", 3), 2, cut, read, write));
+        }
+    });
+    CHECK_EQ(sent.at(2), .75);
+    CHECK(!player.active());
+    CHECK(player.schedule(player.begin("Finish", 4), 2, fade, read, write));
+    player.advance(4, true, read, write);
+    CHECK_EQ(sent.at(2), 0.);
+    CHECK(!player.active());
+}
+
 int main()
 {
+    numericPlayback();
     captureHoldsWhatIsStored();
     delayedPosition();
     boundValuesRoundTrip();
@@ -365,6 +416,26 @@ int main()
     lockedAndMissingAreCounted();
     aValueThatDoesNotFitIsCountedAsMissing();
     jsonRoundTrip();
+    Preset base, overrides;
+    base.values["/a/x"] = "[1]";
+    base.curves["/a"] = 2;
+    CHECK_EQ(base.resolved(overrides, 2, 1).curveAt("/a/x"), 1);
+    overrides.curves["/a/x"] = 3;
+    CHECK_EQ(base.resolved(overrides, 2, 1).curveAt("/a/x"), 3);
+    PresetRamp ramp;
+    ramp.target = 1;
+    ramp.delay = 1;
+    ramp.duration = 2;
+    ramp.curve = 1;
+    CHECK(!ramp.sample(0, 0));
+    CHECK(ramp.sample(1, .5) == .5);
+    CHECK(ramp.sample(2, 0).value() < .75);
+    CHECK(ramp.sample(3, 0) == 1);
+    ramp = {};
+    ramp.target = 5;
+    ramp.duration = 1;
+    CHECK(!ramp.sample(.1, {}));
+    CHECK(ramp.sample(1, {}) == 5);
     timingAndStepOverridesSurviveRecall();
     readingIsTolerant();
     nestedArraysAreFlattened();

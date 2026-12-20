@@ -12,7 +12,10 @@
 #include <pxs/core/tree/model.h>
 #include <pxs/core/tree/parameter.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <map>
+#include <utility>
 #include <optional>
 #include <set>
 #include <string>
@@ -43,8 +46,10 @@ struct Preset {
     double delayAt(const std::string &path) const;
     int curveAt(const std::string &path) const;
     std::string id;
-    Preset resolved(const Preset &overrides, double fadeOverride = -1) const;
+    Preset resolved(const Preset &overrides, double fadeOverride = -1, int curveOverride = -1) const;
     double duration() const;
+    // A single numeric OSC argument, or no value for an incompatible override.
+    std::optional<double> scalar(const std::string &path) const;
 
     bool isEmpty() const { return values.empty() && actions.empty(); }
     void removeParameter(const std::string &path);
@@ -85,6 +90,107 @@ Preset capture(const Tree &tree, const std::vector<std::string> &only = {}, cons
                const AnimationStore *animations = nullptr);
 // The values, then the animations (with their rewind), then the actions. A locked parameter keeps its value and its animation.
 RecallResult recall(Tree &tree, const Preset &preset, AnimationStore *animations = nullptr);
+
+// One numeric target, for hosts whose live values are outside a Tree.
+// Sample the starting value on the first frame after the delay. Without
+// feedback, send only the target at the end rather than assuming zero.
+struct PresetRamp {
+    double target = 0, delay = 0, duration = 0;
+    int curve = 0;
+    std::optional<double> origin;
+    bool started = false;
+    bool complete(double elapsed) const { return elapsed >= delay + duration; }
+    std::optional<double> sample(double elapsed, std::optional<double> current);
+};
+
+// Playback for numeric devices outside a Tree. Key is the host's address type.
+// Use one recall for all its targets. Times are absolute seconds on the show clock.
+template<class Key>
+class NumericPresetPlayback {
+public:
+    struct Recall {
+        std::uint64_t id = 0;
+        std::string name;
+        double start = 0;
+    };
+    struct Progress {
+        std::string name;
+        double start = 0, end = 0, delay = 0;
+        std::size_t count = 0;
+    };
+    Recall begin(std::string name, double now) { return {++m_serial, std::move(name), now}; }
+    bool active() const { return !m_jobs.empty(); }
+    void clear() { m_jobs.clear(); }
+    void cancel(const Key &key) { m_jobs.erase(key); }
+    template<class Predicate>
+    void cancelIf(Predicate matches)
+    {
+        std::erase_if(m_jobs, [&](const auto &entry) { return matches(entry.first); });
+    }
+
+    // Only the addressed job is replaced. An interrupted fade supplies the new
+    // starting value even if the device has not echoed its last output yet.
+    template<class Read, class Write>
+    bool schedule(const Recall &recall, const Key &key, PresetRamp ramp, Read read, Write write)
+    {
+        auto old = m_jobs.extract(key);
+        if (ramp.delay + ramp.duration <= 0) return write(key, ramp.target, true);
+        if (ramp.delay == 0) {
+            auto current = read(key);
+            if (old) {
+                auto &job = old.mapped();
+                if (auto v = job.ramp.sample(recall.start - job.recall.start, current)) current = v;
+            }
+            ramp.sample(0, current);
+        }
+        m_jobs.emplace(key, Job{recall, ramp});
+        return true;
+    }
+
+    // Reads only sample state. Writes may synchronously trigger another recall
+    // or a stop, so check ownership again before each callback.
+    template<class Read, class Write>
+    void advance(double now, bool finish, Read read, Write write)
+    {
+        struct Frame { Key key; std::uint64_t serial; double value; bool done; };
+        std::vector<Frame> frames;
+        frames.reserve(m_jobs.size());
+        for (auto &[key, job] : m_jobs) {
+            auto &ramp = job.ramp;
+            const double age = finish ? ramp.delay + ramp.duration : now - job.recall.start;
+            const auto current = !ramp.started && age >= ramp.delay && !ramp.complete(age) ? read(key) : std::nullopt;
+            if (auto sample = ramp.sample(age, current))
+                frames.push_back({key, job.recall.id, *sample, ramp.complete(age)});
+        }
+        for (const auto &frame : frames) {
+            auto it = m_jobs.find(frame.key);
+            if (it == m_jobs.end() || it->second.recall.id != frame.serial) continue;
+            if (frame.done) m_jobs.erase(it);
+            write(frame.key, frame.value, frame.done);
+        }
+    }
+
+    std::map<std::uint64_t, Progress> progress() const
+    {
+        std::map<std::uint64_t, Progress> result;
+        for (const auto &[key, job] : m_jobs) {
+            auto &row = result[job.recall.id];
+            if (!row.count) {
+                row.name = job.recall.name;
+                row.start = job.recall.start;
+                row.delay = job.ramp.delay;
+            }
+            row.delay = std::min(row.delay, job.ramp.delay);
+            row.end = std::max(row.end, job.ramp.delay + job.ramp.duration);
+            ++row.count;
+        }
+        return result;
+    }
+private:
+    struct Job { Recall recall; PresetRamp ramp; };
+    std::uint64_t m_serial = 0;
+    std::map<Key, Job> m_jobs;
+};
 
 // The owner advances this with its show clock. A newer recall replaces only overlapping addresses.
 class PresetPlayback {

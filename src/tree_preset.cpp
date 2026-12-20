@@ -254,7 +254,7 @@ T timing(const std::map<std::string, T> &fields, std::string path, T fallback)
 }
 }
 
-Preset Preset::resolved(const Preset &overrides, double fadeOverride) const
+Preset Preset::resolved(const Preset &overrides, double fadeOverride, int curveOverride) const
 {
     Preset result = *this;
     if (fadeOverride >= 0) result.fade = fadeOverride;
@@ -262,7 +262,7 @@ Preset Preset::resolved(const Preset &overrides, double fadeOverride) const
         if (auto it = overrides.values.find(path); it != overrides.values.end()) value = it->second;
         result.times[path] = timing(overrides.times, path, timing(times, path, result.fade));
         result.delays[path] = timing(overrides.delays, path, delayAt(path));
-        result.curves[path] = timing(overrides.curves, path, curveAt(path));
+        result.curves[path] = timing(overrides.curves, path, curveOverride >= 0 ? curveOverride : curveAt(path));
     }
     return result;
 }
@@ -271,12 +271,33 @@ double Preset::timeAt(const std::string &path, double fadeOverride) const { retu
 double Preset::delayAt(const std::string &path) const { return timing(delays, path, 0.0); }
 int Preset::curveAt(const std::string &path) const { return timing(curves, path, 0); }
 
+std::optional<double> Preset::scalar(const std::string &path) const
+{
+    const auto it = values.find(path);
+    if (it == values.end()) return {};
+    const auto args = jsonbound::parseBounded(it->second);
+    if (!args.is_array() || args.size() != 1 || !args[0].is_number()) return {};
+    return args[0].get<double>();
+}
+
 double Preset::duration() const
 {
     double result = 0;
     for (const auto &[path, value] : values)
         result = std::max(result, timeAt(path) + delayAt(path));
     return result;
+}
+
+std::optional<double> PresetRamp::sample(double elapsed, std::optional<double> current)
+{
+    if (complete(elapsed)) return target;
+    if (elapsed < delay) return {};
+    if (!started) {
+        started = true;
+        if (current && std::isfinite(*current)) origin = current;
+    }
+    if (!origin) return {};
+    return std::lerp(*origin, target, timeline::ease((elapsed - delay) / duration, curve));
 }
 
 RecallResult PresetPlayback::replace(Tree &tree, const Preset &preset, AnimationStore *animations)

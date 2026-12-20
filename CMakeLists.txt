@@ -212,6 +212,25 @@ pxs_core_module(device
 target_include_directories(pxs_core_device SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-core::dmx)
 
+# Widgets without a toolkit: their state, interaction, geometry and drawing commands. The host paints the commands and sends the events
+# (include/pxs/ui). No other module depends on it, and it needs no graphics library.
+option(PXS_CORE_BUILD_UI "Build pxs-core::ui, the shared widgets" ON)
+if(PXS_CORE_BUILD_UI)
+    pxs_core_module(ui
+        SOURCES src/ui/theme.cpp src/ui/draw.cpp src/ui/controls.cpp src/ui/paint.cpp src/ui/values.cpp src/ui/choices.cpp src/ui/multi.cpp src/ui/color.cpp src/ui/surface.cpp src/ui/look.h
+        HEADERS include/pxs/ui/geometry.h include/pxs/ui/theme.h include/pxs/ui/draw.h include/pxs/ui/controls.h include/pxs/ui/values.h include/pxs/ui/choices.h include/pxs/ui/multi.h include/pxs/ui/color.h include/pxs/ui/surface.h)
+    target_link_libraries(pxs_core_ui PUBLIC pxs-core::timeline)
+endif()
+
+# The graphical demo of the widgets, on request: the only target that needs SDL3 and cairo
+option(PXS_CORE_BUILD_WIDGETS_DEMO "Build pxs_example_widgets (needs SDL3 and cairo)" OFF)
+if(PXS_CORE_BUILD_WIDGETS_DEMO)
+    if(NOT PXS_CORE_BUILD_UI)
+        message(FATAL_ERROR "PXS_CORE_BUILD_WIDGETS_DEMO needs PXS_CORE_BUILD_UI")
+    endif()
+    add_subdirectory(examples/widgets)
+endif()
+
 # The C interface (a Flutter application through dart:ffi, another language's runtime): every module behind plain functions. The static
 # library always; a shared one (libpxs_c) on request, with only the pxs_* functions exported.
 set(PXS_C_SOURCES
@@ -349,6 +368,9 @@ if(PXS_CORE_INSTALL)
     endif()
     install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    if(TARGET pxs_core_ui)
+        install(TARGETS pxs_core_ui EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    endif()
     install(DIRECTORY include/pxs DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/pxs/core/version.h
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/pxs/core)

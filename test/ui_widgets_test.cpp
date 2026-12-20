@@ -1,0 +1,559 @@
+// The widgets of OSCQontrol's pages, without a window.
+#include <pxs/ui/choices.h>
+#include <pxs/ui/color.h>
+#include <pxs/ui/multi.h>
+#include <pxs/ui/values.h>
+
+#include "check.h"
+
+#include <cmath>
+
+using namespace pxs::ui;
+
+namespace {
+
+bool near(double a, double b, double tolerance = 1e-6) { return std::abs(a - b) <= tolerance; }
+
+std::string &record(Control &c, std::string &trace)
+{
+    c.onEdit = [&trace](Edit e) { trace += "BUEC"[static_cast<int>(e)]; };
+    return trace;
+}
+
+// Its drawing has finite numbers, and clips that close
+void checkPaint(const Control &c)
+{
+    DrawList list;
+    c.paint(graphite(), list);
+    CHECK(!list.commands().empty());
+    int clips = 0;
+    for (const Command &cmd : list.commands()) {
+        clips += cmd.kind == Command::Kind::ClipPush ? 1 : cmd.kind == Command::Kind::ClipPop ? -1 : 0;
+        CHECK(clips >= 0);
+        for (double v : {cmd.rect.x, cmd.rect.y, cmd.rect.w, cmd.rect.h, cmd.center.x, cmd.center.y, cmd.radius, cmd.width})
+            CHECK(std::isfinite(v));
+        for (const Point &p : cmd.points) CHECK(std::isfinite(p.x) && std::isfinite(p.y));
+    }
+    CHECK_EQ(clips, 0);
+}
+
+void testFader()
+{
+    Fader f;
+    f.value.setRange(0, 100);
+    f.value.setStep(1);
+    f.value.defaultValue = 20;
+    f.setBounds({0, 0, 200, 40});
+    std::string trace;
+    record(f, trace);
+    int ticks = 0;
+    f.onHaptic = [&](Haptic) { ++ticks; };
+    CHECK(f.press({50, 20}));
+    CHECK(near(f.value.value(), 25));
+    f.move({500, 20});
+    f.move({600, 20});
+    CHECK(near(f.value.value(), 100));
+    CHECK_EQ(ticks, 1); // once on reaching the end
+    f.release();
+    CHECK_EQ(trace, std::string("BUUE"));
+    f.doubleClick({50, 20});
+    CHECK(near(f.value.value(), 20));
+    f.vertical = true;
+    f.setBounds({0, 0, 40, 200});
+    f.press({20, 50});
+    CHECK(near(f.value.value(), 75));
+    f.cancel();
+    CHECK(near(f.value.value(), 20));
+    f.style = Fader::Style::Slim;
+    f.press({20, 200 - Fader::kSlimInset});
+    CHECK(near(f.value.value(), 0));
+    f.release();
+    checkPaint(f);
+    f.showValue = true;
+    f.style = Fader::Style::Slab;
+    checkPaint(f);
+}
+
+void testStepper()
+{
+    Stepper s;
+    s.value.setRange(0, 10);
+    s.value.setStep(0.5);
+    s.value.setValue(5);
+    s.setBounds({0, 0, 200, 46});
+    std::string trace;
+    record(s, trace);
+    CHECK(s.press(s.plusRect().center()));
+    CHECK(near(s.value.value(), 5.5));
+    CHECK(s.animating());
+    s.tick(0.2);
+    s.tick(0.2);
+    CHECK(near(s.value.value(), 5.5)); // still waiting
+    s.tick(0.1);                       // 0.5 s: past 0.42 + 0.07
+    CHECK(near(s.value.value(), 6));
+    s.tick(0.07);
+    CHECK(near(s.value.value(), 6.5));
+    s.tick(100); // a stalled host
+    CHECK(s.value.value() <= 8.5);
+    s.release();
+    CHECK(!s.animating());
+    CHECK(!s.tick(1));
+    CHECK_EQ(trace.front(), 'B');
+    CHECK_EQ(trace.back(), 'E');
+    s.press(s.minusRect().center());
+    s.cancel();
+    s.key(Key::Down);
+    CHECK(s.commitText("2,5"));
+    CHECK(near(s.value.value(), 2.5));
+    CHECK(s.cursor(s.textRect().center()) == Cursor::Text);
+    checkPaint(s);
+}
+
+void testViews()
+{
+    Meter m;
+    m.value.setRange(0, 1);
+    m.setBounds({0, 0, 40, 100});
+    m.value.setValue(0.8);
+    CHECK(m.tick(0.016));
+    m.value.setValue(0.1);
+    m.tick(0.25);
+    m.tick(0.25);
+    CHECK(near(m.peak(), 0.5)); // 0.6 a second
+    for (int i = 0; i < 20; ++i) m.tick(0.1);
+    CHECK(near(m.peak(), 0.1));
+    CHECK(!m.press({20, 50})); // a view sets nothing
+    checkPaint(m);
+
+    Graph g;
+    g.setBounds({0, 0, 240, 80});
+    for (int i = 0; i < 300; ++i) {
+        g.value.setValue(i % 2);
+        g.tick(0.1);
+    }
+    CHECK_EQ(g.history().size(), Graph::kSamples);
+    checkPaint(g);
+
+    Led l;
+    l.setBounds({0, 0, 40, 40});
+    CHECK(!l.lit());
+    l.flash();
+    CHECK(l.lit());
+    CHECK(l.animating());
+    CHECK(!l.tick(0.1));
+    CHECK(l.tick(0.1));
+    CHECK(!l.lit());
+    l.value.setValue(1);
+    CHECK(l.lit());
+    checkPaint(l);
+
+    Section s;
+    s.label = "mix";
+    s.setBounds({0, 0, 200, 24});
+    checkPaint(s);
+
+    Readout r;
+    r.setBounds({0, 0, 120, 50});
+    r.text = "Sine";
+    checkPaint(r);
+}
+
+void testToggleAndChoices()
+{
+    Toggle t;
+    t.value.setRange(0, 1);
+    t.setBounds({0, 0, 160, 44});
+    std::string trace;
+    record(t, trace);
+    CHECK(t.press({80, 20}));
+    CHECK(t.on());
+    CHECK(t.press({80, 20}));
+    CHECK(!t.on());
+    CHECK_EQ(trace, std::string("BUEBUE"));
+    checkPaint(t);
+
+    ChoiceButtons c;
+    c.choices = {"A", "B", "C", "D", "E"};
+    c.value.setRange(0, 4);
+    c.setBounds({0, 0, 300, 44}); // 60 each: one row
+    CHECK(near(c.rects()[4].y, c.rects()[0].y));
+    CHECK(c.press(c.rects()[2].center()));
+    CHECK_EQ(c.selected(), 2);
+    CHECK(!c.isEditing());
+    c.setBounds({0, 0, 160, 60}); // 32 each: two a row, three rows, scrolled
+    CHECK(near(c.rects()[2].x, c.rects()[0].x));
+    const double top = c.rects()[0].y;
+    CHECK(c.press({20, 50}));
+    c.move({20, 10});
+    c.release();
+    CHECK(c.rects()[0].y < top);
+    CHECK_EQ(c.selected(), 2); // a drag chooses nothing
+    CHECK(c.key(Key::Right));
+    CHECK_EQ(c.selected(), 3);
+    checkPaint(c);
+
+    c.setBounds({0, 0, 0, 0}); // no room: the keyboard still chooses
+    CHECK(c.key(Key::Right));
+    CHECK_EQ(c.selected(), 4);
+
+    ChoiceMenu m;
+    m.choices = {"Sine", "Saw"};
+    m.value.setRange(0, 1);
+    m.setBounds({0, 0, 160, 40});
+    int asked = 0;
+    m.onRequest = [&](Request r) { asked += r == Request::Menu; };
+    CHECK(m.press({80, 20}));
+    CHECK_EQ(asked, 0); // not before the finger leaves it
+    CHECK(m.release());
+    CHECK_EQ(asked, 1);
+    m.press({80, 20});
+    m.move({80, 500});
+    m.release();
+    CHECK_EQ(asked, 1); // dragged away
+    CHECK(m.choose(1));
+    CHECK(!m.choose(2));
+    CHECK_EQ(m.selected(), 1);
+    checkPaint(m);
+}
+
+void testButtonAndText()
+{
+    PushButton b;
+    b.value.setRange(0, 1);
+    b.setBounds({0, 0, 80, 60});
+    std::string trace;
+    record(b, trace);
+    CHECK(b.press({40, 30}));
+    CHECK(b.down());
+    CHECK(b.release());
+    CHECK(!b.down());
+    CHECK_EQ(trace, std::string("BUUE"));
+    b.tap = true;
+    b.press({40, 30});
+    b.release();
+    CHECK(b.down());
+    CHECK(b.animating());
+    CHECK(!b.tick(0.05));
+    CHECK(b.tick(0.05));
+    CHECK(!b.down());
+    trace.clear();
+    b.press({40, 30});
+    b.release();
+    b.press({40, 30}); // again before it came up: two presses
+    CHECK_EQ(trace, std::string("BUUEBU"));
+    b.cancel();
+    CHECK(!b.down());
+    CHECK(!b.animating());
+    checkPaint(b);
+
+    TextBox x;
+    x.setBounds({0, 0, 200, 60});
+    std::string got;
+    x.onText = [&](const std::string &w) { got = w; };
+    CHECK(x.cursor({100, 30}) == Cursor::Text);
+    CHECK(x.commitText("caf\xC3\xA9"));
+    CHECK_EQ(got, std::string("caf\xC3\xA9"));
+    x.commitText(std::string(TextBox::kMax - 1, 'a') + "\xC3\xA9");
+    CHECK_EQ(x.text.size(), TextBox::kMax - 1);
+    checkPaint(x);
+    x.field = false;
+    CHECK(!x.commitText("no"));
+    checkPaint(x);
+}
+
+void testPoints()
+{
+    PointsPad p;
+    p.balls.resize(2);
+    p.balls[0].x = 0.25;
+    p.balls[1].x = 0.75;
+    p.setBounds({0, 0, 100, 100});
+    std::string trace;
+    record(p, trace);
+    std::vector<std::size_t> up;
+    p.onBallUp = [&](std::size_t i) { up.push_back(i); };
+    CHECK(p.press({20, 50}, {false, false, 1}));
+    CHECK(p.press({30, 50}, {false, false, 2})); // nearest is taken: the other one
+    CHECK(!p.press({50, 50}, {false, false, 3}));
+    CHECK(p.held(0) && p.held(1));
+    p.set(0, 0.9, 0.9); // in a hand: stays
+    CHECK(near(p.balls[0].x, 0.2));
+    p.move({60, 10}, {false, false, 2});
+    CHECK(near(p.balls[1].x, 0.6) && near(p.balls[1].y, 0.9));
+    CHECK_EQ(p.changed(), 1U);
+    CHECK(p.release({false, false, 1}));
+    CHECK(p.isEditing());
+    CHECK(p.release({false, false, 2}));
+    CHECK(!p.isEditing());
+    CHECK_EQ(up.size(), 2U);
+    CHECK_EQ(trace.front(), 'B');
+    CHECK_EQ(trace.back(), 'E');
+    p.press({20, 50}, {false, false, 1});
+    p.press({60, 10}, {false, false, 2});
+    p.move({0, 0}, {false, false, 2});
+    CHECK(p.cancel());
+    CHECK(near(p.balls[1].x, 0.6));
+    CHECK(!p.held(0));
+    checkPaint(p);
+}
+
+void testMultiAndAdsr()
+{
+    MultiSlider m;
+    m.values.assign(4, 0);
+    m.setBounds({0, 0, 409, 100}); // bars of 100
+    CHECK(m.press({50, 100}));
+    CHECK(near(m.values[0], 0));
+    m.move({350, 0}); // drawn across: each bar on the way
+    CHECK(near(m.values[1], 0.33) && near(m.values[2], 0.67) && near(m.values[3], 1));
+    m.cancel();
+    CHECK(near(m.values[3], 0));
+    CHECK(m.key(Key::Up));
+    CHECK(m.values[m.current()] > 0);
+    checkPaint(m);
+    m.horizontal = true;
+    checkPaint(m);
+
+    AdsrEditor e;
+    e.setBounds({0, 0, 332, 152});
+    const std::array<double, 4> before = e.values;
+    CHECK(!e.press({160, 140})); // out of reach of any handle
+    CHECK(e.press(e.handles()[2]));
+    e.move({e.handles()[2].x, -50});
+    CHECK(near(e.values[2], 1));
+    e.cancel();
+    CHECK(e.values == before);
+    e.press(e.handles()[0]);
+    e.move({1000, 20});
+    CHECK(near(e.values[0], 2));
+    e.release();
+    checkPaint(e);
+}
+
+void testCurve()
+{
+    CurveEditor c;
+    c.setBounds({0, 0, 100, 100});
+    CHECK(c.press({50, 20}));
+    CHECK_EQ(c.keys.size(), 3U);
+    CHECK_EQ(c.selected(), 1);
+    CHECK(near(c.keys[1].t, 0.5) && near(c.keys[1].v, 0.8));
+    c.move({200, 100});
+    CHECK(near(c.keys[1].t, 0.99) && near(c.keys[1].v, 0));
+    c.release();
+    CHECK(c.setCurve(pxs::core::timeline::kHold));
+    checkPaint(c);
+    CHECK(!c.doubleClick({0, 100})); // the ends stay
+    CHECK(c.doubleClick(c.at(1)));
+    CHECK_EQ(c.keys.size(), 2U);
+    c.press({50, 50});
+    c.cancel();
+    CHECK_EQ(c.keys.size(), 2U);
+}
+
+void testBezier()
+{
+    namespace tl = pxs::core::timeline;
+    CurveEditor c;
+    c.setBounds({0, 0, 100, 100});
+    c.press({50, 50});
+    c.release();
+    CHECK(!c.handleAt(0, true)); // no Bezier yet, no handle
+    for (const int curve : {0, 1, 2, 3, 4, 5, tl::kBezier, tl::kHold}) {
+        CHECK(c.setCurve(curve));
+        checkPaint(c);
+    }
+    CHECK(!c.setCurve(42));
+    CHECK(!c.setCurve(-1));
+    CHECK(c.press(c.at(0)));
+    c.release();
+    CHECK(c.setCurve(tl::kBezier));
+    CHECK(c.press(c.at(1)));
+    c.release();
+    CHECK(c.setCurve(tl::kBezier));
+    // automatic: flat, a third of the way
+    CHECK(c.handleAt(0, true) && near(c.handleAt(0, true)->x, 50. / 3, 0.01) && near(c.handleAt(0, true)->y, 100, 0.01));
+    CHECK(c.handleAt(1, false) && c.handleAt(1, true) && c.handleAt(2, false));
+    CHECK(!c.handleAt(0, false) && !c.handleAt(2, true));
+    checkPaint(c);
+
+    // out handle of the middle key: the in handle turns with it
+    std::string trace;
+    record(c, trace);
+    CHECK(c.press(*c.handleAt(1, true)));
+    CHECK(c.move({70, 30}));
+    c.release();
+    CHECK_EQ(trace, std::string("BUE"));
+    CHECK(near(c.keys[1].outDt, 0.2) && near(c.keys[1].outDv, 0.2));
+    CHECK(c.keys[1].inDt < 0);
+    CHECK(near(c.keys[1].inDv / c.keys[1].inDt, c.keys[1].outDv / c.keys[1].outDt));
+    CHECK_EQ(c.keys.size(), 3U); // a handle adds no key
+    // the line drawn is the timeline's: it leaves the key upwards
+    CHECK(tl::curveAt(c.keys, 0.55) > 0.5);
+
+    const double inDv = c.keys[1].inDv; // Alt: alone
+    CHECK(c.press(*c.handleAt(1, true)));
+    c.move({60, 90}, {false, true, 0});
+    c.release();
+    CHECK(near(c.keys[1].inDv, inDv));
+    CHECK(c.keys[1].outDv < 0);
+
+    // never beyond the other key, nor behind its own
+    CHECK(c.press(*c.handleAt(1, true)));
+    c.move({500, -500});
+    CHECK(near(c.keys[1].outDt, 0.5) && near(c.keys[1].outDv, 0.5));
+    c.move({-500, 500});
+    CHECK(c.keys[1].outDt > 0 && c.keys[1].outDt < 1e-5);
+    CHECK(c.cancel());
+    CHECK(c.keys[1].outDv < 0);
+
+    CHECK(c.press(*c.handleAt(2, false))); // the in handle of the last key
+    c.move({80, 40});
+    c.release();
+    CHECK(c.keys[2].inDt < 0 && c.keys[2].inDv < 0);
+    CHECK(c.doubleClick(*c.handleAt(2, false))); // automatic again
+    CHECK(!c.keys[2].hasIn());
+    CHECK_EQ(c.keys.size(), 3U);
+    CHECK(c.press(c.at(1)));
+    c.release();
+    CHECK(c.automaticHandles());
+    CHECK(!c.keys[1].hasIn() && !c.keys[1].hasOut());
+    CHECK(!c.automaticHandles());
+
+    // a key added inside a Bezier segment splits it into two
+    CHECK(c.press({25, 20}));
+    c.release();
+    CHECK_EQ(c.keys[1].curve, tl::kBezier);
+    checkPaint(c);
+    c.readOnly = true;
+    CHECK(!c.press(*c.handleAt(0, true)));
+    checkPaint(c);
+}
+
+void testColor()
+{
+    for (const Rgb c : {Rgb{1, 0, 0}, Rgb{0, 1, 0}, Rgb{0, 0, 1}, Rgb{0.2, 0.7, 0.4}, Rgb{1, 1, 1}, Rgb{0, 0, 0}}) {
+        const Rgb back = toRgb(toHsv(c));
+        CHECK(near(back.r, c.r) && near(back.g, c.g) && near(back.b, c.b));
+    }
+    CHECK_EQ(toHex({1, 0.5, 0}), std::string("#FF8000"));
+    CHECK(hueColor(0) == Color::rgb(0x52c9e0));
+
+    ColorPicker p;
+    p.setBounds({0, 0, 200, 240});
+    p.setValue({0, 0, 1});
+    p.setValue({0.5, 0.5, 0.5}); // a grey keeps the hue
+    CHECK(near(p.hsv().h, 2. / 3));
+    p.setValue({0, 0, 1});
+    CHECK(p.press({p.squareRect().x, p.squareRect().y}));
+    CHECK(near(p.value().r, 1) && near(p.value().b, 1));
+    p.cancel();
+    CHECK(near(p.value().r, 0));
+    CHECK(p.press(p.hueRect().center()));
+    CHECK(near(p.hsv().h, 0.5));
+    p.release();
+    checkPaint(p);
+
+    ColorSwatch s;
+    s.setBounds({0, 0, 100, 60});
+    int asked = 0;
+    s.onRequest = [&](Request r) { asked += r == Request::ColorSheet; };
+    CHECK(s.press({50, 30}));
+    CHECK(s.release());
+    CHECK_EQ(asked, 1);
+    CHECK(s.choose({1, 0, 0}));
+    checkPaint(s);
+}
+
+// A step is its own rounding: no value leaves the grid for the sake of the decimals shown
+void testStepGrid()
+{
+    for (const double step : {0.25, 0.125, 0.025, 2.5, 0.00001}) {
+        Number n;
+        n.setRange(0, 10);
+        n.setStep(step);
+        n.edit(step * 1.01);
+        CHECK(near(n.value(), step, 1e-12));
+    }
+    Number n;
+    n.setStep(0.1);
+    n.setRange(0.05, 1.05); // the range set after the step
+    n.edit(0.16);
+    CHECK(near(n.value(), 0.15, 1e-12));
+    CHECK_EQ(n.text(), std::string("0.15"));
+}
+
+void testCancelKeepsWhatCameFromOutside()
+{
+    PointsPad p;
+    p.balls.resize(3);
+    p.balls[1].x = 0.9;
+    p.setBounds({0, 0, 100, 100});
+    CHECK(p.press({50, 50})); // takes ball 0
+    p.set(2, 0.1, 0.2);
+    CHECK(p.cancel());
+    CHECK(near(p.balls[0].x, 0.5));
+    CHECK(near(p.balls[2].x, 0.1) && near(p.balls[2].y, 0.2));
+    // a ball let go of, then told a newer place
+    CHECK(p.press({50, 50}, {false, false, 1}));
+    CHECK(p.press({90, 50}, {false, false, 2}));
+    CHECK(p.release({false, false, 1}));
+    p.set(0, 0.3, 0.3);
+    CHECK(p.cancel());
+    CHECK(near(p.balls[0].x, 0.3));
+}
+
+void testNoChoiceDuringAGesture()
+{
+    ChoiceButtons c;
+    c.choices.assign(12, "x");
+    c.value.setRange(0, 11);
+    c.setBounds({0, 0, 160, 60});
+    int begins = 0;
+    c.onEdit = [&](Edit e) { begins += e == Edit::Begin; };
+    CHECK(c.press(c.rects()[0].center()));
+    CHECK(!c.choose(1));
+    CHECK_EQ(begins, 1);
+    CHECK(c.release());
+}
+
+void testSectionCapitals()
+{
+    Section s;
+    s.label = "sc\xC3\xA8ne \xC5\x93 \xC3\xB7";
+    s.setBounds({0, 0, 200, 30});
+    DrawList d;
+    s.paint(graphite(), d);
+    CHECK_EQ(d.commands().front().text, std::string("SC\xC3\x88NE \xC5\x92 \xC3\xB7"));
+}
+
+} // namespace
+
+int main()
+{
+    FadeProgress progress;
+    progress.setBounds({0, 0, 100, 8});
+    progress.delay = 1;
+    progress.duration = 3;
+    progress.elapsed = 2;
+    checkPaint(progress);
+    DrawList bars;
+    progress.paint(graphite(), bars);
+    CHECK_EQ(bars.commands().size(), std::size_t(3));
+    CHECK(near(bars.commands()[1].rect.w, 50));
+    testStepGrid();
+    testCancelKeepsWhatCameFromOutside();
+    testNoChoiceDuringAGesture();
+    testSectionCapitals();
+    testFader();
+    testStepper();
+    testViews();
+    testToggleAndChoices();
+    testButtonAndText();
+    testPoints();
+    testMultiAndAdsr();
+    testCurve();
+    testBezier();
+    testColor();
+    return pxs_test::finish("ui_widgets");
+}
