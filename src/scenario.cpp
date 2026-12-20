@@ -6,6 +6,34 @@
 namespace pxs::core::scenario {
 using Kind = Decision::Kind;
 
+void CaptureScope::select(const Address &address, bool included)
+{
+    if (included) m_selected.emplace(address.device, address.path);
+    else m_selected.erase({address.device, address.path});
+}
+
+bool CaptureScope::contains(const Address &address) const
+{
+    return mode == Mode::Full || (mode == Mode::Custom && m_selected.contains({address.device, address.path}));
+}
+
+CaptureScope::Result CaptureScope::capture(std::span<const Address> available,
+    const std::function<std::optional<double>(const Address &)> &read) const
+{
+    Result result;
+    const auto sample = [&](const Address &address) {
+        const auto value = read(address);
+        if (value && std::isfinite(*value)) result.entries.push_back({address, *value});
+        else result.missing.push_back(address);
+    };
+    if (mode == Mode::Full) {
+        for (const auto &address : available) sample(address);
+    } else if (mode == Mode::Custom) {
+        for (const auto &[id, path] : m_selected) sample({id, path});
+    }
+    return result;
+}
+
 void Graph::setRules(std::vector<Rule> rules)
 {
     ++m_revision;
