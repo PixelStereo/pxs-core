@@ -363,7 +363,8 @@ void AdsrEditor::paint(const Theme &theme, DrawList &out) const
     char words[96];
     std::snprintf(words, sizeof words, "A %.2f s   D %.2f s   S %.2f   R %.2f s", values[0], values[1], values[2], values[3]);
     std::string said = words;
-    std::replace(said.begin(), said.end(), ',', '.'); // whatever the locale
+    std::replace(said.begin(), said.end(), ',', '.'); // whatever the C locale, then the host's mark
+    std::replace(said.begin(), said.end(), '.', decimalSeparator());
     out.value({b.x + 4, b.bottom() - 20, b.w - 8, 16}, std::move(said), 12, l.muted);
 }
 
