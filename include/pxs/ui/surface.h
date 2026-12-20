@@ -22,6 +22,7 @@ public:
     // The controls, the last one above the others. They stay the caller's.
     void add(Control &c) { m_controls.push_back(&c); }
     void clear(); // what was held is undone
+    void remove(Control &c); // before it is destroyed: what was held on it is undone, its focus and last tap forgotten
     Control *at(Point p) const;
 
     bool down(Point p, double seconds, Device device, Modifiers m = {});

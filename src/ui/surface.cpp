@@ -20,6 +20,23 @@ void Surface::clear()
     m_controls.clear();
 }
 
+void Surface::remove(Control &c)
+{
+    for (auto it = m_grips.begin(); it != m_grips.end();) {
+        const auto next = std::next(it);
+        if (it->second.control == &c) {
+            cancel(it->first); // erases it, and the other pointers of the control with it
+            it = m_grips.begin();
+        } else {
+            it = next;
+        }
+    }
+    if (m_focus == &c) m_focus = nullptr;
+    if (m_tap && m_tap->control == &c) m_tap.reset();
+    c.hovered = c.focused = false;
+    m_controls.erase(std::remove(m_controls.begin(), m_controls.end(), &c), m_controls.end());
+}
+
 Control *Surface::at(Point p) const
 {
     const auto it = std::find_if(m_controls.rbegin(), m_controls.rend(), [p](const Control *c) { return c->bounds().contains(p); });

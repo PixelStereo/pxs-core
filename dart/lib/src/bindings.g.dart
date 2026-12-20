@@ -1612,6 +1612,754 @@ class PxsBindings {
         )
       >();
 
+  /// The id of the new control (1 or more; it is above the others), or a status.
+  int pxs_ui_add(ffi.Pointer<pxs_ui> ui, int kind) {
+    return _pxs_ui_add(ui, kind);
+  }
+
+  late final _pxs_ui_addPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int)>
+      >('pxs_ui_add');
+  late final _pxs_ui_add = _pxs_ui_addPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int)>();
+
+  int pxs_ui_animating(ffi.Pointer<pxs_ui> ui) {
+    return _pxs_ui_animating(ui);
+  }
+
+  late final _pxs_ui_animatingPtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>)>>(
+        'pxs_ui_animating',
+      );
+  late final _pxs_ui_animating = _pxs_ui_animatingPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>)>();
+
+  int pxs_ui_blur(ffi.Pointer<pxs_ui> ui) {
+    return _pxs_ui_blur(ui);
+  }
+
+  late final _pxs_ui_blurPtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>)>>(
+        'pxs_ui_blur',
+      );
+  late final _pxs_ui_blur = _pxs_ui_blurPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>)>();
+
+  int pxs_ui_cancel(ffi.Pointer<pxs_ui> ui, int pointer) {
+    return _pxs_ui_cancel(ui, pointer);
+  }
+
+  late final _pxs_ui_cancelPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int)>
+      >('pxs_ui_cancel');
+  late final _pxs_ui_cancel = _pxs_ui_cancelPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int)>();
+
+  /// What the host's menu, colour sheet or text entry came back with
+  int pxs_ui_choose(ffi.Pointer<pxs_ui> ui, int control, int index) {
+    return _pxs_ui_choose(ui, control, index);
+  }
+
+  late final _pxs_ui_choosePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Int)
+        >
+      >('pxs_ui_choose');
+  late final _pxs_ui_choose = _pxs_ui_choosePtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int)>();
+
+  int pxs_ui_choose_color(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    double r,
+    double g,
+    double b,
+  ) {
+    return _pxs_ui_choose_color(ui, control, r, g, b);
+  }
+
+  late final _pxs_ui_choose_colorPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Double,
+            ffi.Double,
+            ffi.Double,
+          )
+        >
+      >('pxs_ui_choose_color');
+  late final _pxs_ui_choose_color = _pxs_ui_choose_colorPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, double, double, double)
+      >();
+
+  int pxs_ui_commit_text(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Char> text,
+  ) {
+    return _pxs_ui_commit_text(ui, control, text);
+  }
+
+  late final _pxs_ui_commit_textPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_ui_commit_text');
+  late final _pxs_ui_commit_text = _pxs_ui_commit_textPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<ffi.Char>)
+      >();
+
+  int pxs_ui_control_at(ffi.Pointer<pxs_ui> ui, double x, double y) {
+    return _pxs_ui_control_at(ui, x, y);
+  }
+
+  late final _pxs_ui_control_atPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Double, ffi.Double)
+        >
+      >('pxs_ui_control_at');
+  late final _pxs_ui_control_at = _pxs_ui_control_atPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, double, double)>();
+
+  int pxs_ui_cursor(ffi.Pointer<pxs_ui> ui, double x, double y) {
+    return _pxs_ui_cursor(ui, x, y);
+  }
+
+  late final _pxs_ui_cursorPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Double, ffi.Double)
+        >
+      >('pxs_ui_cursor');
+  late final _pxs_ui_cursor = _pxs_ui_cursorPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, double, double)>();
+
+  /// Input, as pxs/ui/surface.h: `seconds` is any steady clock, `pointer` tells fingers and buttons apart, `modifiers` is a mask of
+  /// pxs_ui_modifier. 1 when a control used it, 0 when none did, or a status.
+  int pxs_ui_down(
+    ffi.Pointer<pxs_ui> ui,
+    double x,
+    double y,
+    double seconds,
+    int device,
+    int pointer,
+    int modifiers,
+  ) {
+    return _pxs_ui_down(ui, x, y, seconds, device, pointer, modifiers);
+  }
+
+  late final _pxs_ui_downPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Double,
+            ffi.Double,
+            ffi.Double,
+            ffi.Int,
+            ffi.Int,
+            ffi.Int,
+          )
+        >
+      >('pxs_ui_down');
+  late final _pxs_ui_down = _pxs_ui_downPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, double, double, double, int, int, int)
+      >();
+
+  int pxs_ui_flash(ffi.Pointer<pxs_ui> ui, int control) {
+    return _pxs_ui_flash(ui, control);
+  }
+
+  late final _pxs_ui_flashPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int)>
+      >('pxs_ui_flash');
+  late final _pxs_ui_flash = _pxs_ui_flashPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int)>();
+
+  int pxs_ui_focus(ffi.Pointer<pxs_ui> ui) {
+    return _pxs_ui_focus(ui);
+  }
+
+  late final _pxs_ui_focusPtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>)>>(
+        'pxs_ui_focus',
+      );
+  late final _pxs_ui_focus = _pxs_ui_focusPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>)>();
+
+  int pxs_ui_focus_next(ffi.Pointer<pxs_ui> ui, int backwards) {
+    return _pxs_ui_focus_next(ui, backwards);
+  }
+
+  late final _pxs_ui_focus_nextPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int)>
+      >('pxs_ui_focus_next');
+  late final _pxs_ui_focus_next = _pxs_ui_focus_nextPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int)>();
+
+  void pxs_ui_free(ffi.Pointer<pxs_ui> ui) {
+    return _pxs_ui_free(ui);
+  }
+
+  late final _pxs_ui_freePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_ui>)>>(
+        'pxs_ui_free',
+      );
+  late final _pxs_ui_free = _pxs_ui_freePtr
+      .asFunction<void Function(ffi.Pointer<pxs_ui>)>();
+
+  int pxs_ui_get_keys(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<pxs_ui_key> keys,
+    int capacity,
+  ) {
+    return _pxs_ui_get_keys(ui, control, keys, capacity);
+  }
+
+  late final _pxs_ui_get_keysPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Pointer<pxs_ui_key>,
+            ffi.Size,
+          )
+        >
+      >('pxs_ui_get_keys');
+  late final _pxs_ui_get_keys = _pxs_ui_get_keysPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<pxs_ui_key>, int)
+      >();
+
+  /// How many numbers it has; at most `capacity` are written.
+  int pxs_ui_get_values(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Double> values,
+    int capacity,
+  ) {
+    return _pxs_ui_get_values(ui, control, values, capacity);
+  }
+
+  late final _pxs_ui_get_valuesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Pointer<ffi.Double>,
+            ffi.Size,
+          )
+        >
+      >('pxs_ui_get_values');
+  late final _pxs_ui_get_values = _pxs_ui_get_valuesPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<ffi.Double>, int)
+      >();
+
+  int pxs_ui_hover(ffi.Pointer<pxs_ui> ui, double x, double y) {
+    return _pxs_ui_hover(ui, x, y);
+  }
+
+  late final _pxs_ui_hoverPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Double, ffi.Double)
+        >
+      >('pxs_ui_hover');
+  late final _pxs_ui_hover = _pxs_ui_hoverPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, double, double)>();
+
+  int pxs_ui_leave(ffi.Pointer<pxs_ui> ui) {
+    return _pxs_ui_leave(ui);
+  }
+
+  late final _pxs_ui_leavePtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>)>>(
+        'pxs_ui_leave',
+      );
+  late final _pxs_ui_leave = _pxs_ui_leavePtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>)>();
+
+  int pxs_ui_move(
+    ffi.Pointer<pxs_ui> ui,
+    double x,
+    double y,
+    int pointer,
+    int modifiers,
+  ) {
+    return _pxs_ui_move(ui, x, y, pointer, modifiers);
+  }
+
+  late final _pxs_ui_movePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Double,
+            ffi.Double,
+            ffi.Int,
+            ffi.Int,
+          )
+        >
+      >('pxs_ui_move');
+  late final _pxs_ui_move = _pxs_ui_movePtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, double, double, int, int)
+      >();
+
+  ffi.Pointer<pxs_ui> pxs_ui_new() {
+    return _pxs_ui_new();
+  }
+
+  late final _pxs_ui_newPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<pxs_ui> Function()>>('pxs_ui_new');
+  late final _pxs_ui_new = _pxs_ui_newPtr
+      .asFunction<ffi.Pointer<pxs_ui> Function()>();
+
+  /// The controls that look different from the last frame (`all`: every one). Valid until the next call of pxs_ui_paint.
+  ffi.Pointer<pxs_ui_frame> pxs_ui_paint(ffi.Pointer<pxs_ui> ui, int all) {
+    return _pxs_ui_paint(ui, all);
+  }
+
+  late final _pxs_ui_paintPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<pxs_ui_frame> Function(ffi.Pointer<pxs_ui>, ffi.Int)
+        >
+      >('pxs_ui_paint');
+  late final _pxs_ui_paint = _pxs_ui_paintPtr
+      .asFunction<
+        ffi.Pointer<pxs_ui_frame> Function(ffi.Pointer<pxs_ui>, int)
+      >();
+
+  /// The next event, oldest first: 1 and `*out`, or 0 when there is none.
+  int pxs_ui_poll(ffi.Pointer<pxs_ui> ui, ffi.Pointer<pxs_ui_event> out) {
+    return _pxs_ui_poll(ui, out);
+  }
+
+  late final _pxs_ui_pollPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Pointer<pxs_ui_event>)
+        >
+      >('pxs_ui_poll');
+  late final _pxs_ui_poll = _pxs_ui_pollPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, ffi.Pointer<pxs_ui_event>)
+      >();
+
+  int pxs_ui_press_key(ffi.Pointer<pxs_ui> ui, int key, int modifiers) {
+    return _pxs_ui_press_key(ui, key, modifiers);
+  }
+
+  late final _pxs_ui_press_keyPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Int)
+        >
+      >('pxs_ui_press_key');
+  late final _pxs_ui_press_key = _pxs_ui_press_keyPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int)>();
+
+  int pxs_ui_remove(ffi.Pointer<pxs_ui> ui, int control) {
+    return _pxs_ui_remove(ui, control);
+  }
+
+  late final _pxs_ui_removePtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int)>
+      >('pxs_ui_remove');
+  late final _pxs_ui_remove = _pxs_ui_removePtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int)>();
+
+  int pxs_ui_set_accent(ffi.Pointer<pxs_ui> ui, int control, int color) {
+    return _pxs_ui_set_accent(ui, control, color);
+  }
+
+  late final _pxs_ui_set_accentPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Uint32)
+        >
+      >('pxs_ui_set_accent');
+  late final _pxs_ui_set_accent = _pxs_ui_set_accentPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int)>();
+
+  int pxs_ui_set_bounds(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    double x,
+    double y,
+    double w,
+    double h,
+  ) {
+    return _pxs_ui_set_bounds(ui, control, x, y, w, h);
+  }
+
+  late final _pxs_ui_set_boundsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Double,
+            ffi.Double,
+            ffi.Double,
+            ffi.Double,
+          )
+        >
+      >('pxs_ui_set_bounds');
+  late final _pxs_ui_set_bounds = _pxs_ui_set_boundsPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, double, double, double, double)
+      >();
+
+  int pxs_ui_set_choices(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> choices,
+    int count,
+  ) {
+    return _pxs_ui_set_choices(ui, control, choices, count);
+  }
+
+  late final _pxs_ui_set_choicesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Size,
+          )
+        >
+      >('pxs_ui_set_choices');
+  late final _pxs_ui_set_choices = _pxs_ui_set_choicesPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_ui>,
+          int,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          int,
+        )
+      >();
+
+  /// From the selected key of a curve to the next: its easing (1: done, 0: no key selected)
+  int pxs_ui_set_curve(ffi.Pointer<pxs_ui> ui, int control, int curve) {
+    return _pxs_ui_set_curve(ui, control, curve);
+  }
+
+  late final _pxs_ui_set_curvePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Int)
+        >
+      >('pxs_ui_set_curve');
+  late final _pxs_ui_set_curve = _pxs_ui_set_curvePtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int)>();
+
+  int pxs_ui_set_flags(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    int enabled,
+    int read_only,
+  ) {
+    return _pxs_ui_set_flags(ui, control, enabled, read_only);
+  }
+
+  late final _pxs_ui_set_flagsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Int, ffi.Int)
+        >
+      >('pxs_ui_set_flags');
+  late final _pxs_ui_set_flags = _pxs_ui_set_flagsPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int, int)>();
+
+  /// The keys of a curve, in time order (2 to 4096 of them)
+  int pxs_ui_set_keys(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<pxs_ui_key> keys,
+    int count,
+  ) {
+    return _pxs_ui_set_keys(ui, control, keys, count);
+  }
+
+  late final _pxs_ui_set_keysPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Pointer<pxs_ui_key>,
+            ffi.Size,
+          )
+        >
+      >('pxs_ui_set_keys');
+  late final _pxs_ui_set_keys = _pxs_ui_set_keysPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<pxs_ui_key>, int)
+      >();
+
+  int pxs_ui_set_label(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Char> label,
+  ) {
+    return _pxs_ui_set_label(ui, control, label);
+  }
+
+  late final _pxs_ui_set_labelPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_ui_set_label');
+  late final _pxs_ui_set_label = _pxs_ui_set_labelPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<ffi.Char>)
+      >();
+
+  int pxs_ui_set_option(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    int option,
+    double value,
+  ) {
+    return _pxs_ui_set_option(ui, control, option, value);
+  }
+
+  late final _pxs_ui_set_optionPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Int, ffi.Double)
+        >
+      >('pxs_ui_set_option');
+  late final _pxs_ui_set_option = _pxs_ui_set_optionPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int, double)>();
+
+  /// The range of the i-th number; a multi slider has one for all (min, max, step).
+  int pxs_ui_set_range(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    int number,
+    ffi.Pointer<pxs_ui_range> range,
+  ) {
+    return _pxs_ui_set_range(ui, control, number, range);
+  }
+
+  late final _pxs_ui_set_rangePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Size,
+            ffi.Pointer<pxs_ui_range>,
+          )
+        >
+      >('pxs_ui_set_range');
+  late final _pxs_ui_set_range = _pxs_ui_set_rangePtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, int, ffi.Pointer<pxs_ui_range>)
+      >();
+
+  int pxs_ui_set_text(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Char> text,
+  ) {
+    return _pxs_ui_set_text(ui, control, text);
+  }
+
+  late final _pxs_ui_set_textPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_ui_set_text');
+  late final _pxs_ui_set_text = _pxs_ui_set_textPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<ffi.Char>)
+      >();
+
+  int pxs_ui_set_theme(
+    ffi.Pointer<pxs_ui> ui,
+    ffi.Pointer<pxs_ui_theme> theme,
+  ) {
+    return _pxs_ui_set_theme(ui, theme);
+  }
+
+  late final _pxs_ui_set_themePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Pointer<pxs_ui_theme>)
+        >
+      >('pxs_ui_set_theme');
+  late final _pxs_ui_set_theme = _pxs_ui_set_themePtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, ffi.Pointer<pxs_ui_theme>)
+      >();
+
+  /// The numbers from outside, never signalled: knob value, spread; pad x, y; points pad x, y of each ball (their count sets the balls);
+  /// multi slider each bar (sets the bars); envelope attack, decay, sustain, release; colour r, g, b; fade progress elapsed, delay,
+  /// duration; anything else its value.
+  int pxs_ui_set_values(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Double> values,
+    int count,
+  ) {
+    return _pxs_ui_set_values(ui, control, values, count);
+  }
+
+  late final _pxs_ui_set_valuesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Pointer<ffi.Double>,
+            ffi.Size,
+          )
+        >
+      >('pxs_ui_set_values');
+  late final _pxs_ui_set_values = _pxs_ui_set_valuesPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<ffi.Double>, int)
+      >();
+
+  /// A text box's text, or the number as shown: what a text entry starts from (free it). NULL for a control without one.
+  ffi.Pointer<ffi.Char> pxs_ui_text(ffi.Pointer<pxs_ui> ui, int control) {
+    return _pxs_ui_text(ui, control);
+  }
+
+  late final _pxs_ui_textPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_ui>, ffi.Int)
+        >
+      >('pxs_ui_text');
+  late final _pxs_ui_text = _pxs_ui_textPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_ui>, int)>();
+
+  int pxs_ui_text_rect(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Double> out,
+  ) {
+    return _pxs_ui_text_rect(ui, control, out);
+  }
+
+  late final _pxs_ui_text_rectPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Pointer<ffi.Double>,
+          )
+        >
+      >('pxs_ui_text_rect');
+  late final _pxs_ui_text_rect = _pxs_ui_text_rectPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<ffi.Double>)
+      >();
+
+  int pxs_ui_theme_preset(int preset, ffi.Pointer<pxs_ui_theme> out) {
+    return _pxs_ui_theme_preset(preset, out);
+  }
+
+  late final _pxs_ui_theme_presetPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Int, ffi.Pointer<pxs_ui_theme>)>
+      >('pxs_ui_theme_preset');
+  late final _pxs_ui_theme_preset = _pxs_ui_theme_presetPtr
+      .asFunction<int Function(int, ffi.Pointer<pxs_ui_theme>)>();
+
+  int pxs_ui_tick(ffi.Pointer<pxs_ui> ui, double seconds) {
+    return _pxs_ui_tick(ui, seconds);
+  }
+
+  late final _pxs_ui_tickPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Double)>
+      >('pxs_ui_tick');
+  late final _pxs_ui_tick = _pxs_ui_tickPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, double)>();
+
+  int pxs_ui_up(
+    ffi.Pointer<pxs_ui> ui,
+    double x,
+    double y,
+    double seconds,
+    int pointer,
+    int modifiers,
+  ) {
+    return _pxs_ui_up(ui, x, y, seconds, pointer, modifiers);
+  }
+
+  late final _pxs_ui_upPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Double,
+            ffi.Double,
+            ffi.Double,
+            ffi.Int,
+            ffi.Int,
+          )
+        >
+      >('pxs_ui_up');
+  late final _pxs_ui_up = _pxs_ui_upPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, double, double, double, int, int)
+      >();
+
+  int pxs_ui_wheel(
+    ffi.Pointer<pxs_ui> ui,
+    double x,
+    double y,
+    double steps,
+    int modifiers,
+  ) {
+    return _pxs_ui_wheel(ui, x, y, steps, modifiers);
+  }
+
+  late final _pxs_ui_wheelPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Double,
+            ffi.Double,
+            ffi.Double,
+            ffi.Int,
+          )
+        >
+      >('pxs_ui_wheel');
+  late final _pxs_ui_wheel = _pxs_ui_wheelPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, double, double, double, int)
+      >();
+
   ffi.Pointer<ffi.Char> pxs_version() {
     return _pxs_version();
   }
@@ -1647,6 +2395,8 @@ class _SymbolAddresses {
     ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_filter_chain>)>
   >
   get pxs_filter_chain_free => _library._pxs_filter_chain_freePtr;
+  ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_ui>)>>
+  get pxs_ui_free => _library._pxs_ui_freePtr;
 }
 
 const int PXS_C_API_VERSION = 1;
@@ -2468,6 +3218,664 @@ enum pxs_status {
 
 /// ---- the address space --------------------------------------------------------------------------------------------------------
 final class pxs_tree extends ffi.Opaque {}
+
+/// pxs-core::ui (include/pxs/ui) for a host that is not C++: a surface and the controls on it. PROVISIONAL: it may still change until
+/// the Flutter host has been measured on a phone (docs/ui-integration.md). No callbacks: after an input call, read the events.
+final class pxs_ui extends ffi.Opaque {}
+
+/// What to draw, as pxs/ui/draw.h describes it: kind, paint_kind, align and lines are those of ui::Command and ui::Paint.
+final class pxs_ui_command extends ffi.Struct {
+  @ffi.Int32()
+  external int kind;
+
+  @ffi.Int32()
+  external int paint_kind;
+
+  @ffi.Int32()
+  external int align;
+
+  @ffi.Int32()
+  external int bold;
+
+  @ffi.Int32()
+  external int whole;
+
+  @ffi.Int32()
+  external int lines;
+
+  @ffi.Uint32()
+  external int color_from;
+
+  @ffi.Uint32()
+  external int color_to;
+
+  @ffi.Uint32()
+  external int stop_first;
+
+  @ffi.Uint32()
+  external int stop_count;
+
+  @ffi.Uint32()
+  external int point_first;
+
+  @ffi.Uint32()
+  external int point_count;
+
+  @ffi.Uint32()
+  external int text_first;
+
+  @ffi.Uint32()
+  external int text_size;
+
+  @ffi.Double()
+  external double x;
+
+  @ffi.Double()
+  external double y;
+
+  @ffi.Double()
+  external double w;
+
+  @ffi.Double()
+  external double h;
+
+  @ffi.Double()
+  external double center_x;
+
+  @ffi.Double()
+  external double center_y;
+
+  @ffi.Double()
+  external double from_x;
+
+  @ffi.Double()
+  external double from_y;
+
+  @ffi.Double()
+  external double to_x;
+
+  @ffi.Double()
+  external double to_y;
+
+  @ffi.Double()
+  external double radius;
+
+  @ffi.Double()
+  external double width;
+
+  @ffi.Double()
+  external double start;
+
+  @ffi.Double()
+  external double sweep;
+
+  @ffi.Double()
+  external double size;
+
+  @ffi.Double()
+  external double ax;
+
+  @ffi.Double()
+  external double ay;
+
+  @ffi.Double()
+  external double bx;
+
+  @ffi.Double()
+  external double by;
+
+  @ffi.Double()
+  external double paint_radius;
+
+  static ffi.Pointer<pxs_ui_command> $allocate(
+    ffi.Allocator $allocator, {
+    required int kind,
+    required int paint_kind,
+    required int align,
+    required int bold,
+    required int whole,
+    required int lines,
+    required int color_from,
+    required int color_to,
+    required int stop_first,
+    required int stop_count,
+    required int point_first,
+    required int point_count,
+    required int text_first,
+    required int text_size,
+    required double x,
+    required double y,
+    required double w,
+    required double h,
+    required double center_x,
+    required double center_y,
+    required double from_x,
+    required double from_y,
+    required double to_x,
+    required double to_y,
+    required double radius,
+    required double width,
+    required double start,
+    required double sweep,
+    required double size,
+    required double ax,
+    required double ay,
+    required double bx,
+    required double by,
+    required double paint_radius,
+  }) => $allocator<pxs_ui_command>()
+    ..ref.kind = kind
+    ..ref.paint_kind = paint_kind
+    ..ref.align = align
+    ..ref.bold = bold
+    ..ref.whole = whole
+    ..ref.lines = lines
+    ..ref.color_from = color_from
+    ..ref.color_to = color_to
+    ..ref.stop_first = stop_first
+    ..ref.stop_count = stop_count
+    ..ref.point_first = point_first
+    ..ref.point_count = point_count
+    ..ref.text_first = text_first
+    ..ref.text_size = text_size
+    ..ref.x = x
+    ..ref.y = y
+    ..ref.w = w
+    ..ref.h = h
+    ..ref.center_x = center_x
+    ..ref.center_y = center_y
+    ..ref.from_x = from_x
+    ..ref.from_y = from_y
+    ..ref.to_x = to_x
+    ..ref.to_y = to_y
+    ..ref.radius = radius
+    ..ref.width = width
+    ..ref.start = start
+    ..ref.sweep = sweep
+    ..ref.size = size
+    ..ref.ax = ax
+    ..ref.ay = ay
+    ..ref.bx = bx
+    ..ref.by = by
+    ..ref.paint_radius = paint_radius;
+}
+
+enum pxs_ui_device {
+  PXS_UI_MOUSE(0),
+  PXS_UI_TOUCH(1);
+
+  final int value;
+  const pxs_ui_device(this.value);
+
+  static pxs_ui_device fromValue(int value) => switch (value) {
+    0 => PXS_UI_MOUSE,
+    1 => PXS_UI_TOUCH,
+    _ => throw ArgumentError('Unknown value for pxs_ui_device: $value'),
+  };
+}
+
+final class pxs_ui_drawing extends ffi.Struct {
+  @ffi.Uint32()
+  external int control;
+
+  @ffi.Uint32()
+  external int first_command;
+
+  @ffi.Uint32()
+  external int command_count;
+
+  static ffi.Pointer<pxs_ui_drawing> $allocate(
+    ffi.Allocator $allocator, {
+    required int control,
+    required int first_command,
+    required int command_count,
+  }) => $allocator<pxs_ui_drawing>()
+    ..ref.control = control
+    ..ref.first_command = first_command
+    ..ref.command_count = command_count;
+}
+
+final class pxs_ui_event extends ffi.Struct {
+  @ffi.Int32()
+  external int kind;
+
+  @ffi.Uint32()
+  external int control;
+
+  @ffi.Int32()
+  external int value;
+
+  @ffi.Int32()
+  external int index;
+
+  static ffi.Pointer<pxs_ui_event> $allocate(
+    ffi.Allocator $allocator, {
+    required int kind,
+    required int control,
+    required int value,
+    required int index,
+  }) => $allocator<pxs_ui_event>()
+    ..ref.kind = kind
+    ..ref.control = control
+    ..ref.value = value
+    ..ref.index = index;
+}
+
+enum pxs_ui_event_kind {
+  /// value: 0 begin, 1 update, 2 end, 3 cancel; index: the ball of a points pad
+  PXS_UI_EVENT_EDIT(0),
+
+  /// value: 0 tick, 1 bump
+  PXS_UI_EVENT_HAPTIC(1),
+
+  /// value: 0 menu, 1 colour sheet, 2 text
+  PXS_UI_EVENT_REQUEST(2),
+
+  /// a value was tapped: open the text entry on its text rect
+  PXS_UI_EVENT_TYPE(3),
+
+  /// what the hand wrote in a text box
+  PXS_UI_EVENT_TEXT(4),
+
+  /// index: the ball a finger let go of
+  PXS_UI_EVENT_BALL_UP(5);
+
+  final int value;
+  const pxs_ui_event_kind(this.value);
+
+  static pxs_ui_event_kind fromValue(int value) => switch (value) {
+    0 => PXS_UI_EVENT_EDIT,
+    1 => PXS_UI_EVENT_HAPTIC,
+    2 => PXS_UI_EVENT_REQUEST,
+    3 => PXS_UI_EVENT_TYPE,
+    4 => PXS_UI_EVENT_TEXT,
+    5 => PXS_UI_EVENT_BALL_UP,
+    _ => throw ArgumentError('Unknown value for pxs_ui_event_kind: $value'),
+  };
+}
+
+/// The controls to draw again, in the order they were added. `points` holds x, y pairs; `point_first` and `point_count` count pairs.
+final class pxs_ui_frame extends ffi.Struct {
+  external ffi.Pointer<pxs_ui_drawing> drawings;
+
+  @ffi.Size()
+  external int drawing_count;
+
+  external ffi.Pointer<pxs_ui_command> commands;
+
+  @ffi.Size()
+  external int command_count;
+
+  external ffi.Pointer<pxs_ui_stop> stops;
+
+  @ffi.Size()
+  external int stop_count;
+
+  external ffi.Pointer<ffi.Double> points;
+
+  @ffi.Size()
+  external int point_count;
+
+  /// UTF-8, each text followed by a NUL
+  external ffi.Pointer<ffi.Char> text;
+
+  @ffi.Size()
+  external int text_size;
+
+  static ffi.Pointer<pxs_ui_frame> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<pxs_ui_drawing> drawings,
+    required int drawing_count,
+    required ffi.Pointer<pxs_ui_command> commands,
+    required int command_count,
+    required ffi.Pointer<pxs_ui_stop> stops,
+    required int stop_count,
+    required ffi.Pointer<ffi.Double> points,
+    required int point_count,
+    required ffi.Pointer<ffi.Char> text,
+    required int text_size,
+  }) => $allocator<pxs_ui_frame>()
+    ..ref.drawings = drawings
+    ..ref.drawing_count = drawing_count
+    ..ref.commands = commands
+    ..ref.command_count = command_count
+    ..ref.stops = stops
+    ..ref.stop_count = stop_count
+    ..ref.points = points
+    ..ref.point_count = point_count
+    ..ref.text = text
+    ..ref.text_size = text_size;
+}
+
+final class pxs_ui_key extends ffi.Struct {
+  @ffi.Double()
+  external double t;
+
+  @ffi.Double()
+  external double v;
+
+  /// towards the next key, as pxs/core/timeline has it
+  @ffi.Int32()
+  external int curve;
+
+  @ffi.Double()
+  external double in_dt;
+
+  @ffi.Double()
+  external double in_dv;
+
+  @ffi.Double()
+  external double out_dt;
+
+  @ffi.Double()
+  external double out_dv;
+
+  static ffi.Pointer<pxs_ui_key> $allocate(
+    ffi.Allocator $allocator, {
+    required double t,
+    required double v,
+    required int curve,
+    required double in_dt,
+    required double in_dv,
+    required double out_dt,
+    required double out_dv,
+  }) => $allocator<pxs_ui_key>()
+    ..ref.t = t
+    ..ref.v = v
+    ..ref.curve = curve
+    ..ref.in_dt = in_dt
+    ..ref.in_dv = in_dv
+    ..ref.out_dt = out_dt
+    ..ref.out_dv = out_dv;
+}
+
+enum pxs_ui_key_code {
+  PXS_UI_LEFT(0),
+  PXS_UI_RIGHT(1),
+  PXS_UI_UP(2),
+  PXS_UI_DOWN(3),
+  PXS_UI_RESET(4),
+  PXS_UI_ESCAPE(5),
+  PXS_UI_ACTIVATE(6);
+
+  final int value;
+  const pxs_ui_key_code(this.value);
+
+  static pxs_ui_key_code fromValue(int value) => switch (value) {
+    0 => PXS_UI_LEFT,
+    1 => PXS_UI_RIGHT,
+    2 => PXS_UI_UP,
+    3 => PXS_UI_DOWN,
+    4 => PXS_UI_RESET,
+    5 => PXS_UI_ESCAPE,
+    6 => PXS_UI_ACTIVATE,
+    _ => throw ArgumentError('Unknown value for pxs_ui_key_code: $value'),
+  };
+}
+
+enum pxs_ui_kind {
+  PXS_UI_KNOB(0),
+  PXS_UI_SLIDER(1),
+  PXS_UI_FADER(2),
+  PXS_UI_STEPPER(3),
+  PXS_UI_READOUT(4),
+  PXS_UI_METER(5),
+  PXS_UI_GRAPH(6),
+  PXS_UI_LED(7),
+  PXS_UI_TOGGLE(8),
+  PXS_UI_CHOICE_BUTTONS(9),
+  PXS_UI_CHOICE_MENU(10),
+  PXS_UI_PUSH_BUTTON(11),
+  PXS_UI_TEXT_BOX(12),
+  PXS_UI_XY_PAD(13),
+  PXS_UI_POINTS_PAD(14),
+  PXS_UI_MULTI_SLIDER(15),
+  PXS_UI_ADSR(16),
+  PXS_UI_CURVE(17),
+  PXS_UI_COLOR_SWATCH(18),
+  PXS_UI_COLOR_PICKER(19),
+  PXS_UI_SECTION(20),
+  PXS_UI_FADE_PROGRESS(21);
+
+  final int value;
+  const pxs_ui_kind(this.value);
+
+  static pxs_ui_kind fromValue(int value) => switch (value) {
+    0 => PXS_UI_KNOB,
+    1 => PXS_UI_SLIDER,
+    2 => PXS_UI_FADER,
+    3 => PXS_UI_STEPPER,
+    4 => PXS_UI_READOUT,
+    5 => PXS_UI_METER,
+    6 => PXS_UI_GRAPH,
+    7 => PXS_UI_LED,
+    8 => PXS_UI_TOGGLE,
+    9 => PXS_UI_CHOICE_BUTTONS,
+    10 => PXS_UI_CHOICE_MENU,
+    11 => PXS_UI_PUSH_BUTTON,
+    12 => PXS_UI_TEXT_BOX,
+    13 => PXS_UI_XY_PAD,
+    14 => PXS_UI_POINTS_PAD,
+    15 => PXS_UI_MULTI_SLIDER,
+    16 => PXS_UI_ADSR,
+    17 => PXS_UI_CURVE,
+    18 => PXS_UI_COLOR_SWATCH,
+    19 => PXS_UI_COLOR_PICKER,
+    20 => PXS_UI_SECTION,
+    21 => PXS_UI_FADE_PROGRESS,
+    _ => throw ArgumentError('Unknown value for pxs_ui_kind: $value'),
+  };
+}
+
+enum pxs_ui_modifier {
+  PXS_UI_FINE(1),
+  PXS_UI_ALT(2);
+
+  final int value;
+  const pxs_ui_modifier(this.value);
+
+  static pxs_ui_modifier fromValue(int value) => switch (value) {
+    1 => PXS_UI_FINE,
+    2 => PXS_UI_ALT,
+    _ => throw ArgumentError('Unknown value for pxs_ui_modifier: $value'),
+  };
+}
+
+enum pxs_ui_option {
+  /// fader, meter
+  PXS_UI_VERTICAL(0),
+
+  /// fader
+  PXS_UI_SLIM(1),
+
+  /// fader
+  PXS_UI_SHOW_VALUE(2),
+
+  /// push button
+  PXS_UI_TAP(3),
+
+  /// knob
+  PXS_UI_SPREAD(4),
+
+  /// knob
+  PXS_UI_VALUE_INSIDE(5),
+
+  /// knob: pixels for the whole range
+  PXS_UI_TRAVEL(6),
+
+  /// slider
+  PXS_UI_TICKS(7),
+
+  /// slider: where the fill starts
+  PXS_UI_ORIGIN(8),
+
+  /// multi slider
+  PXS_UI_HORIZONTAL(9),
+
+  /// envelope
+  PXS_UI_SECONDS(10),
+
+  /// text box: typed by the hand
+  PXS_UI_FIELD(11);
+
+  final int value;
+  const pxs_ui_option(this.value);
+
+  static pxs_ui_option fromValue(int value) => switch (value) {
+    0 => PXS_UI_VERTICAL,
+    1 => PXS_UI_SLIM,
+    2 => PXS_UI_SHOW_VALUE,
+    3 => PXS_UI_TAP,
+    4 => PXS_UI_SPREAD,
+    5 => PXS_UI_VALUE_INSIDE,
+    6 => PXS_UI_TRAVEL,
+    7 => PXS_UI_TICKS,
+    8 => PXS_UI_ORIGIN,
+    9 => PXS_UI_HORIZONTAL,
+    10 => PXS_UI_SECONDS,
+    11 => PXS_UI_FIELD,
+    _ => throw ArgumentError('Unknown value for pxs_ui_option: $value'),
+  };
+}
+
+final class pxs_ui_range extends ffi.Struct {
+  @ffi.Double()
+  external double min;
+
+  @ffi.Double()
+  external double max;
+
+  @ffi.Double()
+  external double default_value;
+
+  @ffi.Double()
+  external double step;
+
+  @ffi.Double()
+  external double skew;
+
+  @ffi.Int32()
+  external int decimals;
+
+  @ffi.Int32()
+  external int whole;
+
+  /// may be NULL
+  external ffi.Pointer<ffi.Char> suffix;
+
+  static ffi.Pointer<pxs_ui_range> $allocate(
+    ffi.Allocator $allocator, {
+    required double min,
+    required double max,
+    required double default_value,
+    required double step,
+    required double skew,
+    required int decimals,
+    required int whole,
+    required ffi.Pointer<ffi.Char> suffix,
+  }) => $allocator<pxs_ui_range>()
+    ..ref.min = min
+    ..ref.max = max
+    ..ref.default_value = default_value
+    ..ref.step = step
+    ..ref.skew = skew
+    ..ref.decimals = decimals
+    ..ref.whole = whole
+    ..ref.suffix = suffix;
+}
+
+final class pxs_ui_stop extends ffi.Struct {
+  @ffi.Double()
+  external double at;
+
+  @ffi.Uint32()
+  external int color;
+
+  static ffi.Pointer<pxs_ui_stop> $allocate(
+    ffi.Allocator $allocator, {
+    required double at,
+    required int color,
+  }) => $allocator<pxs_ui_stop>()
+    ..ref.at = at
+    ..ref.color = color;
+}
+
+/// Colours are 0xAARRGGBB
+final class pxs_ui_theme extends ffi.Struct {
+  @ffi.Uint32()
+  external int window;
+
+  @ffi.Uint32()
+  external int base;
+
+  @ffi.Uint32()
+  external int button;
+
+  @ffi.Uint32()
+  external int light;
+
+  @ffi.Uint32()
+  external int midlight;
+
+  @ffi.Uint32()
+  external int dark;
+
+  @ffi.Uint32()
+  external int shadow;
+
+  @ffi.Uint32()
+  external int accent;
+
+  @ffi.Uint32()
+  external int secondary_accent;
+
+  @ffi.Uint32()
+  external int text;
+
+  @ffi.Uint32()
+  external int muted;
+
+  @ffi.Double()
+  external double radius;
+
+  @ffi.Double()
+  external double caption;
+
+  @ffi.Double()
+  external double body;
+
+  static ffi.Pointer<pxs_ui_theme> $allocate(
+    ffi.Allocator $allocator, {
+    required int window,
+    required int base,
+    required int button,
+    required int light,
+    required int midlight,
+    required int dark,
+    required int shadow,
+    required int accent,
+    required int secondary_accent,
+    required int text,
+    required int muted,
+    required double radius,
+    required double caption,
+    required double body,
+  }) => $allocator<pxs_ui_theme>()
+    ..ref.window = window
+    ..ref.base = base
+    ..ref.button = button
+    ..ref.light = light
+    ..ref.midlight = midlight
+    ..ref.dark = dark
+    ..ref.shadow = shadow
+    ..ref.accent = accent
+    ..ref.secondary_accent = secondary_accent
+    ..ref.text = text
+    ..ref.muted = muted
+    ..ref.radius = radius
+    ..ref.caption = caption
+    ..ref.body = body;
+}
 
 /// A value of the address space. Which members mean something depends on `kind`: BOOL boolean; INT32 and INT64 integer; FLOAT and DOUBLE
 /// number; VEC2/3/4 vec[0..n-1]; STRING and BLOB data and size (a string's size does not count its NUL). A value you give is read

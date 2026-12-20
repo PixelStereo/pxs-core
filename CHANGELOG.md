@@ -5,6 +5,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
+
 ### Added
 
 - `pxs-core::ui` (`include/pxs/ui`, #73): widgets without a toolkit — knobs, sliders, faders, pads, meters, a graph, switches, choices, buttons, text, colour, multi-sliders, envelope and curve editors, with one look, played with a mouse, fingers or a keyboard (`Surface`) — with themes and a renderer-neutral draw list, and `pxs_example_widgets`, their SDL3 + cairo gallery (`-DPXS_CORE_BUILD_WIDGETS_DEMO=ON`).

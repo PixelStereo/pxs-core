@@ -292,10 +292,26 @@ void testHoverFocusCancel()
     CHECK(!s.up({80, 150}, 3.1, finger(2)));
 }
 
+void testRemove()
+{
+    Toggle a, b;
+    a.setBounds({0, 0, 100, 40});
+    b.setBounds({0, 50, 100, 40});
+    Surface s;
+    s.add(a);
+    s.add(b);
+    s.down({10, 10}, 0, Surface::Device::Mouse);
+    s.remove(a);
+    CHECK(!a.isEditing() && s.focus() == nullptr && s.at({10, 10}) == nullptr);
+    CHECK(!s.up({10, 10}, 0.1));
+    CHECK(s.at({10, 60}) == &b);
+}
+
 } // namespace
 
 int main()
 {
+    testRemove();
     testEveryWidgetTakesAFinger();
     testDoubleTap();
     testTyping();

@@ -410,6 +410,161 @@ PXS_API void pxs_physics_clamp(pxs_physics *settings); /* each setting within it
 PXS_API int pxs_physics_step(double *pos, double *vel, const double *target, size_t count, int held, const uint8_t *hand,
                              const pxs_physics *each, size_t each_count, double dt);
 
+/* ---- widgets ------------------------------------------------------------------------------------------------------------------ */
+
+/* pxs-core::ui (include/pxs/ui) for a host that is not C++: a surface and the controls on it. PROVISIONAL: it may still change until
+ * the Flutter host has been measured on a phone (docs/ui-integration.md). No callbacks: after an input call, read the events. */
+typedef struct pxs_ui pxs_ui;
+
+typedef enum {
+    PXS_UI_KNOB = 0, PXS_UI_SLIDER, PXS_UI_FADER, PXS_UI_STEPPER, PXS_UI_READOUT, PXS_UI_METER, PXS_UI_GRAPH, PXS_UI_LED,
+    PXS_UI_TOGGLE, PXS_UI_CHOICE_BUTTONS, PXS_UI_CHOICE_MENU, PXS_UI_PUSH_BUTTON, PXS_UI_TEXT_BOX, PXS_UI_XY_PAD, PXS_UI_POINTS_PAD,
+    PXS_UI_MULTI_SLIDER, PXS_UI_ADSR, PXS_UI_CURVE, PXS_UI_COLOR_SWATCH, PXS_UI_COLOR_PICKER, PXS_UI_SECTION, PXS_UI_FADE_PROGRESS
+} pxs_ui_kind;
+
+typedef enum {
+    PXS_UI_VERTICAL = 0, /* fader, meter */
+    PXS_UI_SLIM,         /* fader */
+    PXS_UI_SHOW_VALUE,   /* fader */
+    PXS_UI_TAP,          /* push button */
+    PXS_UI_SPREAD,       /* knob */
+    PXS_UI_VALUE_INSIDE, /* knob */
+    PXS_UI_TRAVEL,       /* knob: pixels for the whole range */
+    PXS_UI_TICKS,        /* slider */
+    PXS_UI_ORIGIN,       /* slider: where the fill starts */
+    PXS_UI_HORIZONTAL,   /* multi slider */
+    PXS_UI_SECONDS,      /* envelope */
+    PXS_UI_FIELD         /* text box: typed by the hand */
+} pxs_ui_option;
+
+typedef struct pxs_ui_range {
+    double min, max, default_value, step, skew;
+    int32_t decimals, whole;
+    const char *suffix; /* may be NULL */
+} pxs_ui_range;
+
+typedef struct pxs_ui_key {
+    double t, v;
+    int32_t curve; /* towards the next key, as pxs/core/timeline has it */
+    double in_dt, in_dv, out_dt, out_dv;
+} pxs_ui_key;
+
+/* Colours are 0xAARRGGBB */
+typedef struct pxs_ui_theme {
+    uint32_t window, base, button, light, midlight, dark, shadow, accent, secondary_accent, text, muted;
+    double radius, caption, body;
+} pxs_ui_theme;
+
+typedef enum { PXS_UI_MOUSE = 0, PXS_UI_TOUCH = 1 } pxs_ui_device;
+typedef enum { PXS_UI_FINE = 1, PXS_UI_ALT = 2 } pxs_ui_modifier;
+typedef enum {
+    PXS_UI_LEFT = 0, PXS_UI_RIGHT, PXS_UI_UP, PXS_UI_DOWN, PXS_UI_RESET, PXS_UI_ESCAPE, PXS_UI_ACTIVATE
+} pxs_ui_key_code;
+typedef enum {
+    PXS_UI_EVENT_EDIT = 0, /* value: 0 begin, 1 update, 2 end, 3 cancel; index: the ball of a points pad */
+    PXS_UI_EVENT_HAPTIC,   /* value: 0 tick, 1 bump */
+    PXS_UI_EVENT_REQUEST,  /* value: 0 menu, 1 colour sheet, 2 text */
+    PXS_UI_EVENT_TYPE,     /* a value was tapped: open the text entry on its text rect */
+    PXS_UI_EVENT_TEXT,     /* what the hand wrote in a text box */
+    PXS_UI_EVENT_BALL_UP   /* index: the ball a finger let go of */
+} pxs_ui_event_kind;
+
+typedef struct pxs_ui_event {
+    int32_t kind;
+    uint32_t control;
+    int32_t value, index;
+} pxs_ui_event;
+
+/* What to draw, as pxs/ui/draw.h describes it: kind, paint_kind, align and lines are those of ui::Command and ui::Paint. */
+typedef struct pxs_ui_command {
+    int32_t kind, paint_kind, align, bold, whole, lines;
+    uint32_t color_from, color_to;
+    uint32_t stop_first, stop_count, point_first, point_count, text_first, text_size;
+    double x, y, w, h, center_x, center_y, from_x, from_y, to_x, to_y, radius, width, start, sweep, size;
+    double ax, ay, bx, by, paint_radius;
+} pxs_ui_command;
+typedef struct pxs_ui_stop {
+    double at;
+    uint32_t color;
+} pxs_ui_stop;
+typedef struct pxs_ui_drawing {
+    uint32_t control, first_command, command_count;
+} pxs_ui_drawing;
+/* The controls to draw again, in the order they were added. `points` holds x, y pairs; `point_first` and `point_count` count pairs. */
+typedef struct pxs_ui_frame {
+    const pxs_ui_drawing *drawings;
+    size_t drawing_count;
+    const pxs_ui_command *commands;
+    size_t command_count;
+    const pxs_ui_stop *stops;
+    size_t stop_count;
+    const double *points;
+    size_t point_count;
+    const char *text; /* UTF-8, each text followed by a NUL */
+    size_t text_size;
+} pxs_ui_frame;
+
+PXS_API pxs_ui *pxs_ui_new(void);
+PXS_API void pxs_ui_free(pxs_ui *ui);
+/* The id of the new control (1 or more; it is above the others), or a status. */
+PXS_API int pxs_ui_add(pxs_ui *ui, int kind);
+PXS_API int pxs_ui_remove(pxs_ui *ui, int control); /* what was held on it is undone */
+
+PXS_API int pxs_ui_set_bounds(pxs_ui *ui, int control, double x, double y, double w, double h);
+PXS_API int pxs_ui_set_label(pxs_ui *ui, int control, const char *label);
+PXS_API int pxs_ui_set_choices(pxs_ui *ui, int control, const char *const *choices, size_t count);
+/* The range of the i-th number; a multi slider has one for all (min, max, step). */
+PXS_API int pxs_ui_set_range(pxs_ui *ui, int control, size_t number, const pxs_ui_range *range);
+/* The numbers from outside, never signalled: knob value, spread; pad x, y; points pad x, y of each ball (their count sets the balls);
+ * multi slider each bar (sets the bars); envelope attack, decay, sustain, release; colour r, g, b; fade progress elapsed, delay,
+ * duration; anything else its value. */
+PXS_API int pxs_ui_set_values(pxs_ui *ui, int control, const double *values, size_t count);
+/* How many numbers it has; at most `capacity` are written. */
+PXS_API int pxs_ui_get_values(const pxs_ui *ui, int control, double *values, size_t capacity);
+PXS_API int pxs_ui_set_text(pxs_ui *ui, int control, const char *text); /* a text box or a readout */
+/* A text box's text, or the number as shown: what a text entry starts from (free it). NULL for a control without one. */
+PXS_API char *pxs_ui_text(const pxs_ui *ui, int control);
+PXS_API int pxs_ui_set_flags(pxs_ui *ui, int control, int enabled, int read_only);
+PXS_API int pxs_ui_set_accent(pxs_ui *ui, int control, uint32_t color); /* 0: the theme's */
+PXS_API int pxs_ui_set_option(pxs_ui *ui, int control, int option, double value);
+PXS_API int pxs_ui_flash(pxs_ui *ui, int control); /* a LED */
+/* The keys of a curve, in time order (2 to 4096 of them) */
+PXS_API int pxs_ui_set_keys(pxs_ui *ui, int control, const pxs_ui_key *keys, size_t count);
+PXS_API int pxs_ui_get_keys(const pxs_ui *ui, int control, pxs_ui_key *keys, size_t capacity); /* how many there are */
+/* From the selected key of a curve to the next: its easing (1: done, 0: no key selected) */
+PXS_API int pxs_ui_set_curve(pxs_ui *ui, int control, int curve);
+
+/* What the host's menu, colour sheet or text entry came back with */
+PXS_API int pxs_ui_choose(pxs_ui *ui, int control, int index);
+PXS_API int pxs_ui_choose_color(pxs_ui *ui, int control, double r, double g, double b);
+PXS_API int pxs_ui_commit_text(pxs_ui *ui, int control, const char *text);
+PXS_API int pxs_ui_text_rect(const pxs_ui *ui, int control, double out[4]); /* x, y, w, h; empty: it takes no text */
+
+/* Input, as pxs/ui/surface.h: `seconds` is any steady clock, `pointer` tells fingers and buttons apart, `modifiers` is a mask of
+ * pxs_ui_modifier. 1 when a control used it, 0 when none did, or a status. */
+PXS_API int pxs_ui_down(pxs_ui *ui, double x, double y, double seconds, int device, int pointer, int modifiers);
+PXS_API int pxs_ui_move(pxs_ui *ui, double x, double y, int pointer, int modifiers);
+PXS_API int pxs_ui_up(pxs_ui *ui, double x, double y, double seconds, int pointer, int modifiers);
+PXS_API int pxs_ui_cancel(pxs_ui *ui, int pointer); /* a lost pointer; -1: all of them */
+PXS_API int pxs_ui_hover(pxs_ui *ui, double x, double y);
+PXS_API int pxs_ui_leave(pxs_ui *ui);
+PXS_API int pxs_ui_wheel(pxs_ui *ui, double x, double y, double steps, int modifiers);
+PXS_API int pxs_ui_press_key(pxs_ui *ui, int key, int modifiers); /* a pxs_ui_key_code, to the focused control */
+PXS_API int pxs_ui_focus_next(pxs_ui *ui, int backwards);
+PXS_API int pxs_ui_focus(const pxs_ui *ui);                      /* the focused control's id, 0: none */
+PXS_API int pxs_ui_blur(pxs_ui *ui);                             /* the surface lost the keyboard: no ring */
+PXS_API int pxs_ui_control_at(const pxs_ui *ui, double x, double y); /* 0: none */
+PXS_API int pxs_ui_cursor(const pxs_ui *ui, double x, double y); /* ui::Cursor: default, vertical, horizontal, cross, text, hand */
+PXS_API int pxs_ui_tick(pxs_ui *ui, double seconds);             /* 1: something looks different */
+PXS_API int pxs_ui_animating(const pxs_ui *ui);
+/* The next event, oldest first: 1 and `*out`, or 0 when there is none. */
+PXS_API int pxs_ui_poll(pxs_ui *ui, pxs_ui_event *out);
+
+PXS_API int pxs_ui_theme_preset(int preset, pxs_ui_theme *out); /* 0 graphite, 1 porcelain */
+PXS_API int pxs_ui_set_theme(pxs_ui *ui, const pxs_ui_theme *theme);
+/* The controls that look different from the last frame (`all`: every one). Valid until the next call of pxs_ui_paint. */
+PXS_API const pxs_ui_frame *pxs_ui_paint(pxs_ui *ui, int all);
+
 /* ---- WebSocket ---------------------------------------------------------------------------------------------------------------- */
 
 /* The Sec-WebSocket-Accept of a handshake, from the client's Sec-WebSocket-Key (free the string). */

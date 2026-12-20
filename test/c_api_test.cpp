@@ -733,10 +733,82 @@ void freedFromACallback()
     CHECK_EQ(state.calls, 2);
 }
 
+#ifdef PXS_TEST_UI
+void widgets()
+{
+    pxs_ui *u = pxs_ui_new();
+    CHECK(u != nullptr);
+    const int knob = pxs_ui_add(u, PXS_UI_KNOB);
+    const int menu = pxs_ui_add(u, PXS_UI_CHOICE_MENU);
+    CHECK(knob > 0 && menu > knob);
+    CHECK_EQ(pxs_ui_add(u, 99), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_ui_set_bounds(u, knob, 0, 0, 90, 130), PXS_OK);
+    CHECK_EQ(pxs_ui_set_bounds(u, menu, 100, 0, 120, 56), PXS_OK);
+    CHECK_EQ(pxs_ui_set_option(u, knob, PXS_UI_SPREAD, 1), PXS_OK);
+    const pxs_ui_range range{0, 100, 50, 1, 1, 0, 0, " %"};
+    CHECK_EQ(pxs_ui_set_range(u, knob, 0, &range), PXS_OK);
+    const double start[2] = {50, 0.25};
+    CHECK_EQ(pxs_ui_set_values(u, knob, start, 2), PXS_OK);
+    char *shown = pxs_ui_text(u, knob);
+    CHECK(shown && std::string(shown) == "50 %");
+    pxs_free(shown);
+
+    const pxs_ui_frame *frame = pxs_ui_paint(u, 0);
+    CHECK(frame && frame->drawing_count == 2 && frame->command_count > 0 && frame->text_size > 0);
+    CHECK_EQ(pxs_ui_paint(u, 0)->drawing_count, 0U); // nothing moved
+    CHECK_EQ(pxs_ui_paint(u, 1)->drawing_count, 2U);
+
+    pxs_ui_event event{};
+    CHECK_EQ(pxs_ui_poll(u, &event), 0); // writing from outside says nothing
+    CHECK_EQ(pxs_ui_control_at(u, 45, 40), knob);
+    CHECK_EQ(pxs_ui_down(u, 45, 40, 0, PXS_UI_MOUSE, 0, 0), 1);
+    CHECK_EQ(pxs_ui_move(u, 45, 10, 0, 0), 1);
+    CHECK_EQ(pxs_ui_up(u, 45, 10, 1, 0, 0), 1);
+    std::vector<int> phases;
+    while (pxs_ui_poll(u, &event) == 1)
+        if (event.kind == PXS_UI_EVENT_EDIT && event.control == static_cast<uint32_t>(knob)) phases.push_back(event.value);
+    CHECK(phases.size() >= 3 && phases.front() == 0 && phases.back() == 2);
+    double now[2] = {0, 0};
+    CHECK_EQ(pxs_ui_get_values(u, knob, now, 2), 2);
+    CHECK(now[0] > 50 && now[1] == 0.25);
+    CHECK_EQ(pxs_ui_paint(u, 0)->drawing_count, 1U);
+
+    const char *const choices[2] = {"Time", "Ratio"};
+    CHECK_EQ(pxs_ui_set_choices(u, menu, choices, 2), PXS_OK);
+    CHECK_EQ(pxs_ui_choose(u, menu, 1), 1);
+    CHECK_EQ(pxs_ui_get_values(u, menu, now, 1), 1);
+    CHECK(now[0] == 1);
+
+    // removed while held: its gesture and its events go with it
+    CHECK_EQ(pxs_ui_down(u, 45, 40, 2, PXS_UI_MOUSE, 0, 0), 1);
+    CHECK_EQ(pxs_ui_remove(u, knob), PXS_OK);
+    CHECK_EQ(pxs_ui_move(u, 45, 10, 0, 0), 0);
+    CHECK_EQ(pxs_ui_remove(u, knob), PXS_ERR_NOT_FOUND);
+    while (pxs_ui_poll(u, &event) == 1) CHECK(event.control != static_cast<uint32_t>(knob));
+
+    const int curve = pxs_ui_add(u, PXS_UI_CURVE);
+    const pxs_ui_key keys[2] = {{0, 0, 0, 0, 0, 0, 0}, {1, 0.5, 0, 0, 0, 0, 0}};
+    CHECK_EQ(pxs_ui_set_keys(u, curve, keys, 2), PXS_OK);
+    pxs_ui_key back[2]{};
+    CHECK_EQ(pxs_ui_get_keys(u, curve, back, 2), 2);
+    CHECK(back[1].v == 0.5);
+
+    pxs_ui_theme theme{};
+    CHECK_EQ(pxs_ui_theme_preset(1, &theme), PXS_OK);
+    CHECK_EQ(pxs_ui_set_theme(u, &theme), PXS_OK);
+    CHECK(pxs_ui_paint(u, 0)->drawing_count > 0);
+    pxs_ui_free(u);
+    pxs_ui_free(nullptr);
+}
+#else
+void widgets() {}
+#endif
+
 } // namespace
 
 int main()
 {
+    widgets();
     freedFromACallback();
     general();
     oscRoundTrip();
