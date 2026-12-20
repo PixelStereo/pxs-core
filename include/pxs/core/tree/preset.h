@@ -109,9 +109,9 @@ template<class Key>
 class NumericPresetPlayback {
 public:
     struct Recall {
-        std::uint64_t id;
+        std::uint64_t id = 0;
         std::string name;
-        double start;
+        double start = 0;
     };
     struct Progress {
         std::string name;
@@ -143,7 +143,7 @@ public:
             }
             ramp.sample(0, current);
         }
-        m_jobs.emplace(key, Job{recall, std::move(ramp)});
+        m_jobs.emplace(key, Job{recall, ramp});
         return true;
     }
 
