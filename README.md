@@ -73,6 +73,7 @@ them without `net`.
 | [docs/device-io.md](docs/device-io.md) | devices, endpoints and patches |
 | [docs/c-api.md](docs/c-api.md) | the C interface and the Dart package |
 | [docs/design.md](docs/design.md) | what belongs here and the rules every module follows |
+| [docs/ui-integration.md](docs/ui-integration.md) | proposal: how the shared widgets go into the Qt and Flutter applications |
 | [docs/repositories.md](docs/repositories.md) | pxs-core, pxs-qt or pxs-flutter |
 
 ## Targets
