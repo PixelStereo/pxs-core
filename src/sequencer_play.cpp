@@ -44,8 +44,24 @@ std::uint64_t Sequencer::epochOf(std::uint64_t owner) const
 
 bool Sequencer::valid(const Run &r) const { return r.epoch == epochOf(r.sequenceId); }
 
+bool Sequencer::sceneActive(int index) const
+{
+    const int row = positionOf(index);
+    if (row < 0) return false;
+    const auto &s = sequence(index);
+    const auto scene = m_scenes.find(s.id);
+    return scene != m_scenes.end() && row < int(s.steps.size()) && s.steps[size_t(row)].runtimeId == scene->second
+        && m_host.permits(s.steps[size_t(row)].control);
+}
+
+void Sequencer::revokeScenes()
+{
+    std::erase_if(m_scenes, [this](const auto &entry) { return !sceneActive(indexOfSequence(entry.first)); });
+}
+
 void Sequencer::stopOwner(std::uint64_t owner)
 {
+    m_scenes.erase(owner);
     ++m_epochs[owner]; // what was started for it and is not over yet is void
     m_runs.erase(std::remove_if(m_runs.begin(), m_runs.end(), [owner](const Run &r) { return r.sequenceId == owner; }), m_runs.end());
 }
@@ -69,6 +85,7 @@ bool Sequencer::stopById(std::uint64_t id)
 
 void Sequencer::stopAll()
 {
+    m_scenes.clear();
     ++m_globalEpoch;
     m_runs.clear();
 }
@@ -212,6 +229,7 @@ bool Sequencer::goToSequence(std::uint64_t owner, int step, bool chain, std::uin
         if (index >= 0) {
             const Sequence &s = m_document.sequences[size_t(index)];
             const int target = resolve(s, step);
+            if (target >= 0 && target < int(s.steps.size()) && !m_host.permits(s.steps[size_t(target)].control)) return false;
             if (!s.editMode && s.tracking && target >= 0 && target < int(s.steps.size()) && target != nextOfIndex(index) &&
                 !s.steps[size_t(target)].snapshot) {
                 int from = target - 1;
@@ -236,6 +254,7 @@ bool Sequencer::goToSequence(std::uint64_t owner, int step, bool chain, std::uin
     Run r = runOf(st, step, chain, owner, s);
     r.duration = stepDuration(st);
     m_runs.push_back(std::move(r));
+    m_scenes.erase(owner);
     m_positions[size_t(index)] = step;
     m_stepElapsed[owner] = 0;
     if (m_advancing) m_again = true; // the first step of a GO the host made while time moved: the loop plays it
@@ -250,13 +269,14 @@ bool Sequencer::goToSequence(std::uint64_t owner, int step, bool chain, std::uin
 void Sequencer::playAtOnce(const std::vector<Step> &steps)
 {
     for (const Step &st : steps) {
+        if (!m_host.permits(st.control)) continue;
         if (!st.actions.empty()) {
             playAtOnce(st.actions);
             continue;
         }
         if (st.sequence) continue; // a jump does not start other sequences
         if (st.timeline) {
-            m_host.controlTimeline(st.timeline, st.action, st.action == timeline::Action::Speed ? st.speed : st.seekTime, st.loop, st.repeat);
+            m_host.cueTimeline(st);
             continue;
         }
         const bool recalled = st.preset ? m_host.hasPreset(st.preset) && m_host.recallPreset(st.preset, resolvedFade(st), st.presetOverrides)
@@ -270,7 +290,7 @@ void Sequencer::playAtOnce(const std::vector<Step> &steps)
 void Sequencer::applyStep(const Step &st)
 {
     if (st.timeline) {
-        m_host.controlTimeline(st.timeline, st.action, st.action == timeline::Action::Speed ? st.speed : st.seekTime, st.loop, st.repeat);
+        m_host.cueTimeline(st);
         return;
     }
     const std::int64_t start = TimingHistogram::nowNs();
@@ -341,6 +361,7 @@ void Sequencer::advance(double dt)
         std::vector<Dispatch> dispatches;
         const auto enqueue = [&](const Run &run, Step target) {
             target.runtimeId = run.target.runtimeId;
+            if (!run.target.actions.empty()) target.control = run.target.control;
             dispatches.push_back({run.sequenceId, run.epoch, run.callers, std::move(target)});
         };
         for (Run &r : m_runs) {
@@ -348,8 +369,16 @@ void Sequencer::advance(double dt)
             if (index < 0) continue;
             const Sequence &s = m_document.sequences[size_t(index)];
             const int n = int(s.steps.size());
+            if (!m_host.permits(r.target.control)) {
+                r.pending.clear();
+                r.fired = r.continued = true;
+                r.duration = r.preWait = 0;
+                r.tracking = false;
+                continue;
+            }
             r.elapsed += dt;
             if (!r.fired && r.elapsed >= r.preWait) {
+                if (r.step == positionOf(index) && !r.target.scene.empty()) m_scenes[r.sequenceId] = r.target.runtimeId;
                 r.fired = true;
                 m_timing.late.add((r.elapsed - r.preWait) * 1000.0); // how late the caller let it fire
                 if (r.target.preset) r.duration = stepDuration(r.target) + r.elapsed - r.preWait;
@@ -400,6 +429,7 @@ void Sequencer::advance(double dt)
             const int k = r.step + 1 < n ? r.step + 1 : s.loop ? 0 : -1;
             if (k < 0) continue;
             const Step &st = s.steps[size_t(k)];
+            if (!m_host.permits(st.control)) continue;
             Run x = runOf(st, k, true, r.sequenceId, s);
             x.callers = r.callers;
             x.elapsed = r.elapsed - at;
@@ -423,6 +453,7 @@ void Sequencer::advance(double dt)
             const auto &steps = m_document.sequences[size_t(index)].steps;
             if (std::none_of(steps.begin(), steps.end(), [&](const Step &s) { return s.runtimeId == action.target.runtimeId; })) continue;
             const Step &st = action.target;
+            if (!m_host.permits(st.control)) continue;
             if (st.sequence) {
                 const int sequence = indexOfSequence(st.sequence);
                 if (st.sequence == action.sequenceId || action.callers.size() >= 256 ||
@@ -430,6 +461,7 @@ void Sequencer::advance(double dt)
                     m_document.sequences[size_t(sequence)].steps.empty())
                     continue;
                 const Step target = m_document.sequences[size_t(sequence)].steps.front();
+                if (!m_host.permits(target.control)) continue;
                 const std::uint64_t owner = st.sequence;
                 stopOwner(owner); // Play sequence starts fresh, without an earlier pending follow
                 const auto editing = [&](std::uint64_t id) {
@@ -460,6 +492,7 @@ void Sequencer::advance(double dt)
             const auto found = std::find_if(steps.begin(), steps.end(), [&](const Step &s) { return s.runtimeId == x.target.runtimeId; });
             if (found == steps.end()) continue;
             x.step = int(found - steps.begin());
+            m_scenes.erase(x.sequenceId);
             m_positions[size_t(index)] = x.step;
             m_stepElapsed[x.sequenceId] = x.elapsed;
             m_runs.push_back(std::move(x));

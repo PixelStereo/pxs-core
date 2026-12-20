@@ -65,6 +65,7 @@ void Graph::input(const Address &source, double value, Time now, Id cause, const
         const auto &rule = m_rules[i];
         if (rule.completed || rule.source != source) continue;
         if (!rule.timeline) {
+            if ((enabled && !enabled(i)) || revision != m_revision) continue;
             // Continuous relay values have no edge or debounce, but respect the gate.
             const bool blocked = rule.onlyWhile && status(rule.onlyWhile) != State::Playing;
             if (revision != m_revision) return;
@@ -75,7 +76,7 @@ void Graph::input(const Address &source, double value, Time now, Id cause, const
         const bool high = value >= rule.threshold;
         const bool crossed = rule.edge == Edge::Rising ? high && !runtime.high : !high && runtime.high;
         runtime.high = high;
-        if (!crossed) continue;
+        if (!crossed || (enabled && !enabled(i)) || revision != m_revision) continue;
         dispatch({Kind::Crossed, i, 0, value, cause});
         if (revision == m_revision && accept(i, now, cause, status, dispatch)) launch(i, cause, status, dispatch);
     }
@@ -85,7 +86,8 @@ void Graph::completed(Id timeline, Time now, Id cause, const Status &status, con
 {
     const auto revision = m_revision;
     for (std::size_t i = 0; revision == m_revision && i < m_rules.size(); ++i)
-        if (timeline && timeline == m_rules[i].completed && accept(i, now, cause, status, dispatch))
+        if (timeline && timeline == m_rules[i].completed && (!enabled || enabled(i))
+            && revision == m_revision && accept(i, now, cause, status, dispatch))
             launch(i, cause, status, dispatch);
 }
 
@@ -129,6 +131,13 @@ void Graph::advance(const Status &status, const Dispatch &dispatch)
     for (std::size_t i = 0; revision == m_revision && i < m_rules.size(); ++i) {
         auto &runtime = m_runtime[i];
         if (!runtime.waiting) continue;
+        const bool disabled = enabled && !enabled(i);
+        if (revision != m_revision) return;
+        if (disabled) {
+            runtime.waiting = false;
+            dispatch({Kind::Blocked, i, 0, 0, runtime.cause});
+            continue;
+        }
         const auto &rule = m_rules[i];
         const auto target = status(rule.timeline);
         if (revision != m_revision) return;

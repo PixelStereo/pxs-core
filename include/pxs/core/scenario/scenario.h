@@ -55,6 +55,7 @@ public:
     // Callbacks may replace rules or reset the graph. That ends the current pass.
     // Identical rules retain their runtime. Use reset() for a new session.
     bool waiting(std::size_t index) const { return index < m_runtime.size() && m_runtime[index].waiting; }
+    std::function<bool(std::size_t)> enabled;
     void setRules(std::vector<Rule> rules);
     void reset();
     void cancelWaiting();
