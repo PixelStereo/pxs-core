@@ -12,7 +12,8 @@ ui ──────────────┘                 └── pxs-q
 ```
 
 `ui` depends on `timeline` only, and never on `core::controls`: a Qt application uses a knob without a control, its JSON or OSC.
-`ui_controls` depends on both, and nothing below it depends on it. `test/module_graph.cmake` checks both.
+`ui_controls` depends on both, and nothing below it depends on it. `test/module_graph.cmake` checks the first rule today, and
+will check the second.
 
 ## 1. Who owns a value
 
