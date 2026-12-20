@@ -156,8 +156,8 @@ struct Step {
     std::uint64_t folder = 0;
     double at = -1; // its timecode on the sequence's clock, in seconds (< 0: none)
     std::uint64_t runtimeId = 0; // stable across edits; given by the engine, not written
-    std::string section, group, scene;
-    CueControl control;
+    std::string section{}, group{}, scene{};
+    CueControl control{};
 };
 
 struct Sequence {
