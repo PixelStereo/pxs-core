@@ -21,8 +21,11 @@ public:
 
 private:
     Cursor dragCursor() const override { return Cursor::Hand; }
-    Rect dragRect() const override { return body(label); }
+    Rect dragRect() const override { return m_bounds; }
     void flip();
+protected:
+    std::vector<Number *> numbers() override { return {&value}; }
+
 };
 
 // One of several, all shown. The value is the index. Too many for the bounds: they scroll under the finger.
@@ -53,6 +56,10 @@ private:
     double m_scroll = 0, m_pressScroll = 0, m_pressY = 0;
     int m_under = -1; // the choice the finger went down on
     bool m_dragged = false;
+protected:
+    const std::string &captionText() const override { return label; }
+    std::vector<Number *> numbers() override { return {&value}; }
+
 };
 
 // The current choice; a press asks the host for its menu, which answers with choose()
@@ -76,6 +83,10 @@ private:
     {
         if (onRequest) onRequest(Request::Menu);
     }
+protected:
+    const std::string &captionText() const override { return label; }
+    std::vector<Number *> numbers() override { return {&value}; }
+
 };
 
 // Down while the finger is on it; with `tap`, up again shortly after the finger left. The value is 0 or 1.

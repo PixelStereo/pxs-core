@@ -230,7 +230,7 @@ bool MultiSlider::key(Key k, Modifiers m)
     }
     if (k != more && k != less) return false;
     const double st = step > 0 ? step : 0.01;
-    const double by = std::max(st, std::abs(max - min) * (m.fine ? 0.002 : 0.02));
+    const double by = std::max(st, std::abs(max - min) * 0.02 * m.speed());
     const double v = std::clamp(values[m_current] + (k == more ? by : -by), std::min(min, max), std::max(min, max));
     instant([&] {
         values[m_current] = snapped(unit(v, min, max));
@@ -329,7 +329,7 @@ bool AdsrEditor::key(Key k, Modifiers m)
     if (k != Key::Up && k != Key::Down) return false;
     const double range = m_current == 2 ? 1 : top();
     double &v = values[static_cast<std::size_t>(m_current)];
-    const double to = rounded(std::clamp(v + (k == Key::Up ? 1 : -1) * range * (m.fine ? 0.002 : 0.02), 0., range), 1000);
+    const double to = rounded(std::clamp(v + (k == Key::Up ? 1 : -1) * range * 0.02 * m.speed(), 0., range), 1000);
     instant([&] {
         v = to;
         update();
@@ -565,7 +565,7 @@ bool CurveEditor::key(Key k, Modifiers m)
     }
     if (m_selected < 0 || m_selected > last) return false;
     const TimeKey &now = keys[static_cast<std::size_t>(m_selected)];
-    const double by = m.fine ? 0.002 : 0.02;
+    const double by = 0.02 * m.speed();
     double t = now.t, v = now.v;
     if (k == Key::Left || k == Key::Right)
         t += k == Key::Right ? by : -by;

@@ -66,10 +66,13 @@ void RangeKnob::paint(const Theme &theme, DrawList &out) const
 
     // The value, in a small well
     const Rect r = readoutRect();
-    if (!valueInside) well(out, r, r.h / 2, l, isEditing());
+    if (!valueInside) well(out, r, r.h / 2, l, isEditing() && !m_dragSpread);
     out.value(r, value.text(), t.body - 1, l.text);
-    if (hasSpread)
-        out.text({r.x, r.bottom() + 2, r.w, 16}, "\xC2\xB1 " + std::to_string(std::lround(m_spread * 100)) + " %", t.caption, l.second);
+    if (hasSpread) {
+        const Rect s{r.x, r.bottom() + 2, r.w, 16};
+        if (isEditing() && m_dragSpread) well(out, s, s.h / 2, l, true);
+        out.text(s, "\xC2\xB1 " + std::to_string(std::lround(m_spread * 100)) + " %", t.caption, l.second);
+    }
 }
 
 void Slider::paint(const Theme &theme, DrawList &out) const

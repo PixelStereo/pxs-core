@@ -13,9 +13,11 @@
 namespace pxs::ui {
 
 struct Modifiers {
-    bool fine = false; // Shift
-    bool alt = false;  // the second value of a control (the spread of a knob)
+    bool fine = false; // Shift: a drag or an arrow goes ten times faster; with Alt, ten times slower
+    bool alt = false;  // the second value of a control (the spread of a knob); with Shift, the slow hand
     int pointer = 0;   // which finger or button: several play a control at once
+    double speed() const { return fine ? (alt ? 0.1 : 10.) : 1.; }
+    bool spread() const { return alt && !fine; } // Alt alone: the second value
 };
 
 enum class Key { Left, Right, Up, Down, Reset, Escape, Activate };
@@ -96,6 +98,10 @@ public:
     virtual bool move(Point, Modifiers = {}) { return false; }
     virtual bool release(Modifiers m = {});
     virtual bool doubleClick(Point, Modifiers = {}) { return false; }
+    // Back to the default value: a right click, a click on the caption. True when it used the event.
+    virtual bool resetToDefault();
+    // The caption's row, empty without a caption: a click there resets
+    Rect captionRect() const { return captionText().empty() ? Rect{} : Rect{m_bounds.x, m_bounds.y, m_bounds.w, 16}; }
     virtual bool key(Key k, Modifiers = {}) { return k == Key::Escape && cancel(); }
     virtual bool cancel(); // Escape, a lost pointer: back to what it was
 
@@ -115,6 +121,10 @@ public:
     virtual bool commitText(std::string_view) { return false; }
 
 protected:
+    virtual const std::string &captionText() const;
+    // The numbers a reset sets to their default (none: nothing to reset)
+    virtual std::vector<Number *> numbers() { return {}; }
+
     bool editable() const { return enabled && !readOnly; }
     // During a gesture, from the pointer that began it; a control no longer editable cancels it
     bool movable(Point p, int pointer = 0);
@@ -203,8 +213,12 @@ private:
     double m_pressTravel = 0, m_pressValue = 0, m_spread = 0, m_pressSpread = 0;
     Point m_last;
     double m_baseTravel = 0, m_baseSpread = 0;
-    bool m_fine = false;
+    double m_speed = 1;
     bool m_dragSpread = false;
+protected:
+    const std::string &captionText() const override { return label; }
+    std::vector<Number *> numbers() override { return {&value}; }
+
 };
 
 // One number on a bar, its caption at the left and its value at the right. A press jumps to the value, a drag follows.
@@ -231,14 +245,18 @@ public:
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
-    double m_at = 0, m_fineTravel = 0; // where the pointer was, and the finer hand
-    bool m_fine = false;
+    double m_at = 0, m_fineTravel = 0; // where the pointer was, and the hand that is finer or faster
+    double m_speed = 1;
     Cursor dragCursor() const override { return Cursor::Horizontal; }
     Rect dragRect() const override { return {trackRect().x, m_bounds.y, trackRect().w, m_bounds.h}; } // the whole row
     void restore() override;
     double readoutRoom() const;
     double valueAt(double x) const;
     double m_pressValue = 0;
+protected:
+    const std::string &captionText() const override { return label; }
+    std::vector<Number *> numbers() override { return {&value}; }
+
 };
 
 // Two numbers on a square, x to the right and y upwards
@@ -264,6 +282,10 @@ private:
     void restore() override;
     void drag(Point p);
     double m_pressX = 0, m_pressY = 0;
+protected:
+    const std::string &captionText() const override { return label; }
+    std::vector<Number *> numbers() override { return {&x, &y}; }
+
 };
 
 } // namespace pxs::ui

@@ -57,6 +57,7 @@ bool Surface::down(Point p, double seconds, Device device, Modifiers m)
     m_focus = c;
     if (!c) return false;
 
+    if (c->enabled && c->captionRect().contains(p) && c->resetToDefault()) return true; // the caption resets
     const bool shared = std::any_of(m_grips.begin(), m_grips.end(), [c](const auto &g) { return g.second.control == c && !g.second.assist; });
     Grip grip{c, p, seconds, device};
     const bool twice = m_tap && m_tap->control == c && seconds - m_tap->seconds <= kDoubleTap &&
@@ -74,6 +75,12 @@ bool Surface::down(Point p, double seconds, Device device, Modifiers m)
     return true;
 }
 
+bool Surface::secondary(Point p)
+{
+    Control *c = at(p);
+    return c && c->resetToDefault();
+}
+
 bool Surface::move(Point p, Modifiers m)
 {
     const auto it = m_grips.find(m.pointer);
@@ -88,8 +95,8 @@ bool Surface::move(Point p, Modifiers m)
         if (g.typing) g.control->cancel();
     }
     if (g.typing || g.spent || g.assist) return false;
-    m.fine = m.fine || std::any_of(m_grips.begin(), m_grips.end(),
-                                   [&g](const auto &o) { return o.second.assist && o.second.control == g.control; });
+    if (std::any_of(m_grips.begin(), m_grips.end(), [&g](const auto &o) { return o.second.assist && o.second.control == g.control; }))
+        m.fine = m.alt = true; // a second finger resting: the slow hand
     g.control->pointerAt = p;
     return g.control->move(p, m);
 }

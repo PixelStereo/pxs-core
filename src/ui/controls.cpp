@@ -61,6 +61,23 @@ bool Control::cancel()
     return true;
 }
 
+const std::string &Control::captionText() const
+{
+    static const std::string none;
+    return none;
+}
+
+bool Control::resetToDefault()
+{
+    if (isEditing() || !editable()) return false;
+    const std::vector<Number *> all = numbers();
+    if (all.empty()) return false;
+    instant([&] {
+        for (Number *n : all) n->edit(n->defaultValue);
+    });
+    return true;
+}
+
 Rect Control::body(const std::string &caption) const
 {
     const double top = caption.empty() ? 0 : 20;
@@ -308,8 +325,8 @@ bool RangeKnob::press(Point p, Modifiers m)
     const bool onSpread = spreadRect().contains(p);
     if (isEditing() || !editable() || (!onSpread && !dialRect().contains(p))) return false;
     m_press = m_last = p;
-    m_fine = m.fine;
-    m_dragSpread = onSpread || (hasSpread && m.alt);
+    m_speed = m.speed();
+    m_dragSpread = onSpread || (hasSpread && m.spread());
     m_pressValue = value.value();
     m_pressTravel = value.toTravel(m_pressValue);
     m_pressSpread = m_spread;
@@ -322,14 +339,14 @@ bool RangeKnob::press(Point p, Modifiers m)
 bool RangeKnob::move(Point p, Modifiers m)
 {
     if (!movable(p, m.pointer)) return false;
-    if (m.fine != m_fine) { // from here on, finer or coarser: nothing jumps
-        m_fine = m.fine;
+    if (m.speed() != m_speed) { // from here on, faster or slower: nothing jumps
+        m_speed = m.speed();
         m_press = m_last;
         m_baseTravel = value.toTravel(value.value());
         m_baseSpread = m_spread;
     }
     m_last = p;
-    const double d = (m_press.y - p.y) / std::max(1., travel) * (m.fine ? 0.1 : 1.);
+    const double d = (m_press.y - p.y) / std::max(1., travel) * m.speed();
     if (m_dragSpread ? editSpread(m_baseSpread + d) : value.edit(value.fromTravel(m_baseTravel + d))) update();
     return true;
 }
@@ -339,7 +356,7 @@ bool RangeKnob::doubleClick(Point p, Modifiers m)
     const bool onSpread = spreadRect().contains(p);
     if (isEditing() || !editable() || (!onSpread && !dialRect().contains(p))) return false;
     instant([&] {
-        if (onSpread || (hasSpread && m.alt))
+        if (onSpread || (hasSpread && m.spread()))
             editSpread(0);
         else
             value.edit(value.defaultValue);
@@ -353,11 +370,11 @@ bool RangeKnob::key(Key k, Modifiers m)
     if (!editable() || isEditing()) return false;
     const int dir = direction(k);
     if (!dir && k != Key::Reset) return false;
-    const double step = m.fine ? 0.002 : 0.02;
+    const double step = 0.02 * m.speed();
     instant([&] {
         if (k == Key::Reset)
             value.edit(value.defaultValue);
-        else if (hasSpread && m.alt)
+        else if (hasSpread && m.spread())
             editSpread(m_spread + dir * step);
         else if (value.whole)
             value.edit(value.value() + dir);
@@ -407,9 +424,9 @@ bool Slider::press(Point p, Modifiers m)
     if (isEditing() || !editable() || !hit.contains(p)) return false;
     m_pressValue = value.value();
     m_at = value.toTravel(valueAt(p.x));
-    m_fine = false;
+    m_speed = 1;
     begin(m.pointer);
-    if (value.edit(valueAt(p.x))) update(); // a jump, with Shift too: fine adjustment is for the drag
+    if (value.edit(valueAt(p.x))) update(); // a jump, with Shift too: speed is for the drag
     return true;
 }
 
@@ -418,15 +435,15 @@ bool Slider::move(Point p, Modifiers m)
     if (!movable(p, m.pointer)) return false;
     double v = valueAt(p.x);
     const double at = value.toTravel(v);
-    if (m.fine) { // ten times finer, from where the value is
-        if (!m_fine) m_fineTravel = value.toTravel(value.value());
-        m_fineTravel = std::clamp(m_fineTravel + (at - m_at) * 0.1, 0., 1.);
+    if (m.speed() != 1) { // ten times faster or slower, from where the value is
+        if (m_speed == 1) m_fineTravel = value.toTravel(value.value());
+        m_fineTravel = std::clamp(m_fineTravel + (at - m_at) * m.speed(), 0., 1.);
         v = value.fromTravel(m_fineTravel);
     } else {
         for (double snap : snaps)
             if (snap >= value.range.min && snap <= value.range.max && std::abs(at - value.toTravel(snap)) < 0.012) v = snap;
     }
-    m_fine = m.fine;
+    m_speed = m.speed();
     m_at = at;
     if (value.edit(v)) update();
     return true;
@@ -453,7 +470,7 @@ bool Slider::key(Key k, Modifiers m)
         const double before = value.value();
         if (value.whole)
             value.edit(before + dir);
-        else if (!value.edit(value.fromTravel(value.toTravel(before) + dir * (m.fine ? 0.002 : 0.02))))
+        else if (!value.edit(value.fromTravel(value.toTravel(before) + dir * 0.02 * m.speed())))
             value.edit(before + dir * std::pow(10., -value.decimals));
     });
     return true;
@@ -513,7 +530,7 @@ bool XYPad::key(Key k, Modifiers m)
     if (k == Key::Escape) return cancel();
     if (!editable() || isEditing()) return false;
     if (k != Key::Reset && !direction(k)) return false;
-    const double step = m.fine ? 0.1 : 0.01; // as pxs-qt: Shift takes larger steps on the pad
+    const double step = 0.01 * m.speed(); // Shift takes larger steps on the pad, Alt+Shift smaller
     instant([&] {
         if (k == Key::Reset) {
             x.edit(x.defaultValue);

@@ -37,7 +37,7 @@ void Toggle::flip()
 
 bool Toggle::press(Point p, Modifiers)
 {
-    if (!editable() || !body(label).contains(p)) return false;
+    if (!editable() || !m_bounds.contains(p)) return false;
     flip();
     return true;
 }
@@ -53,17 +53,16 @@ void Toggle::paint(const Theme &theme, DrawList &out) const
 {
     const Look l = look(theme, *this);
     const Theme &t = l.theme;
-    const Rect b = body(label);
+    const Rect b = m_bounds;
     if (b.w < 16 || b.h < 10) return;
-    caption(out, l, m_bounds, label);
     const bool lit = on();
     face(out, l, *this, b, std::min(kCorner, b.h / 2), lit ? Face::On : Face::Up, hovered);
     const double d = std::clamp(b.h - 4, 6., 14.);
     const Point dot{b.x + 14 + d / 2, b.center().y};
     if (lit && enabled) out.fillCircle(dot, d * 1.3, Paint::radial(dot, d * 1.3, l.accent.alpha(0.7), l.accent.alpha(0)));
     out.fillCircle(dot, d / 2, lit ? l.accent.mix(kWhite, 0.25) : t.dark);
-    const Rect words{dot.x + d / 2 + 12, b.y, std::max(0., b.right() - dot.x - d / 2 - 20), b.h};
-    out.text(words, lit ? "On" : "Off", b.h < 26 ? 12 : kWords, lit ? l.accent : l.muted, Align::Left, Weight::Bold);
+    const Rect words{dot.x + d / 2 + 10, b.y, std::max(0., b.right() - dot.x - d / 2 - 16), b.h};
+    out.text(words, label, b.h < 26 ? 12 : kWords, lit ? l.accent : l.muted, Align::Left, Weight::Bold);
     if (focused) ring(out, l, b, std::min(kCorner, b.h / 2));
 }
 

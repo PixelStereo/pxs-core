@@ -30,11 +30,15 @@ private:
     void restore() override { value.setValue(m_pressValue); }
     Cursor dragCursor() const override { return vertical ? Cursor::Vertical : Cursor::Horizontal; }
     Rect dragRect() const override { return body(label); }
-    void apply(Point p, bool fine);
+    void apply(Point p, double speed);
     double travelAt(Point p) const;
     double m_pressValue = 0, m_at = 0, m_fineTravel = 0;
-    bool m_fine = false;
+    double m_speed = 1;
     int m_end = 0; // the end of the range the hand is against: -1, 0, 1
+protected:
+    const std::string &captionText() const override { return label; }
+    std::vector<Number *> numbers() override { return {&value}; }
+
 };
 
 // - value +. A button held repeats; the whole hold is one gesture. The value can be typed.
@@ -42,6 +46,7 @@ class Stepper : public Control
 {
 public:
     static constexpr double kRepeatDelay = 0.42, kRepeatPeriod = 0.07;
+    static constexpr double kPixelsPerStep = 6; // dragging the number
 
     std::string label;
     Number value;
@@ -54,7 +59,7 @@ public:
     bool move(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
     bool tick(double dt) override;
-    bool animating() const override { return isEditing(); }
+    bool animating() const override { return isEditing() && m_direction != 0; }
     Rect textRect() const override;
     bool commitText(std::string_view typed) override { return commitNumber(value, typed); }
     bool wheel(Point p, double steps, Modifiers m = {}) override;
@@ -64,8 +69,12 @@ public:
 private:
     void restore() override { value.setValue(m_pressValue); }
     bool step(int direction);
-    double m_pressValue = 0, m_held = 0, m_next = 0;
+    double m_pressValue = 0, m_held = 0, m_next = 0, m_base = 0, m_dragFrom = 0, m_speed = 1;
     int m_direction = 0;
+protected:
+    const std::string &captionText() const override { return label; }
+    std::vector<Number *> numbers() override { return {&value}; }
+
 };
 
 // The number, or a text in its place (the name of a choice)

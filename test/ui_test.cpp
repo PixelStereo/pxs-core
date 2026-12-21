@@ -12,7 +12,7 @@ using pxs::core::tree::DisplayScale;
 
 namespace {
 
-const Modifiers kFine{true, false}, kAlt{false, true};
+const Modifiers kFine{true, true}, kAlt{false, true};
 
 bool near(double a, double b, double tolerance = 1e-6) { return std::abs(a - b) <= tolerance; }
 
@@ -240,7 +240,7 @@ void testPad()
     p.release();
     CHECK_EQ(trace, std::string("BUUE"));
     p.key(Key::Left);
-    p.key(Key::Down, kFine);
+    p.key(Key::Down, Modifiers{true, false});
     CHECK(near(p.x.value(), 0.99));
     CHECK(near(p.y.value(), 0.9));
     p.press({12, 232});
