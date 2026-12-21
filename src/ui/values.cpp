@@ -8,13 +8,13 @@
 namespace pxs::ui {
 namespace {
 
-// The arrows move by 2 % of the travel (Shift: 0.2 %), and at least by one step
-void nudge(Number &n, int direction, bool fine)
+// The arrows move by 2 % of the travel (Shift: ten times more, Alt+Shift: ten times less), and at least by one step
+void nudge(Number &n, int direction, double speed)
 {
     const double before = n.value();
     if (n.whole && n.step <= 0)
         n.edit(before + direction);
-    else if (!n.edit(n.fromTravel(n.toTravel(before) + direction * (fine ? 0.002 : 0.02))))
+    else if (!n.edit(n.fromTravel(n.toTravel(before) + direction * 0.02 * speed)))
         n.edit(before + direction * (n.step > 0 ? n.step : std::pow(10., -n.decimals)));
 }
 
@@ -53,16 +53,16 @@ double Fader::travelAt(Point p) const
 
 bool Fader::wheel(Point p, double steps, Modifiers m) { return body(label).contains(p) && wheelKeys(steps, m); }
 
-void Fader::apply(Point p, bool fine)
+void Fader::apply(Point p, double speed)
 {
     const double at = travelAt(p);
     double t = at;
-    if (fine) { // ten times finer, from where the level is
-        if (!m_fine) m_fineTravel = value.toTravel(value.value());
-        m_fineTravel = std::clamp(m_fineTravel + (at - m_at) * 0.1, 0., 1.);
+    if (speed != 1) { // ten times faster or slower, from where the level is
+        if (m_speed == 1) m_fineTravel = value.toTravel(value.value());
+        m_fineTravel = std::clamp(m_fineTravel + (at - m_at) * speed, 0., 1.);
         t = m_fineTravel;
     }
-    m_fine = fine;
+    m_speed = speed;
     m_at = at;
     const int end = t <= 0.001 ? -1 : t >= 0.999 ? 1 : 0;
     if (end != 0 && end != m_end) haptic(Haptic::Tick);
@@ -75,16 +75,16 @@ bool Fader::press(Point p, Modifiers m)
     if (isEditing() || !editable() || !body(label).contains(p)) return false;
     m_pressValue = value.value();
     m_end = 0;
-    m_fine = false;
+    m_speed = 1;
     begin(m.pointer);
-    apply(p, false);
+    apply(p, 1);
     return true;
 }
 
 bool Fader::move(Point p, Modifiers m)
 {
     if (!movable(p, m.pointer)) return false;
-    apply(p, m.fine);
+    apply(p, m.speed());
     return true;
 }
 
@@ -103,7 +103,7 @@ bool Fader::key(Key k, Modifiers m)
         if (k == Key::Reset)
             value.edit(value.defaultValue);
         else
-            nudge(value, arrow(k), m.fine);
+            nudge(value, arrow(k), m.speed());
     });
     return true;
 }
@@ -170,7 +170,7 @@ Cursor Stepper::cursor(Point p) const
 {
     if (!editable()) return Cursor::Default;
     if (minusRect().contains(p) || plusRect().contains(p)) return Cursor::Hand;
-    return textRect().contains(p) ? Cursor::Text : Cursor::Default;
+    return textRect().contains(p) ? (isEditing() ? Cursor::Horizontal : Cursor::Text) : Cursor::Default;
 }
 
 bool Stepper::step(int direction)
@@ -185,7 +185,15 @@ bool Stepper::press(Point p, Modifiers m)
 {
     if (isEditing() || !editable()) return false;
     const int direction = minusRect().contains(p) ? -1 : plusRect().contains(p) ? 1 : 0;
-    if (!direction) return false;
+    if (!direction) {
+        if (!textRect().contains(p)) return false;
+        m_direction = 0; // a drag on the number: right is more, Shift ten times faster, Alt+Shift ten times slower
+        m_pressValue = m_base = value.value();
+        m_dragFrom = p.x;
+        m_speed = m.speed();
+        begin(m.pointer);
+        return true;
+    }
     m_direction = direction;
     m_pressValue = value.value();
     m_held = 0;
@@ -195,11 +203,26 @@ bool Stepper::press(Point p, Modifiers m)
     return true;
 }
 
-bool Stepper::move(Point p, Modifiers m) { return movable(p, m.pointer); }
+bool Stepper::move(Point p, Modifiers m)
+{
+    if (!movable(p, m.pointer)) return false;
+    if (m_direction != 0) return true;
+    if (m.speed() != m_speed) { // from here on, faster or slower: nothing jumps
+        m_speed = m.speed();
+        m_base = value.value();
+        m_dragFrom = p.x;
+    }
+    const double steps = std::round((p.x - m_dragFrom) / kPixelsPerStep * m_speed);
+    if (value.edit(m_base + steps * stepSize())) {
+        haptic(Haptic::Tick);
+        update();
+    }
+    return true;
+}
 
 bool Stepper::tick(double dt)
 {
-    if (!isEditing() || !editable() || !std::isfinite(dt) || dt <= 0) return false;
+    if (!isEditing() || m_direction == 0 || !editable() || !std::isfinite(dt) || dt <= 0) return false;
     m_held += std::min(dt, 0.25); // a stalled host does not leap
     bool changed = false;
     while (m_held >= m_next) {

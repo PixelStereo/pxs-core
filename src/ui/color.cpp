@@ -160,7 +160,7 @@ bool ColorPicker::key(Key k, Modifiers m)
     const double across = k == Key::Right ? 1 : k == Key::Left ? -1 : 0;
     const double up = k == Key::Up ? 1 : k == Key::Down ? -1 : 0;
     if (across == 0 && up == 0) return false;
-    const double by = m.fine ? 0.002 : 0.02;
+    const double by = 0.02 * m.speed();
     instant([&] {
         if (m.alt) { // the hue, round and round
             m_hsv.h = std::fmod(m_hsv.h + (across + up) * by + 1, 1.);

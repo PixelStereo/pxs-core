@@ -26,6 +26,7 @@ public:
     Control *at(Point p) const;
 
     bool down(Point p, double seconds, Device device, Modifiers m = {});
+    bool secondary(Point p); // a right click: the control under it goes back to its default
     bool move(Point p, Modifiers m = {});
     bool up(Point p, double seconds, Modifiers m = {});
     void cancel(int pointer); // a lost pointer: its gesture is undone

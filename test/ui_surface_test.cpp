@@ -197,9 +197,9 @@ void testFineFinger()
     s.add(v);
     const Rect t = v.trackRect();
     s.down({t.x + 8, 30}, 3, Device::Mouse, finger(0));
-    s.move({t.x + 8 + 92, 30}, {true, false, 0});
+    s.move({t.x + 8 + 92, 30}, {true, true, 0});
     CHECK(near(v.value.value(), 5, 0.1)); // half the bar, ten times finer
-    s.move({t.x + 8 + 92, 30}, {true, false, 0});
+    s.move({t.x + 8 + 92, 30}, {true, true, 0});
     CHECK(near(v.value.value(), 5, 0.1)); // and it stays where the hand rests
     s.up({t.x + 100, 30}, 4, finger(0));
 }
