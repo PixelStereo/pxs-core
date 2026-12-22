@@ -385,7 +385,9 @@ std::optional<Document> documentFromJson(std::string_view json)
     std::set<std::uint64_t> taken;
     for (Sequence &s : d.sequences) { // an id each, none twice; one that is missing is not given to a sequence a step still names
         if (!s.id || !taken.insert(s.id).second) {
-            s.id = ++highest;
+            do ++highest;
+            while (!highest || taken.contains(highest)); // past the largest id it starts again: 0 is none
+            s.id = highest;
             taken.insert(s.id);
         }
     }

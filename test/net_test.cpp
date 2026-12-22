@@ -200,6 +200,34 @@ static void queuedWritesRunOnTheOwner()
     CHECK(loop.runUntil([&] { return drained; }, 1000) && !called);
 }
 
+static void destroyFromAHandler()
+{
+    for (const bool stopOnly : {false, true}) {
+        net::Loop loop;
+        tree::Tree tree;
+        auto service = std::make_unique<net::OscService>(loop, tree, "handler");
+        int received = 0;
+        service->received = [&](const osc::Message &, int) { ++received; };
+        bool ran = false;
+        tree.addAction("/quit", "N", [&](const ValueList &) {
+            if (stopOnly) service->stop();
+            else service.reset();
+            return ran = true;
+        });
+        net::ServiceOptions options;
+        options.localOnly = true;
+        CHECK(service->start(options));
+        net::OscQueryClient client(loop);
+        bool ready = false;
+        client.ready = [&] { ready = true; };
+        client.open("127.0.0.1", service->httpPort());
+        CHECK(loop.runUntil([&] { return ready; }, 5000));
+        CHECK(client.write("/quit", {}));
+        CHECK(loop.runUntil([&] { return ran; }, 3000));
+        CHECK(received == 0 && (stopOnly ? !service->running() : !service));
+    }
+}
+
 static void destroyDuringDispatch()
 {
     net::Loop loop;
@@ -516,8 +544,21 @@ static void largeNamespace()
     CHECK(changes == 1);
 }
 
-int main()
+// The two that wait for the client's poll, every quarter of a second, are tests of their own (CMakeLists.txt), so that they run beside the rest
+int main(int argc, char **argv)
 {
+    const std::string only = argc > 1 ? argv[1] : "";
+    if (only == "polling") {
+        everyFollowedValueIsPolled();
+        return pxs_test::finish("net polling");
+    }
+#ifdef __linux__
+    if (only == "silent-device") {
+        aSilentDeviceDoesNotPileUpRequests();
+        return pxs_test::finish("net silent-device");
+    }
+#endif
+    CHECK(only.empty()); // a name that is none of these would pass without a test
     net::Loop limited(2);
     int ran = 0;
     CHECK(limited.post([&] { ++ran; }));
@@ -532,11 +573,10 @@ int main()
     std::thread([&] { foreign = !owner.onThread(); }).join();
     CHECK(foreign && owner.onThread());
     destroyDuringDispatch();
-    everyFollowedValueIsPolled();
+    destroyFromAHandler();
     largeNamespace();
 #ifdef __linux__
     aPeerThatNeverReadsIsDropped();
-    aSilentDeviceDoesNotPileUpRequests();
 #endif
     // The poster may be running as the owner closes its queue.
     std::barrier<> start(2);

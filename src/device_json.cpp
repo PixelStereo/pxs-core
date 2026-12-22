@@ -77,6 +77,12 @@ T member(const Json &j, const char *name, T def)
     }
 }
 
+// A name that is not UTF-8 (a port as the system says it) is written with U+FFFD: a show is saved, it does not throw
+std::string dumpText(const Json &j)
+{
+    return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+}
+
 Json addressJson(const Address &a, Kind kind)
 {
     Json j{{"path", a.path}};
@@ -203,7 +209,10 @@ Json parse(const std::string &text)
 
 } // namespace
 
-std::string toJson(const Device &d) { return deviceJson(d).dump(); }
+std::string toJson(const Device &d)
+{
+    return dumpText(deviceJson(d));
+}
 
 std::optional<Device> fromJson(const std::string &json)
 {
@@ -214,7 +223,10 @@ std::optional<Device> fromJson(const std::string &json)
     }
 }
 
-std::string toJson(const Endpoint &e) { return endpointJson(e).dump(); }
+std::string toJson(const Endpoint &e)
+{
+    return dumpText(endpointJson(e));
+}
 
 std::optional<Endpoint> endpointFromJson(const std::string &json)
 {
@@ -234,7 +246,7 @@ std::string Registry::toJson() const
         if (e.manual) endpoints.push_back(endpointJson(e));
     Json ids = Json::object();
     for (const auto &[k, id] : m_ids) ids[k] = id;
-    return Json{{"devices", devices}, {"endpoints", endpoints}, {"ids", ids}}.dump();
+    return dumpText(Json{{"devices", devices}, {"endpoints", endpoints}, {"ids", ids}});
 }
 
 bool Registry::fromJson(const std::string &json)

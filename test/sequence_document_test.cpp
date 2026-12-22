@@ -325,8 +325,20 @@ void limits()
 
 } // namespace
 
+// The largest id there is, and sequences with none: each still gets one, none twice, none 0
+static void idsPastTheLargest()
+{
+    const auto d = documentFromJson(R"({"sequences":[{"id":"18446744073709551615"},{"id":"1"},{},{}]})");
+    CHECK(d.has_value());
+    if (!d) return;
+    std::set<std::uint64_t> ids;
+    for (const auto &s : d->sequences) ids.insert(s.id);
+    CHECK(ids.size() == 4 && !ids.count(0));
+}
+
 int main()
 {
+    idsPastTheLargest();
     steps();
     oneLevel();
     groupMembers();

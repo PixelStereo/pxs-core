@@ -120,7 +120,11 @@ private:
     std::map<std::string, Device> m_devices; // by instance name (lower case)
     std::map<std::string, Record> m_srv;     // instance -> its SRV
     std::map<std::string, std::int64_t> m_expirations;
-    std::map<std::string, std::vector<std::uint32_t>> m_hosts; // host -> every address heard, in the order they came
+    struct Address {
+        std::uint32_t ip = 0;
+        std::int64_t until = 0; // its record is not believed past its TTL
+    };
+    std::map<std::string, std::vector<Address>> m_hosts;       // host -> every address heard, in the order they came
     std::map<std::string, std::string> m_names;                // instance (lower case) -> the name as announced
 };
 

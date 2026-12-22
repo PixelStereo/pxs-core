@@ -14,7 +14,7 @@ using namespace pxs::core;
 
 namespace {
 
-constexpr int kDeep = 2000000; // far past any stack, small enough to build quickly
+constexpr int kDeep = 500000; // past any stack (8 MiB: 16 bytes a level), small enough to build quickly
 
 std::string nested(int depth, const std::string &inner = "")
 {

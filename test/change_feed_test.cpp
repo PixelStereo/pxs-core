@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <string>
+#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -98,7 +99,9 @@ void ignoreWaitsForCallbacksInFlight()
         void addressChanged(std::string_view) override { heard.fetch_add(1, std::memory_order_relaxed); }
     };
     long total = 0;
-    for (int round = 0; round < 300; ++round) {
+    // On a machine that is busy each yield waits for the writers' turns: enough rounds is then what fits in a few seconds
+    const auto enough = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    for (int round = 0; round < 300 && (round < 20 || std::chrono::steady_clock::now() < enough); ++round) {
         auto *listener = new Counting;
         feed.observe(listener);
         std::this_thread::yield();

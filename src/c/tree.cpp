@@ -1,5 +1,7 @@
 #include "internal.h"
 
+#include <nlohmann/json.hpp>
+
 extern "C" {
 
 // ---- the address space ----
@@ -301,19 +303,8 @@ char *pxs_remote_leaves(const pxs_remote *r)
 {
     if (!r) return nullptr;
     try {
-        std::string out = "[";
-        bool first = true;
-        for (const std::string &p : r->tree.leaves()) {
-            if (!first) out += ',';
-            first = false;
-            out += '"';
-            for (char c : p) {
-                if (c == '"' || c == '\\') out += '\\';
-                out += c;
-            }
-            out += '"';
-        }
-        return duplicate(out + "]");
+        // A device names its nodes as it likes: escaped as any other text
+        return duplicate(nlohmann::json(r->tree.leaves()).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     } catch (...) {
         return nullptr;
     }

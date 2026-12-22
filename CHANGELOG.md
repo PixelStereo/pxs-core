@@ -8,6 +8,17 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `ui::setDecimalSeparator`: the shared widgets write numbers with the mark the host asks for ('.' or ',').
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
 
+### Fixed
+
+- `net::OscService`: a handler of the application (a node's `set`, `received`) may stop or destroy the service that called it; it went on using what was freed.
+- `Tree::add(path, Parameter)` over a node whose parameter is being written: the parameter replaced lives until its write returns, as one that is removed does.
+- `tree::toOscArguments` with a type string that has arrays (`[ff]i`): the brackets have their (empty) argument, as the codec wants, and `Tree::apply` leaves them out of the values. The values after a bracket were shifted.
+- `App::save` writes beside the file, then renames: a disk that is full, or a program killed while it saves, leaves the last good project where it was, and a write that failed is no longer said to have succeeded.
+- `mdns::Browser`: the address of a host is forgotten when its time to live ends; a device that changed address was found at the old one.
+- C interface: `pxs_remote_leaves` escapes control characters in the paths (a device that names a node with a newline made invalid JSON).
+- `device::toJson` and `Registry::toJson` threw for a name that is not UTF-8: it is written with U+FFFD, as everywhere else.
+- `sequence::documentFromJson`: a file that uses the largest id no longer gives a sequence the id 0, or one already taken.
+
 ### Added
 
 - `pxs-core::ui` (`include/pxs/ui`, #73): widgets without a toolkit — knobs, sliders, faders, pads, meters, a graph, switches, choices, buttons, text, colour, multi-sliders, envelope and curve editors, with one look, played with a mouse, fingers or a keyboard (`Surface`) — with themes and a renderer-neutral draw list, and `pxs_example_widgets`, their SDL3 + cairo gallery (`-DPXS_CORE_BUILD_WIDGETS_DEMO=ON`).

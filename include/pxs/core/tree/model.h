@@ -259,7 +259,11 @@ private:
     // A node removed, or a handler replaced, while a write runs (its own handler may do either) is kept until the outermost write returns: the
     // handler is still running inside it, and the write reads the node once more
     mutable std::vector<std::unique_ptr<Node>> m_graveyard;
-    mutable std::vector<std::function<bool(const ValueList &)>> m_replaced; // the same for a handler that declares its own path again
+    struct Replaced {
+        std::shared_ptr<void> owner; // the Parameter whose setter is running
+        std::function<bool(const ValueList &)> set;
+    };
+    mutable std::vector<Replaced> m_replaced; // the same for a handler that declares its own path again
     void retire(std::unique_ptr<Node> node);
     void retireHandler(Node &node);
     bool attached(const Node &node) const;
