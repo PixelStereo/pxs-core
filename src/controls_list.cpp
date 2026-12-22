@@ -377,11 +377,11 @@ double *physicsField(Control &c, const std::string &key, double *lo, double *hi,
         double physics::Settings::*member;
         double lo, hi;
     };
-    static const Field fields[] = {{"friction", "friction", &physics::Settings::friction, 0, 30},
-                                   {"attraction", "attraction", &physics::Settings::attraction, 0, 400},
-                                   {"tension", "tension", &physics::Settings::tension, 0, 400},
-                                   {"wall", "wall bounce", &physics::Settings::wall, 0, 1},
-                                   {"rate", "speed", &physics::Settings::rate, 0.5, 60}};
+    static const Field fields[] = {{"friction", "friction", &physics::Settings::friction, 0, physics::kFrictionMax},
+                                   {"attraction", "attraction", &physics::Settings::attraction, 0, physics::kAttractionMax},
+                                   {"tension", "tension", &physics::Settings::tension, 0, physics::kTensionMax},
+                                   {"wall", "wall bounce", &physics::Settings::wall, 0, physics::kWallMax},
+                                   {"rate", "speed", &physics::Settings::rate, physics::kRateMin, physics::kRateMax}};
     for (const Field &f : fields)
         if (name == f.key) {
             *lo = f.lo, *hi = f.hi;

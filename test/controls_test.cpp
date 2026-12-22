@@ -177,6 +177,10 @@ void helpers()
     Control bound = made(Kind::Pad);
     bound.boundParam = "/x", bound.boundParam2 = "/y";
     Ball b;
+    b.apply(R"({"accent":"#AB12cd"})");
+    CHECK_EQ(b.accent, std::string("#ab12cd"));
+    b.apply(R"({"accent":"#;x:url"})"); // it goes into the page's style: a colour or nothing
+    CHECK(b.accent.empty());
     b.px = "/bx";
     bound.balls = {b};
     CHECK_EQ(bound.boundPaths().size(), 3u);

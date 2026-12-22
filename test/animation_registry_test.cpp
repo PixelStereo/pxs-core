@@ -4,7 +4,9 @@
 
 #include "check.h"
 
+#include <array>
 #include <cmath>
+#include <map>
 
 using namespace pxs::core;
 using namespace pxs::core::animation;
@@ -203,6 +205,69 @@ void aFadeKeepsItsAnimationFromWriting()
     CHECK(!near(show.level, 8));
 }
 
+// Told something before its first frame, an animation has still started: its "current value" is read, its first key fired
+void toldSomethingBeforeItsFirstFrame()
+{
+    for (const auto action : {timeline::Action::Play, timeline::Action::Speed, timeline::Action::Pause}) {
+        Show show;
+        Registry registry;
+        TreeSink sink(show.tree);
+        Animation a = ramp();
+        a.tracks[0].keys[0].isCurrentValue = true;
+        show.level = 2;
+        CHECK(registry.set("/level", a));
+        registry.control("/level", action, 1, timeline::Loop::Loop, 0, sink);
+        registry.step(action == timeline::Action::Pause ? 0 : 2, sink);
+        CHECK(near(show.level, action == timeline::Action::Pause ? 2 : 3)); // from 2, half way to 4
+
+        Animation events = ramp();
+        events.tracks[0].mode = Mode::Events;
+        events.tracks[0].keys = {key(0, 7)};
+        CHECK(registry.set("/other", events));
+        registry.control("/other", action, 1, timeline::Loop::Loop, 0, sink);
+        CHECK(near(show.other, 7));
+    }
+}
+
+// "The current value" of a colour and of a point, whether the tree has a node for each number or one for all
+void compoundsStartFromTheirCurrentValue()
+{
+    tree::Tree tree;
+    std::map<std::string, ValueList> values;
+    const auto add = [&](const std::string &path, const std::string &type) {
+        for (std::size_t i = 0; i < type.size(); ++i) values[path].emplace_back(0.1 * double(i + 1));
+        auto &node = tree.add(path);
+        node.type = type;
+        node.access = 3;
+        node.get = [&values, path] { return values.at(path); };
+        node.set = [&values, path](const ValueList &v) {
+            values.at(path) = v;
+            return true;
+        };
+    };
+    add("/tint", "fff");
+    add("/place", "ff");
+    for (const char *part : {"/wash/r", "/wash/g", "/wash/b", "/spot/x", "/spot/y"}) add(part, "f");
+
+    TreeSink sink(tree);
+    std::array<double, 3> rgb{};
+    CHECK(sink.currentColor(0, "/tint", &rgb) && near(rgb[0], 0.1) && near(rgb[2], 0.3));
+    CHECK(sink.currentColor(0, "/wash", &rgb) && near(rgb[2], 0.1));
+    CHECK(!sink.currentColor(0, "/place", &rgb) && !sink.currentColor(0, "/nothing", &rgb));
+    double y = 0;
+    CHECK(sink.currentNumber(0, "/place/y", &y) && near(y, 0.2) && sink.currentNumber(0, "/spot/y", &y) && near(y, 0.1));
+    CHECK(!sink.currentNumber(0, "/place/z", &y) && !sink.currentNumber(0, "/tint/x", &y));
+
+    // Through an animation: nothing jumps as it starts
+    Registry registry;
+    Animation a = ramp();
+    a.tracks[0].color = true;
+    a.tracks[0].keys[0].isCurrentValue = true;
+    CHECK(registry.set("/tint", a));
+    registry.step(0, sink);
+    CHECK(near(values["/tint"][1].number().value_or(0), 0.2));
+}
+
 void aPresetCarriesAnimations()
 {
     Show show;
@@ -283,6 +348,8 @@ int main()
     aStepFromTheWriteDoesNotRecurse();
     writesIntoTheTree();
     aFadeKeepsItsAnimationFromWriting();
+    toldSomethingBeforeItsFirstFrame();
+    compoundsStartFromTheirCurrentValue();
     aPresetCarriesAnimations();
     savedWithTheProject();
     return pxs_test::finish("animation_registry");

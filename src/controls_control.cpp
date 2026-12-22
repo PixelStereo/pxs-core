@@ -21,7 +21,7 @@ Json parseObject(std::string_view text)
 
 std::string dumpText(const Json &j)
 {
-    return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(j);
 }
 
 using text::left;
@@ -128,12 +128,7 @@ void Ball::apply(std::string_view json)
     if (const auto it = o.find("name"); it != o.end() && it->is_string()) name = left(it->get<std::string>(), 30);
     if (const auto it = o.find("x"); it != o.end() && it->is_string()) px = cleanAddress(it->get<std::string>());
     if (const auto it = o.find("y"); it != o.end() && it->is_string()) py = cleanAddress(it->get<std::string>());
-    if (o.contains("accent")) {
-        const std::string a = jsonread::text(o, "accent");
-        std::string lower = a;
-        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        accent = a.size() == 7 && a[0] == '#' ? lower : std::string();
-    }
+    if (o.contains("accent")) accent = Control::cleanAccent(jsonread::text(o, "accent"));
     const auto number = [&](const char *key, double &into) {
         const auto it = o.find(key);
         if (it != o.end() && it->is_number() && std::isfinite(it->get<double>())) into = it->get<double>();
