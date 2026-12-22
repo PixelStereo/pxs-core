@@ -315,6 +315,11 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
     const auto full = [](const std::map<std::string, std::string> &names, const std::string &key) {
         return names.size() >= kMaxInstances && !names.count(key);
     };
+    // An address a host no longer says is forgotten with its TTL (a new DHCP lease), which also gives its place back
+    std::erase_if(m_hosts, [nowMs](auto &host) {
+        std::erase_if(host.second, [nowMs](const Address &a) { return nowMs >= a.until; });
+        return host.second.empty();
+    });
     for (const Record &r : parseResponse(packet, size)) {
         if (r.type == TypePTR && detail::asciiLower(r.name) == m_type) {
             const std::string key = detail::asciiLower(r.target);
@@ -341,8 +346,11 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
             // all are kept, the best is chosen below, so the device does not flip between them as the answers come.
             const std::string host = detail::asciiLower(r.name);
             if (m_hosts.size() >= kMaxHosts && !m_hosts.count(host)) continue;
-            std::vector<std::uint32_t> &heard = m_hosts[host];
-            if (heard.size() < kMaxAddressesPerHost && std::find(heard.begin(), heard.end(), r.address) == heard.end()) heard.push_back(r.address);
+            std::vector<Address> &heard = m_hosts[host];
+            const std::int64_t until = nowMs + std::int64_t(r.ttl) * 1000;
+            const auto known = std::find_if(heard.begin(), heard.end(), [&r](const Address &a) { return a.ip == r.address; });
+            if (known != heard.end()) known->until = until;
+            else if (heard.size() < kMaxAddressesPerHost) heard.push_back({r.address, until});
         }
     }
     for (Event &e : expire(nowMs)) out.push_back(std::move(e));
@@ -355,10 +363,10 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
         d.name = instance.substr(0, instance.size() - std::min(instance.size(), suffix.size()));
         d.host = srv.target;
         // 169.254.0.0/16 is what an interface with no network gives itself (USB links, an unplugged cable): the last resort
-        d.address = host->second.front();
-        for (std::uint32_t a : host->second)
-            if (!isLinkLocal(a) && !isLoopback(a)) {
-                d.address = a;
+        d.address = host->second.front().ip;
+        for (const Address &a : host->second)
+            if (!isLinkLocal(a.ip) && !isLoopback(a.ip)) {
+                d.address = a.ip;
                 break;
             }
         d.port = srv.port;

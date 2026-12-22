@@ -57,6 +57,27 @@ static void exchange()
     CHECK(browser.devices().empty());
 }
 
+// A host that comes back with another address (a new DHCP lease) is found there once the old one is past its TTL
+static void addressesAge()
+{
+    Browser browser;
+    const auto says = [&browser](std::uint32_t ip, std::int64_t at) {
+        const Bytes p = buildResponse("Dev", "host", {{"_oscjson._tcp", 1000}}, {ip}, 120);
+        browser.handle(p.data(), p.size(), at);
+        const auto devices = browser.devices();
+        return devices.size() == 1 ? devices[0].address : 0u;
+    };
+    CHECK_EQ(says(0xC0A8010A, 0), 0xC0A8010Au);
+    CHECK_EQ(says(0xC0A80114, 60000), 0xC0A8010Au); // two interfaces of one host: it does not flip
+    CHECK_EQ(says(0xC0A80114, 121000), 0xC0A80114u);
+    // Hosts that come and go do not fill the list for ever
+    for (int i = 0; i < 2000; ++i) {
+        const Bytes p = buildResponse("d" + std::to_string(i), "h" + std::to_string(i), {{"_oscjson._tcp", 1}}, {0xC0A80001}, 1);
+        browser.handle(p.data(), p.size(), 1000000 + i * 1000);
+    }
+    CHECK_EQ(says(0xC0A80114, 9000000), 0xC0A80114u);
+}
+
 static void hostile()
 {
     const Bytes good = buildResponse("x", "h", {{"_oscjson._tcp", 1}}, {0x7F000001}, 120);
@@ -101,6 +122,7 @@ int main()
 {
     sourceOnTheLink();
     exchange();
+    addressesAge();
     hostile();
     return pxs_test::finish("mdns");
 }

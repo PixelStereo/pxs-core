@@ -31,7 +31,10 @@ int Tree::apply(const osc::Message &message) const
 {
     ValueList args;
     args.reserve(message.args.size());
-    for (const osc::Value &a : message.args) args.push_back(fromOsc(a));
+    for (std::size_t i = 0; i < message.args.size(); ++i) {
+        const char tag = i < message.types.size() ? message.types[i] : '\0';
+        if (tag != '[' && tag != ']') args.push_back(fromOsc(message.args[i])); // the brackets of an array hold no value
+    }
     return apply(message.address, args);
 }
 

@@ -458,10 +458,26 @@ void conversionsToTheWire()
     CHECK(fromOsc(osc::Value(std::monostate{})).isNil());
     CHECK(fromOsc(osc::Value(osc::Blob{9})) == Value(Blob{9}));
 
-    // a vector is as many floats; the brackets of an array are no argument; a missing value is the tag's zero
+    // a vector is as many floats; the brackets of an array hold no value but have their place, one entry per tag, as encode() reads them; a missing value is the tag's zero
     const auto args = toOscArguments("fff", {Value(Vec3{1, 2, 3})});
     CHECK(args.size() == 3 && std::get<float>(args[2]) == 3.0f);
-    CHECK(toOscArguments("[ff]i", {Value(1.0f), Value(2.0f), Value(7)}).size() == 3);
+    CHECK(toOscArguments("[ff]i", {Value(1.0f), Value(2.0f), Value(7)}).size() == 5);
+    Node array;
+    array.type = "[ff]i";
+    array.get = [] { return ValueList{Value(1.0f), Value(2.0f), Value(7)}; };
+    std::vector<osc::Message> wire;
+    CHECK(osc::decode(osc::encode(Tree::message(array)), wire) && wire.size() == 1);
+    Tree received;
+    ValueList got;
+    received.addAction("/m", "[ff]i", [&got](const ValueList &v) {
+        got = v;
+        return true;
+    });
+    if (!wire.empty()) {
+        wire[0].address = "/m";
+        CHECK_EQ(received.apply(wire[0]), 1);
+    }
+    CHECK(got == ValueList({Value(1.0f), Value(2.0f), Value(7)}));
     CHECK(toOscArguments("ff", {Value(1.0f)}).size() == 2);
 }
 
@@ -645,6 +661,25 @@ void aHandlerThatReplacesItself()
     CHECK(tree.write("/self", {}) == WriteResult::Changed && ran == 11); // the new handler is the one that runs now
 }
 
+// The Parameter goes with its node: replaced by its own setter (or by an action), it lives until the write is over
+void aParameterThatReplacesItself()
+{
+    for (const bool byAction : {false, true}) {
+        Tree tree;
+        std::string after;
+        const std::string kept(64, 'k');
+        auto p = std::make_unique<Parameter>("self", "Self", Type::Float);
+        p->range(0, 1).bind([] { return Value(0.5); },
+                            [&, kept](const Value &) {
+                                if (byAction) tree.addAction("/self", "N", [](const ValueList &) { return true; });
+                                else tree.add("/self", std::make_unique<Parameter>("self", "Again", Type::Float));
+                                after = kept;
+                            });
+        tree.add("/self", std::move(p));
+        CHECK(tree.write("/self", {Value(0.2)}) != WriteResult::Rejected && after == kept);
+    }
+}
+
 #ifndef _WIN32
 // A tree used from another thread stops the program, in a Release build too: the check is not an assert
 void aTreeUsedFromAnotherThread()
@@ -672,6 +707,7 @@ int main()
 #endif
     aHandlerThatRemovesItsOwnNode();
     aHandlerThatReplacesItself();
+    aParameterThatReplacesItself();
     aMessageThatRemovesNodes();
     {
         Cell point{Vec2{0, 0}};

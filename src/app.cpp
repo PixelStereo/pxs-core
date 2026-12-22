@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -345,11 +346,33 @@ std::unique_ptr<App> App::fromProject(const std::string &file, std::string name,
 
 bool App::save(const std::string &file) const
 {
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
     const std::string text = toJson();
-    out.write(text.data(), std::streamsize(text.size()));
-    return bool(out);
+    const auto write = [&text](const std::filesystem::path &to) {
+        std::ofstream out(to, std::ios::binary | std::ios::trunc);
+        out.write(text.data(), std::streamsize(text.size()));
+        out.close(); // what the buffer still held may not fit on the disk
+        return bool(out);
+    };
+    std::error_code error;
+    const std::filesystem::path named(file);
+    std::filesystem::path target = std::filesystem::canonical(named, error); // a link stays a link: what it points to is replaced
+    if (error) target = named;
+    const auto status = std::filesystem::status(target, error);
+    if (std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) return write(target);
+    // Beside it, then in its place: a full disk or a crash leaves the project as it was
+    std::filesystem::path part = target;
+    part += ".part";
+    if (!std::ofstream(part, std::ios::binary)) return write(target); // a folder that takes no new file (a sandbox grants one file)
+    bool saved = write(part);
+    if (saved && std::filesystem::exists(status)) {
+        std::filesystem::permissions(part, status.permissions(), error); // as good as the disk allows
+    }
+    if (saved) {
+        std::filesystem::rename(part, target, error);
+        saved = !error;
+    }
+    if (!saved) std::filesystem::remove(part, error);
+    return saved;
 }
 
 bool App::open(const std::string &file)

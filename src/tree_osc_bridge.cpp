@@ -87,7 +87,10 @@ std::vector<osc::Value> toOscArguments(const std::string &type, const ValueList 
     std::vector<osc::Value> out;
     std::size_t used = 0;
     for (char tag : type) {
-        if (tag == '[' || tag == ']') continue;
+        if (tag == '[' || tag == ']') { // one entry per tag, as osc::encode() reads them
+            out.emplace_back();
+            continue;
+        }
         out.push_back(toOsc(tag, used < flat.size() ? flat[used] : Value()));
         ++used;
     }

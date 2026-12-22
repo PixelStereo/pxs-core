@@ -6,6 +6,7 @@
 #include "check.h"
 
 #include <cmath>
+#include <filesystem>
 #include <thread>
 #include <vector>
 
@@ -258,6 +259,11 @@ void savesTheProject()
     c.text("/name", "");
     CHECK(c.open(file) && near(third, before)); // what b held when it saved
     CHECK(!c.open("a file that is not there"));
+    CHECK(c.save(file) && !std::filesystem::exists(file + ".part")); // over the one there
+    CHECK(!c.save("a directory that is not there/project.json"));
+#ifdef __linux__
+    CHECK(!c.save("/dev/full")); // a disk with no room left
+#endif
     std::remove(file.c_str());
 }
 

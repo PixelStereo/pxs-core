@@ -356,6 +356,12 @@ void theOtherSide()
     char *leaves = pxs_remote_leaves(r);
     CHECK(leaves && std::string(leaves) == R"(["/color/tint","/color/tint/enable"])");
     pxs_free(leaves);
+    pxs_remote *odd = pxs_remote_new();
+    CHECK_EQ(pxs_remote_load(odd, R"({"FULL_PATH":"/","CONTENTS":{"a\nb":{"FULL_PATH":"/a\nb","TYPE":"f","ACCESS":3}}})"), int(PXS_OK));
+    leaves = pxs_remote_leaves(odd);
+    CHECK(leaves && std::string(leaves) == R"(["/a\nb"])");
+    pxs_free(leaves);
+    pxs_remote_free(odd);
     char *sig = pxs_remote_signature(r);
     CHECK(sig && std::string(sig).find("/color/tint|f|3") != std::string::npos);
     pxs_free(sig);

@@ -194,7 +194,7 @@ void Tree::retire(std::unique_ptr<Node> node)
 
 void Tree::retireHandler(Node &node)
 {
-    if (m_applying && node.set) m_replaced.push_back(std::move(node.set));
+    if (m_applying && (node.set || node.m_owner)) m_replaced.push_back({std::move(node.m_owner), std::move(node.set)});
 }
 
 bool Tree::attached(const Node &node) const

@@ -14,8 +14,8 @@ Value fromOsc(const osc::Value &argument);
 // saturating at the limits of its type), a string tag its text, a blob tag its bytes, T and F nothing.
 osc::Value toOsc(char tag, const Value &value);
 
-// The arguments of a message from the values of a node, one per scalar tag of `type` (the brackets of an array are no
-// argument); a Vec2/Vec3/Vec4 among the values is as many floats, in order.
+// The arguments of a message from the values of a node, one per tag of `type` as osc::encode() reads them (the brackets of an array
+// take no value: their entry is empty); a Vec2/Vec3/Vec4 among the values is as many floats, in order.
 std::vector<osc::Value> toOscArguments(const std::string &type, const ValueList &values);
 
 } // namespace pxs::core::tree

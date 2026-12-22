@@ -77,6 +77,7 @@ Node &Tree::add(const std::string &path, std::unique_ptr<Parameter> parameter)
     auto update = beginUpdate();
     Node &node = add(path);
     metadataChanged(node.path());
+    retireHandler(node);
     node.clearBinding();
     Parameter *p = parameter.get();
     node.m_owner = std::move(parameter);

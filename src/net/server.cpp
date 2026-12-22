@@ -171,23 +171,25 @@ struct OscService::State {
             if (in.upgraded) countWebSockets();
             if (!write(id, in.send)) return;
             for (const auto &packet : in.packets) {
-                apply(packet.data(), packet.size(), nullptr);
-                if (!listener) return; // a handler stopped the service
+                if (!apply(packet.data(), packet.size(), nullptr)) return;
             }
         }
     }
 
-    void apply(const std::uint8_t *data, std::size_t size, const Endpoint *from)
+    // False: a handler stopped the service, or destroyed it (nothing of this object may be read any more)
+    bool apply(const std::uint8_t *data, std::size_t size, const Endpoint *from)
     {
         std::vector<osc::Message> messages;
-        if (!osc::decode(data, size, messages)) return;
+        if (!osc::decode(data, size, messages)) return true;
         if (from) destinations.heard(*from); // hears the feedback
         const std::weak_ptr<int> run = alive;
         for (const osc::Message &m : messages) {
             const int accepted = tree.apply(m);
+            if (run.expired()) return false;
             if (self.received) self.received(m, accepted);
-            if (run.expired()) return;
+            if (run.expired()) return false;
         }
+        return true;
     }
 
     void readUdp()
@@ -198,7 +200,7 @@ struct OscService::State {
             const long size = receiveDatagram(udp.get(), data.data(), data.size(), from);
             if (size < 0) return;
             const Endpoint e{ntohl(from.sin_addr.s_addr), ntohs(from.sin_port)};
-            apply(data.data(), static_cast<std::size_t>(size), &e);
+            if (!apply(data.data(), static_cast<std::size_t>(size), &e)) return;
         }
     }
 
