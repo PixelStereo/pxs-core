@@ -134,6 +134,7 @@ static void router()
     ltc::Decoder decoder(48000);
     std::mutex mutex;
     mtc::Decoder midi;
+    std::optional<Timecode> read;
     auto clock = std::make_shared<TcClock>();
     clock->generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, true);
     {
@@ -156,7 +157,12 @@ static void router()
         s.routes = {tcroute::midi(1), tcroute::audio(2), tcroute::audio(3), "nonsense:4"};
         r.configure({s}, {MidiOutput{1, "Midi", "port"}},
                     {AudioChannelOutput{2, "Right", "card", 1}, AudioChannelOutput{3, "Absent", "card", 5}});
-        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        const auto both = [&] { // each destination was heard
+            const std::lock_guard<std::mutex> lk(mutex);
+            if (const auto t = decoder.take()) read = t;
+            return midi.current().has_value() && read.has_value();
+        };
+        for (int i = 0; i < 300 && !both(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
         CHECK_EQ(r.midiStatus(1), std::string("Test"));
         CHECK_EQ(r.audioStatus(2), std::string("Sending LTC"));
         CHECK_EQ(r.audioStatus(3), std::string("Channel 6: fake has 2"));
@@ -164,7 +170,6 @@ static void router()
     const std::lock_guard<std::mutex> lk(mutex);
     CHECK(midi.current().has_value());
     if (const auto at = midi.current()) CHECK_EQ(at->h, 1);
-    const auto read = decoder.take();
     CHECK(read.has_value());
     if (read) CHECK_EQ(read->h, 1);
 }

@@ -37,7 +37,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test
-        run: ctest --test-dir build --build-config Release --output-on-failure
+        run: ctest --test-dir build --parallel 4 --build-config Release --output-on-failure
       - name: Benchmark dmx_state_bench
         if: matrix.name == 'Linux GCC'
         run: |
@@ -58,8 +58,8 @@ jobs:
         run: |
           cmake --install build --config Release --prefix "$PWD/prefix"
           cmake -S test/package -B build-package -DCMAKE_PREFIX_PATH="$PWD/prefix" -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-package --config Release
-          ctest --test-dir build-package --build-config Release --output-on-failure
+          cmake --build build-package --config Release --parallel
+          ctest --test-dir build-package --parallel 4 --build-config Release --output-on-failure
 
   rtmidi:
     name: RtMidi (${{ matrix.os }})
@@ -105,7 +105,7 @@ jobs:
         shell: bash
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DPXS_CORE_BUILD_AUDIO=ON -DPXS_CORE_WARNINGS_AS_ERRORS=ON ${{ matrix.args }}
       - run: cmake --build build --config ${{ matrix.build_type }} --parallel
-      - run: ctest --test-dir build --build-config ${{ matrix.build_type }} --output-on-failure -R audio
+      - run: ctest --test-dir build --parallel 4 --build-config ${{ matrix.build_type }} --output-on-failure -R audio
 
   # Every file is covered by the dual-licence expression, and every licence it names has its text in LICENSES/.
   reuse:
@@ -131,7 +131,7 @@ jobs:
           fetch-depth: 0 # the version is the tag
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPXS_CORE_BUILD_SHARED_C=ON -DPXS_CORE_WARNINGS_AS_ERRORS=ON
       - run: cmake --build build --config Release --parallel
-      - run: ctest --test-dir build --build-config Release --output-on-failure -R "c_api"
+      - run: ctest --test-dir build --parallel 4 --build-config Release --output-on-failure -R "c_api"
       - name: Only the pxs_* functions are exported
         if: runner.os != 'Windows'
         shell: bash
@@ -182,7 +182,7 @@ jobs:
           fetch-depth: 0 # the version is the tag
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=clang++ -DPXS_CORE_SANITIZE=ON -DPXS_CORE_WARNINGS_AS_ERRORS=ON
       - run: cmake --build build --parallel
-      - run: ctest --test-dir build --output-on-failure
+      - run: ctest --test-dir build --parallel 4 --output-on-failure
         env: { PXS_ROBUSTNESS_ITERATIONS: "400000" }
 
   # Bugs and waste the compiler does not say (see .clang-tidy): every source of src/ that the default build compiles, none to be left.
@@ -207,7 +207,7 @@ jobs:
           fetch-depth: 0 # the version is the tag
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="--coverage -O0"
       - run: cmake --build build --parallel
-      - run: ctest --test-dir build --output-on-failure
+      - run: ctest --test-dir build --parallel 4 --output-on-failure
       - run: tools/coverage.py build --min 90 | tee coverage.txt
       - run: cat coverage.txt >> "$GITHUB_STEP_SUMMARY"
 
@@ -223,7 +223,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=clang++
           -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
       - run: cmake --build build --target change_feed_test net_test --parallel
-      - run: ctest --test-dir build -R '^(change_feed|net)$' --output-on-failure
+      - run: ctest --test-dir build --parallel 4 -R '^(change_feed|net.*)$' --output-on-failure
 
   fuzz:
     name: Fuzz (60 s each)
