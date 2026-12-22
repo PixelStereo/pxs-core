@@ -16,6 +16,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `App::save` writes beside the file, then renames: a disk that is full, or a program killed while it saves, leaves the last good project where it was, and a write that failed is no longer said to have succeeded.
 - `mdns::Browser`: the address of a host is forgotten when its time to live ends; a device that changed address was found at the old one.
 - C interface: `pxs_remote_leaves` escapes control characters in the paths (a device that names a node with a newline made invalid JSON).
+- `device::toJson` and `Registry::toJson` threw for a name that is not UTF-8: it is written with U+FFFD, as everywhere else.
+- `sequence::documentFromJson`: a file that uses the largest id no longer gives a sequence the id 0, or one already taken.
 
 ### Added
 

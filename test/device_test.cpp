@@ -524,8 +524,23 @@ void aBadTextChangesNothing()
 
 } // namespace
 
+static void aNameThatIsNotUtf8IsSaved()
+{
+    Device d;
+    d.kind = Kind::Osc;
+    d.name = "caf\xe9"; // Latin-1
+    d.manual = true;
+    Registry reg;
+    reg.put(d);
+    Registry back;
+    CHECK(back.fromJson(reg.toJson()));
+    CHECK(back.devices().size() == 1 && back.devices()[0]->name == "caf\xef\xbf\xbd");
+    CHECK(fromJson(toJson(d)).has_value());
+}
+
 int main()
 {
+    aNameThatIsNotUtf8IsSaved();
     {
         Registry reg;
         Device fixture;
