@@ -176,7 +176,7 @@ std::optional<Json> parse(std::string_view text)
     return std::optional<Json>(std::move(v));
 }
 
-std::string dump(const Json &v) { return v.dump(-1, ' ', false, Json::error_handler_t::replace); }
+std::string dump(const Json &v) { return jsonbound::dump(v); }
 
 // ---------------------------------------------------------------------------
 // A stage

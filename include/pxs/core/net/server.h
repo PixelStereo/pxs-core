@@ -45,6 +45,8 @@ public:
     void setBeforeAnswer(std::function<void()> refresh);
 
     std::function<void(const osc::Message &, int accepted)> received; // after it was applied to the tree
+    // The same for a module between the service and the application, which keeps `received` to itself. Before start()
+    void addReceiver(std::function<void(const osc::Message &, int accepted)> receiver);
     Log log;
 
 private:

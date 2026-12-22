@@ -45,7 +45,7 @@ and says goodbye when stopped; `OscService` has its own. Both share UDP 5353 wit
 
 ## pxs-headless
 
-`tools/pxs_headless.cpp` is the example of how the modules go together.
+`tools/pxs_headless.cpp` puts the client, the discovery and the timecode server of `apps/` behind one command line.
 
 ```sh
 pxs-headless serve --name demo --run --rate 25 --start 10:00:00:00   # /timecode, /timecode/run, /start, /locate

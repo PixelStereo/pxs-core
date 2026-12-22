@@ -36,6 +36,10 @@ application, and `pxs-headless` is one. The interface (Qt, Flutter, a web page, 
 4. **The proof is a test with no UI**: the application starts, answers OSCQuery, takes a write and animates, with no widget created. Every
    application has one before its face is written.
 
+The three applications of `apps/` follow this rule and are what the tests of the assembled library run: bytes come in (OSC, OSCQuery, MIDI),
+bytes go out (Art-Net, sACN, MTC, OSC), and nothing in between is made for the test. A pure module (a codec, a filter, the tree) keeps a test
+that links it alone, which proves that it stands alone.
+
 ## Rules for every module
 
 1. **Bounded by construction.** Every length read from input is compared against the room left (never `pos + n`); loops and

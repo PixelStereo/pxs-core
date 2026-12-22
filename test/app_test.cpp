@@ -1,27 +1,17 @@
 // The App: what it declares, animates, keeps and saves, and what a client does to it over the network
 #include <pxs/core/app/app.h>
 #include <pxs/core/frame_clock.h>
-#include <pxs/core/net/client.h>
 
-#include "check.h"
+#include "apps.h"
 
-#include <cmath>
 #include <filesystem>
 #include <thread>
 #include <vector>
 
 using namespace pxs::core;
+using namespace pxs_test;
 
 namespace {
-
-app::Options local()
-{
-    app::Options o;
-    o.localOnly = true;
-    return o;
-}
-
-bool near(double a, double b, double e = 1e-6) { return std::fabs(a - b) <= e; }
 
 void declares()
 {
@@ -273,38 +263,71 @@ void isOnTheNetwork()
     auto &level = a.number("/mix/level", 0.5, 0, 1);
     int goes = 0;
     a.action("/mix/go", [&] { ++goes; });
-    net::ServiceOptions options;
-    options.localOnly = true;
-    CHECK(a.service().start(options));
-
-    net::OscQueryClient client(a.loop());
-    bool ready = false;
-    std::vector<ValueList> heard;
-    client.ready = [&] { ready = true; };
-    client.valueChanged = [&](const std::string &path, const ValueList &v) {
-        if (path == "/mix/level") heard.push_back(v);
-    };
-    client.open("localhost", a.httpPort());
-    CHECK(a.loop().runUntil([&] { return ready; }, 5000));
-    CHECK(client.tree().find("/mix/level") != nullptr && client.tree().find("/mix/go") != nullptr);
+    CHECK(a.start());
+    Client client(a);
+    CHECK(client.has("/mix/level") && client.has("/mix/go"));
     client.listen("/mix/level");
-    CHECK(a.loop().runUntil([&] { return !heard.empty(); }, 5000));
 
     // the client writes, over OSC: the handle has it
-    CHECK(client.write("/mix/level", {Value(0.25)}));
-    CHECK(client.write("/mix/go", {}));
-    CHECK(a.loop().runUntil([&] { return near(level, 0.25) && goes == 1; }, 3000));
-
-    // the code writes: the listener is told
-    heard.clear();
-    level = 0.75;
-    CHECK(a.loop().runUntil([&] { return !heard.empty() && heard.back() == ValueList{Value(0.75)}; }, 3000));
+    CHECK(client.write("/mix/level", {Value(0.25)}) && client.write("/mix/go"));
+    CHECK(client.until([&] { return near(level, 0.25) && goes == 1; }));
+    level = 0.75; // the code writes: the listener is told
+    CHECK(client.until([&] { return client.value("/mix/level") == Value(0.75); }));
 
     // another thread asks, and it is done on the App's
-    bool onOwner = false;
-    std::thread([&] { a.post([&] { level = 0.5; onOwner = true; }); }).join();
-    CHECK(a.loop().runUntil([&] { return onOwner; }, 3000));
-    CHECK(near(level, 0.5));
+    std::thread([&] { a.post([&] { level = 0.5; }); }).join();
+    CHECK(client.until([&] { return near(level, 0.5); }));
+}
+
+// An OSC address that is nobody's drives a parameter of one App, which says it to another in its own words
+void interactsWithAnotherApp()
+{
+    app::App to("To", local());
+    auto &heard = to.number("/heard", 0, 0, 10);
+    CHECK(to.start());
+
+    app::App from("From", local());
+    from.number("/level", 0, 0, 1);
+    CHECK(from.start());
+    auto fader = interaction::fromOsc("/anything");
+    fader.takeover = interaction::Takeover::Jump;
+    CHECK(from.map(fader, "/level") != 0 && from.map(fader, "/nothing") == 0);
+    interaction::Interaction says = interaction::Interaction::made(interaction::Source::Internal);
+    says.sourcePath = "/level";
+    says.mode = interaction::Mode::Action;
+    says.conditions = {{interaction::ConditionOp::Greater, 0.6, 1}};
+    interaction::Consequence osc;
+    osc.oscDestination = "localhost:" + std::to_string(to.oscPort());
+    osc.oscAddress = "/heard";
+    osc.oscArguments = R"(["$value"])";
+    says.onTrue = {osc};
+    CHECK(from.interactions().addInteraction(says) != 0);
+
+    int received = 0; // the application's own handler is still its own
+    from.service().received = [&](const osc::Message &, int accepted) { received += accepted == 0; };
+    Remote remote(from);
+    remote.send("/anything", "f", {osc::Value(0.75f)});
+    CHECK(from.loop().runUntil([&] { to.loop().runOnce(0); return near(heard, 0.75); }, kPatienceMs));
+    CHECK_EQ(received, 1);
+
+    // A destination that is not one is said, not sent
+    std::string said;
+    from.service().log = [&](const std::string &line) { said = line; };
+    says.onTrue[0].oscDestination = "nowhere";
+    says.id = from.interactions().interactions()[1].id;
+    from.interactions().setInteraction(says);
+    remote.send("/anything", "f", {osc::Value(0.1f)});
+    CHECK(from.loop().runUntil([&] { return from.interactions().lastOutput(from.interactions().interactions()[0].id).value_or(1) < 0.2; }, kPatienceMs));
+    remote.send("/anything", "f", {osc::Value(0.9f)});
+    CHECK(from.loop().runUntil([&] { return said.find("nowhere") != std::string::npos; }, kPatienceMs));
+
+    // The project keeps them; one from before they were kept leaves those that are there
+    const std::string project = from.toJson();
+    app::App again("Again", local());
+    again.number("/level", 0, 0, 1);
+    CHECK(again.load(project) && again.interactions().interactions().size() == 2 && again.toJson() == project);
+    CHECK(again.load(R"({"version":2,"state":{}})") && again.interactions().interactions().size() == 2);
+    CHECK(!again.load(R"({"version":2,"state":{},"interactions":{"interaction_graph":7}})"));
 }
 
 void runsAndStops()
@@ -386,6 +409,7 @@ int main()
     cutAndReplace();
     savesTheProject();
     isOnTheNetwork();
+    interactsWithAnotherApp();
     runsAndStops();
     isPumpedByAnotherLoop();
     return pxs_test::finish("app");

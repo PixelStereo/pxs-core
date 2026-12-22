@@ -4,6 +4,7 @@
 //   pxs-headless serve [--name N] [--osc PORT] [--http PORT] [--local] [--no-announce]
 //                      [--rate 24|25|29.97|30] [--start HH:MM:SS:FF] [--run] [--seconds S]
 //                      [--mtc-out PORT] [--mtc-in PORT]            (with PXS_CORE_BUILD_RTMIDI)
+//                      (the timecode server of apps/timecode_server)
 //   pxs-headless discover [--seconds S] [--json]
 //   pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]
 //   pxs-headless get HOST PORT PATH [--json]
@@ -12,13 +13,10 @@
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
 #include <pxs/core/net/server.h>
-#include <pxs/core/timecode/clock.h>
-#include <pxs/core/timecode/router.h>
 #include <pxs/core/tree/model.h>
 
-#ifdef PXS_HEADLESS_MIDI
-#include <RtMidi.h>
-#endif
+#include "common/command_line.h"
+#include "timecode_server/timecode_server.h"
 
 #include <csignal>
 #include <cstdio>
@@ -30,7 +28,7 @@
 #include <vector>
 
 using namespace pxs::core;
-namespace tc = pxs::core::timecode;
+using pxs::apps::say;
 
 namespace {
 
@@ -39,23 +37,13 @@ void interrupted(int) { gLoop->stop(); } // Loop::stop may be called from a sign
 
 int usage()
 {
-    std::fprintf(stderr, "usage: pxs-headless serve [--name N] [--osc PORT] [--http PORT] [--local] [--no-announce]\n"
-                         "                          [--rate 24|25|29.97|30] [--start HH:MM:SS:FF] [--run] [--seconds S]\n"
-#ifdef PXS_HEADLESS_MIDI
-                         "                          [--mtc-out PORT] [--mtc-in PORT]\n"
-#endif
+    std::fprintf(stderr, "usage: pxs-headless serve %s"
                          "       pxs-headless project FILE [--name N] [--local] [--osc PORT] [--http PORT] [--seconds S]\n"
                          "       pxs-headless discover [--seconds S] [--json]\n"
                          "       pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]\n"
                          "       pxs-headless get HOST PORT PATH [--json]\n"
-                         "       pxs-headless set HOST PORT PATH VALUE\n");
+                         "       pxs-headless set HOST PORT PATH VALUE\n", pxs::apps::kTimecodeServerUsage);
     return 2;
-}
-
-void say(const std::string &text)
-{
-    std::printf("%s\n", text.c_str());
-    std::fflush(stdout);
 }
 
 void runFor(net::Loop &loop, double seconds)
@@ -83,184 +71,6 @@ using Json = nlohmann::json;
 void emitJson(const Json &value)
 {
     say(value.dump(-1, ' ', false, Json::error_handler_t::replace));
-}
-
-bool rateFrom(const std::string &s, tc::TcRate &out)
-{
-    if (s == "24") out = tc::TcRate::Fps24;
-    else if (s == "25") out = tc::TcRate::Fps25;
-    else if (s == "29.97") out = tc::TcRate::Fps2997Df;
-    else if (s == "30") out = tc::TcRate::Fps30;
-    else return false;
-    return true;
-}
-
-#ifdef PXS_HEADLESS_MIDI
-class RtPort : public tc::TimecodeRouter::MidiPort {
-public:
-    RtMidiOut out;
-    void send(const std::vector<std::uint8_t> &message) override
-    {
-        try {
-            out.sendMessage(message.data(), message.size());
-        } catch (const RtMidiError &) {
-        }
-    }
-};
-
-template <class Port> bool openPort(Port &port, const std::string &name)
-{
-    for (unsigned i = 0; i < port.getPortCount(); ++i)
-        if (port.getPortName(i) == name) {
-            port.openPort(i);
-            return true;
-        }
-    return false;
-}
-#endif
-
-int serve(const std::vector<std::string> &args)
-{
-    net::ServiceOptions options;
-    std::string name = "pxs-headless", start = "00:00:00:00", mtcOut, mtcIn;
-    tc::TcRate rate = tc::TcRate::Fps25;
-    bool run = false;
-    double seconds = 0;
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        const std::string &a = args[i];
-        const auto next = [&] { return i + 1 < args.size() ? args[++i] : std::string(); };
-        if (a == "--name") { if ((name = next()).empty()) return usage(); }
-        else if (a == "--osc") { if (!readPort(next(), options.oscPort)) return usage(); }
-        else if (a == "--http") { if (!readPort(next(), options.httpPort)) return usage(); }
-        else if (a == "--local") options.localOnly = true;
-        else if (a == "--no-announce") options.announce = false;
-        else if (a == "--run") run = true;
-        else if (a == "--start") start = next();
-        else if (a == "--seconds") { if (!readDuration(next(), seconds)) return usage(); }
-        else if (a == "--rate") {
-            if (!rateFrom(next(), rate)) return usage();
-        }
-#ifdef PXS_HEADLESS_MIDI
-        else if (a == "--mtc-out") { if ((mtcOut = next()).empty()) return usage(); }
-        else if (a == "--mtc-in") { if ((mtcIn = next()).empty()) return usage(); }
-#endif
-        else return usage();
-    }
-    auto from = tc::Timecode::parse(start, rate);
-    if (!from) {
-        std::fprintf(stderr, "not a timecode at this rate: %s\n", start.c_str());
-        return 2;
-    }
-
-    net::Loop loop;
-    auto clock = std::make_shared<tc::TcClock>();
-    const bool follows = !mtcIn.empty();
-    const auto apply = [&] {
-        if (follows) clock->follow();
-        else clock->generate(rate, *from, run);
-    };
-    apply();
-
-    tree::Tree tree;
-    tree::Node &now = tree.add("/timecode");
-    now.type = "s";
-    now.access = 1;
-    now.description = "The timecode now";
-    now.get = [clock] { return ValueList{Value(clock->shown().timecode().toString())}; };
-    tree::Node &running = tree.add("/timecode/run");
-    running.type = "T";
-    running.access = 3;
-    running.get = [&run] { return ValueList{Value(run)}; };
-    running.set = [&](const ValueList &v) {
-        if (follows || v.empty()) return false;
-        run = v[0].truthy();
-        apply();
-        tree.changed("/timecode/run");
-        return true;
-    };
-    tree::Node &starts = tree.add("/timecode/start");
-    starts.type = "s";
-    starts.access = 3;
-    starts.get = [&] { return ValueList{Value(from->toString())}; };
-    starts.set = [&](const ValueList &v) {
-        const auto read = v.empty() ? std::nullopt : tc::Timecode::parse(v[0].text(), rate);
-        if (follows || !read) return false;
-        from = read;
-        apply();
-        tree.changed("/timecode/start");
-        return true;
-    };
-    tree.addAction("/timecode/locate", "N", [clock](const ValueList &) {
-        clock->locate();
-        return true;
-    });
-
-    net::OscService server(loop, tree, name);
-    server.log = say;
-    if (!server.start(options)) return 1;
-
-#ifdef PXS_HEADLESS_MIDI
-    std::unique_ptr<RtMidiIn> input;
-    tc::mtc::Decoder decoder;
-    if (follows) {
-        input = std::make_unique<RtMidiIn>();
-        input->ignoreTypes(false, false, true); // SysEx (full frames) and quarter frames wanted
-        struct Context {
-            tc::mtc::Decoder *decoder;
-            tc::TcClock *clock;
-        };
-        static Context context;
-        context = {&decoder, clock.get()};
-        input->setCallback(
-            [](double, std::vector<unsigned char> *message, void *data) {
-                auto *c = static_cast<Context *>(data);
-                if (c->decoder->push(message->data(), message->size()) && c->decoder->current()) c->clock->received(*c->decoder->current());
-            },
-            &context);
-        if (!openPort(*input, mtcIn)) {
-            std::fprintf(stderr, "no MIDI input named %s\n", mtcIn.c_str());
-            return 1;
-        }
-    }
-    std::unique_ptr<tc::TimecodeRouter> router;
-    if (!mtcOut.empty()) {
-        router = std::make_unique<tc::TimecodeRouter>(
-            tc::TimecodeRouter::AudioFactory(), 48000,
-            [](const tc::MidiOutput &m, std::string *error) -> std::shared_ptr<tc::TimecodeRouter::MidiPort> {
-                try {
-                    auto port = std::make_shared<RtPort>();
-                    if (openPort(port->out, m.port)) return port;
-                    *error = "Port not found";
-                } catch (const RtMidiError &e) {
-                    *error = e.getMessage();
-                }
-                return nullptr;
-            });
-        tc::TimecodeRouter::Stream stream;
-        stream.output = 1;
-        stream.read = [clock] { return clock->sent(); };
-        stream.routes = {tc::tcroute::midi(1)};
-        router->configure({stream}, {tc::MidiOutput{1, "pxs-headless", mtcOut}}, {});
-    }
-#endif
-
-    std::string shown;
-    loop.every(10, [&] {
-        server.pollSubscriptions(); // /timecode moves on its own
-        const tc::Timecode t = clock->shown().timecode();
-        const std::string text = t.toString().substr(0, 8); // a line a second
-        if (text != shown) {
-            shown = text;
-            say("timecode " + t.toString());
-        }
-    });
-
-    gLoop = &loop;
-    std::signal(SIGINT, interrupted);
-    std::signal(SIGTERM, interrupted);
-    runFor(loop, seconds);
-    server.stop();
-    return 0;
 }
 
 int discover(const std::vector<std::string> &args)
@@ -434,7 +244,10 @@ int main(int argc, char **argv)
         project->shutdown();
         return 0;
     }
-    if (command == "serve") return serve(args);
+    if (command == "serve") {
+        const int status = pxs::apps::timecodeServer(args);
+        return status == 2 ? usage() : status;
+    }
     if (command == "discover") return discover(args);
     if (command == "browse" || command == "get" || command == "set") return browse(command, args);
     return usage();

@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace pxs::core::interaction {
 namespace {
@@ -109,9 +111,12 @@ void Runner::setInteractions(const std::vector<Interaction> &list)
 
 void Runner::assign(const std::vector<Interaction> &list)
 {
+    std::unordered_map<std::uint64_t, const Interaction *> before;
+    for (const Interaction &it : m_interactions) before.emplace(it.id, &it);
     for (const Interaction &it : list) {
-        const auto old = std::find_if(m_interactions.begin(), m_interactions.end(), [&](const Interaction &x) { return x.id == it.id; });
-        if (old == m_interactions.end()) continue;
+        const auto found = before.find(it.id);
+        if (found == before.end()) continue;
+        const Interaction *old = found->second;
         if (!sameInputBinding(*old, it) || !sameXyInput(*old, it) || old->mode != it.mode)
             m_run.erase(it.id);
         else if (old->conditions != it.conditions || old->conditionsAll != it.conditionsAll) {
@@ -133,15 +138,16 @@ void Runner::assign(const std::vector<Interaction> &list)
     for (const Interaction &it : m_interactions) m_nextId = std::max(m_nextId, it.id + 1);
     for (Interaction &it : m_interactions)
         if (!it.id) it.id = m_nextId++;
+    wake();
     // Those gone: their state goes; those that stay keep theirs (a fader held is not let go by an edit)
-    for (auto r = m_run.begin(); r != m_run.end();) {
-        const bool kept = std::any_of(m_interactions.begin(), m_interactions.end(), [&](const Interaction &it) { return it.id == r->first; });
-        r = kept ? std::next(r) : m_run.erase(r);
-    }
+    std::unordered_set<std::uint64_t> kept;
+    for (const Interaction &it : m_interactions) kept.insert(it.id);
+    std::erase_if(m_run, [&](const auto &run) { return !kept.count(run.first); });
 }
 
 std::uint64_t Runner::addInteraction(const Interaction &it)
 {
+    if (m_interactions.size() + m_pending.size() >= kMaxInteractions) return 0; // one more could not be read back from a document
     Interaction n = it;
     n.id = m_nextId++; // known now, whenever it joins the list
     if (m_deferred.running()) m_pending.insert(n.id); // a set or a remove asked meanwhile finds it
@@ -149,6 +155,7 @@ std::uint64_t Runner::addInteraction(const Interaction &it)
         m_pending.erase(n.id);
         m_interactions.push_back(n);
         nameInteractions(m_interactions);
+        wake();
     });
     return n.id;
 }
@@ -176,6 +183,7 @@ void Runner::replace(const Interaction &it)
     const bool testChanged = f->conditions != it.conditions || f->conditionsAll != it.conditionsAll;
     *f = it;
     nameInteractions(m_interactions);
+    wake();
     if (sourceChanged) m_run.erase(it.id); // starts again from what comes next
     else if (testChanged)
         if (const auto run = m_run.find(it.id); run != m_run.end()) {
@@ -308,8 +316,16 @@ void Runner::push(const Event &e)
 
 void Runner::feed(const Event &e)
 {
-    std::lock_guard<std::mutex> lock(m_eventsMutex);
-    push(e);
+    {
+        std::lock_guard<std::mutex> lock(m_eventsMutex);
+        push(e);
+        learn(e);
+    }
+    wake();
+}
+
+void Runner::learn(const Event &e)
+{
     if (!m_learn || (m_learnKind && e.source != *m_learnKind)) return;
     if (e.source == Source::Keyboard && e.value < 0.5) return; // a key: when pressed
     for (Event &x : m_learned)
@@ -335,8 +351,11 @@ void Runner::feedControlAction(const std::string &path, double value)
         event.source = Source::Internal;
         event.address = path;
         event.value = value;
-        std::lock_guard<std::mutex> lock(m_eventsMutex);
-        push(event);
+        {
+            std::lock_guard<std::mutex> lock(m_eventsMutex);
+            push(event);
+        }
+        wake();
         break;
     }
 }
@@ -348,6 +367,25 @@ void Runner::setLearning(bool on, std::optional<Source> kind)
     m_learnKind = kind;
     m_learned.clear();
     m_learnElapsed = 0;
+}
+
+namespace {
+bool movesAlone(const Interaction &it)
+{
+    if (!it.enabled) return false;
+    return it.source == Source::Internal || it.source == Source::Audio || movesOverTime(it.filters) || movesOverTime(it.sharedFilters) ||
+           std::any_of(it.xyInputs.begin(), it.xyInputs.end(), movesAlone);
+}
+} // namespace
+
+bool Runner::needsFrames() const
+{
+    {
+        std::lock_guard<std::mutex> lock(m_eventsMutex);
+        if (!m_events.empty() || !m_learned.empty()) return true;
+    }
+    return std::any_of(m_interactions.begin(), m_interactions.end(), movesAlone) ||
+           std::any_of(m_graph.nodes.begin(), m_graph.nodes.end(), [](const Graph::Node &n) { return n.mapping || movesAlone(n.settings); });
 }
 
 bool Runner::learning() const

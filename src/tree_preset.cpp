@@ -19,7 +19,7 @@ std::string nodeValueJson(const Node &n)
     if (n.type.empty() || !(n.access & 1) || !n.get) return {};
     const ValueList v = n.get();
     if (v.empty()) return {};
-    return json_detail::valuesJsonOf(n.type, v).dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(json_detail::valuesJsonOf(n.type, v));
 }
 
 // An OSCQuery value as the arguments of an OSC message: nested arrays flattened, as the type tags have them. Every number is a
@@ -97,7 +97,7 @@ std::string Preset::toJson() const
         if (!animated.empty()) o["animations"] = animated;
     }
     if (!rewind.empty()) o["rewind"] = Json(rewind);
-    return o.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(o);
 }
 
 Preset Preset::fromJson(const std::string &text)
@@ -121,10 +121,10 @@ Preset Preset::fromJson(const std::string &text)
     if (const auto it = o.find("name"); it != o.end() && it->is_string()) p.name = it->get<std::string>();
     if (const auto it = o.find("scope"); it != o.end() && it->is_string()) p.scope = it->get<std::string>();
     if (const auto it = o.find("values"); it != o.end() && it->is_object())
-        for (auto e = it->begin(); e != it->end(); ++e) p.values[e.key()] = e.value().dump(-1, ' ', false, Json::error_handler_t::replace);
+        for (auto e = it->begin(); e != it->end(); ++e) p.values[e.key()] = jsonbound::dump(e.value());
     if (const auto it = o.find("animations"); it != o.end() && it->is_object())
         for (auto e = it->begin(); e != it->end(); ++e)
-            if (e.value().is_object()) p.animations[e.key()] = e.value().dump(-1, ' ', false, Json::error_handler_t::replace);
+            if (e.value().is_object()) p.animations[e.key()] = jsonbound::dump(e.value());
     if (const auto it = o.find("rewind"); it != o.end() && it->is_array())
         for (const Json &address : *it)
             if (address.is_string() && !address.get<std::string>().empty()) p.rewind.insert(address.get<std::string>());

@@ -6,6 +6,8 @@
 #include <pxs/core/oscquery/description.h>
 #include <pxs/core/tree/osc_bridge.h>
 
+#include "json_bounded.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -231,7 +233,7 @@ std::vector<std::string> PathChanges::take(const tree::Tree &t)
         common = commonPath(common, c.first);
     }
     std::vector<std::string> out;
-    const auto dump = [](const Json &j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace); };
+    const auto dump = [](const Json &j) { return jsonbound::dump(j); };
     if (all) {
         if (!pending.empty()) out.push_back(dump(Json{{"COMMAND", "PATH_CHANGED"}, {"DATA", common}}));
         return out;

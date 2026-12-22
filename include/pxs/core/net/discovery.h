@@ -13,6 +13,8 @@ namespace pxs::core::net {
 // The IPv4 addresses of this machine's running interfaces (host order), the loopback left out
 std::vector<std::uint32_t> localAddresses();
 std::string localHostName();
+// The broadcast address of the network that local address is on; 255.255.255.255 for 0 or an address this machine does not have
+std::uint32_t broadcastAddress(std::uint32_t local);
 
 using Log = std::function<void(const std::string &)>;
 

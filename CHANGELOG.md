@@ -8,8 +8,15 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `ui::setDecimalSeparator`: the shared widgets write numbers with the mark the host asks for ('.' or ',').
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
 
+- **Breaking:** `interaction::SharedChain` takes the filters (`std::vector<Stage>`), not an `Interaction` that holds them; `Processor::step(filters, master, dt)`. Nothing is copied at each frame any more.
+- `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
+
 ### Fixed
 
+- `animation::Registry::control` before the first frame of an animation just made (Play, Pause, Speed, a loop mode): it starts first. Its keys at the start were not fired and its "current value" was not read.
+- `animation::TreeSink`: a colour, and a point held by one node, start from their current value. They jumped to the placeholder of the key.
+- `interaction::Interaction::movesOverTime`: a Remap does not (it asked for frames for ever).
+- `interaction::Runner::addInteraction` answers 0 at `kMaxInteractions`, as it says: a project with one more could be saved and not opened.
 - `net::OscService`: a handler of the application (a node's `set`, `received`) may stop or destroy the service that called it; it went on using what was freed.
 - `Tree::add(path, Parameter)` over a node whose parameter is being written: the parameter replaced lives until its write returns, as one that is removed does.
 - `tree::toOscArguments` with a type string that has arrays (`[ff]i`): the brackets have their (empty) argument, as the codec wants, and `Tree::apply` leaves them out of the values. The values after a bracket were shifted.
@@ -21,6 +28,12 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Added
 
+- `apps/`: `pxs-timecode-server`, `pxs-dmx-console` and `pxs-cue-player`, whole applications on pxs-core alone, and their tests.
+- `App`: interactions (`map`, `interactions()`, `midi()`), kept in the project under `"interactions"`; `store(name, only)`, `recall(Preset)`, `finishFades()`. `pxs-core::app` is installed with the package.
+- `net::UdpSocket` (`pxs/core/net/udp.h`), `OscService::addReceiver`, `net::broadcastAddress`.
+- `dmx::Output` (`pxs/core/dmx/output.h`) and `net::DmxSender` (`pxs/core/net/dmx_sender.h`, module `pxs-core::dmx_net`): what pxs-qt's `DmxOut` does, without Qt.
+- `interaction::TreeHost`, `eventsOf`, `fromOsc`, `fromController` (`pxs/core/interaction/bridge.h`, module `pxs-core::tree_interaction`).
+- `interaction::Runner::needsFrames`, `onActivity`, `learn`; `tree::PresetPlayback::cancel(path)`.
 - `pxs-core::ui` (`include/pxs/ui`, #73): widgets without a toolkit — knobs, sliders, faders, pads, meters, a graph, switches, choices, buttons, text, colour, multi-sliders, envelope and curve editors, with one look, played with a mouse, fingers or a keyboard (`Surface`) — with themes and a renderer-neutral draw list, and `pxs_example_widgets`, their SDL3 + cairo gallery (`-DPXS_CORE_BUILD_WIDGETS_DEMO=ON`).
 - `pxs/core/controls/control.h` and `filter_runner.h` (module `pxs-core::controls`): the controls of a page an operator plays (a slider, a switch, a selector, a button, a color, a pad, an envelope, a row of sliders, a pad of points, some words, a group), as the application keeps them and as the page is told of them: `Control` with its JSON (`toJson`, `fromJson`, `wireJson`, `applyProps`: read whole or not at all, every number within its bounds, text cut by characters, ids as text), its macro `Target`s, the `Ball`s of a Points control, its `Physics`, the filters of a tile (`cleanFilters`, `filterCatalog`) and their run (`FilterRunner`). It was the model of pxs-qt's controls server, in `QString` and `QJsonObject`.
 - `pxs/core/controls/list.h` (module `pxs-core::controls`): the list of a page's controls and what is done to it, as pure functions on a `std::vector<Control>`: keys, groups, add, update, remove, move, grid layouts, the values the page sets (each change fed by its address), and the controls that are views of a parameter (`forParameter`, `forParameters`, `forPhysics`, `fillBound`, `setBound`, `setTargets`, `fillFeedback`, `setBoundColor`). What a view reads and writes is a `ParameterSource` (`std::string` paths, `Value`). It was the list of pxs-qt's controls server, in `QString` and `QJsonValue`. One change from it: a switch (or a Toggle view) whose parameter holds a number is on when the number is not 0 (OSC sends a switch as an integer); the Qt list read only a boolean.

@@ -176,7 +176,7 @@ Bytes textFrame(const std::string &json)
 
 std::string dumpText(const Json &j)
 {
-    return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(j);
 }
 
 } // namespace

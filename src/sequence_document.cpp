@@ -229,7 +229,7 @@ Step readStep(const Json &so, bool inGroup)
     if (recalls) st.fade = readFade(jsonread::member(so, "fade"));
     if (kind == "preset") {
         const Json &overrides = jsonread::member(so, "overrides");
-        if (overrides.is_object()) st.presetOverrides = tree::Preset::fromJson(overrides.dump(-1, ' ', false, Json::error_handler_t::replace));
+        if (overrides.is_object()) st.presetOverrides = tree::Preset::fromJson(jsonbound::dump(overrides));
     }
     st.preWait = clampedNumber(so, "pre_wait", 0, 0, kMaxSeconds);
     st.postWait = clampedNumber(so, "post_wait", 0, 0, kMaxSeconds);
@@ -338,7 +338,7 @@ StepFade resolved(const StepFade &own, const std::vector<TimingProfile> &profile
 
 std::string toJson(const Step &step)
 {
-    return writeStep(step, false).dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(writeStep(step, false));
 }
 
 std::optional<Step> stepFromJson(std::string_view json)
@@ -364,7 +364,7 @@ std::string toJson(const Document &document)
         profiles.push_back(std::move(po));
     }
     o["profiles"] = std::move(profiles);
-    return o.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(o);
 }
 
 std::optional<Document> documentFromJson(std::string_view json)

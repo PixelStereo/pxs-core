@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "../json_bounded.h"
 
 namespace {
 namespace interaction = pxs::core::interaction;
@@ -228,7 +229,7 @@ char *pxs_interactions_take_learned(pxs_interactions *runner, double settle_seco
         for (const interaction::Event &e : runner->runner.takeLearned(settle_seconds))
             list.push_back({{"source", int(e.source)}, {"address", e.address}, {"port", e.port}, {"channel", e.channel},
                             {"message", int(e.message)}, {"number", e.number}, {"argument", e.argument}, {"value", e.value}, {"holder", e.holder}});
-        return duplicate(list.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        return duplicate(pxs::core::jsonbound::dump(list));
     })
 }
 
@@ -250,7 +251,7 @@ char *pxs_interactions_levels(const pxs_interactions *runner)
             }
             list.push_back(std::move(o));
         }
-        return duplicate(list.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        return duplicate(pxs::core::jsonbound::dump(list));
     })
 }
 

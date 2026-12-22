@@ -14,7 +14,7 @@ namespace filter = pxs::core::filter;
 
 std::string dumpText(const Json &j)
 {
-    return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(j);
 }
 
 // The filters as the editor lists them, by group (their group and what they do are the filter module's)
@@ -149,7 +149,7 @@ std::optional<double> FilterRunner::input(std::uint64_t id, const std::vector<in
         }
         r.patience = std::min(patience, 70.0); // Delay, Hold, Auto Return: as long as they take
     }
-    r.processor.input(r.chain, std::clamp(x, 0.0, 1.0));
+    r.processor.input(std::clamp(x, 0.0, 1.0));
     const std::optional<double> out = r.processor.step(r.chain, 0.0);
     r.live = r.chain.movesOverTime();
     r.quiet = 0;

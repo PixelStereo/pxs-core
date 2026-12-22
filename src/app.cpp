@@ -1,24 +1,35 @@
 #include <pxs/core/app/app.h>
 
-#include "interaction_json.h"
+#include "json_bounded.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <utility>
 
 namespace pxs::core::app {
 
-namespace ij = interaction::json;
-using ij::Json;
+using Json = nlohmann::json;
 
 namespace {
 
 constexpr int kProjectVersion = 2;
+
+// A document of ours, or one from outside: within the size and the nesting every document is held to
+std::optional<Json> parse(std::string_view text)
+{
+    if (text.size() > interaction::kMaxDocumentBytes) return {};
+    Json value = jsonbound::parseBounded(text);
+    return value.is_discarded() ? std::nullopt : std::optional<Json>(std::move(value));
+}
+
+Json objectFrom(const std::string &text) { return parse(text).value_or(Json::object()); }
 
 std::string nameOf(const std::string &path)
 {
@@ -75,11 +86,30 @@ template class Handle<std::string>;
 // ---- App
 
 App::App(std::string name, Options options)
-    : m_options(options), m_tree(), m_sink(m_tree, &m_playback), m_service(m_loop, m_tree, std::move(name))
+    : m_options(options), m_tree(), m_sink(m_tree, &m_playback), m_host(m_tree, &m_playback), m_interactions(m_host),
+      m_service(m_loop, m_tree, std::move(name)), m_out(m_loop)
 {
     // The frame: the clock the animations and the fades move on. It runs only while something moves (an animation plays, a fade runs), so
     // that an application at rest sleeps until a packet or a timer of its own: nothing wakes it sixty times a second for nothing.
     m_animations.onActivity([this] { wakeFrame(); });
+    m_interactions.onActivity([this] { wakeFrameFromAnyThread(); });
+    m_host.onSend = [this](const std::string &destination, const osc::Message &message) { sendOsc(destination, message); };
+    m_service.addReceiver([this](const osc::Message &message, int) {
+        if (!m_interactions.learning() && !m_interactions.oscAddressClaimed(message.address)) return;
+        for (const auto &event : interaction::eventsOf(message)) m_interactions.feed(event);
+    });
+}
+
+// The frames are the loop's: another thread (a MIDI port's) asks once, whatever it feeds until they run
+void App::wakeFrameFromAnyThread()
+{
+    if (m_loop.onThread()) return wakeFrame();
+    if (m_waking.exchange(true)) return;
+    const bool asked = m_loop.post([this] {
+        m_waking = false;
+        wakeFrame();
+    });
+    if (!asked) m_waking = false; // the queue is full: the next value asks again
 }
 
 void App::wakeFrame()
@@ -89,7 +119,7 @@ void App::wakeFrame()
     m_frame = m_loop.atRate(m_options.frameRate, [this] {
         // The time that really went by, so that a late frame is caught up
         step(m_clock.tick());
-        if (!m_playback.active() && !m_animations.playing()) {
+        if (!m_playback.active() && !m_animations.playing() && !m_interactions.needsFrames()) {
             m_loop.cancel(m_frame);
             m_frame = 0;
         }
@@ -204,6 +234,39 @@ bool App::animate(const std::string &path, animation::Animation animation)
 
 bool App::stopAnimation(const std::string &path) { return m_animations.remove(path); }
 
+// ---- interactions
+
+std::uint64_t App::map(interaction::Interaction source, const std::string &path)
+{
+    if (!m_tree.find(path)) return 0;
+    m_interactions.configureTarget(source, 0, path);
+    return m_interactions.addInteraction(source);
+}
+
+void App::midi(const std::string &port, const std::uint8_t *message, std::size_t size)
+{
+    midi::Message read;
+    if (!midi::parse(message, size, read)) return;
+    for (const auto &event : interaction::eventsOf(read, port)) m_interactions.feed(event);
+}
+
+void App::sendOsc(const std::string &destination, const osc::Message &message)
+{
+    const auto fail = [&](const std::string &why) {
+        if (m_service.log) m_service.log("OSC to " + destination + ": " + why);
+    };
+    const auto colon = destination.rfind(':');
+    const std::string host = destination.substr(0, colon);
+    unsigned port = 0;
+    if (colon != std::string::npos) std::from_chars(destination.data() + colon + 1, destination.data() + destination.size(), port);
+    net::Address to;
+    if (!port || port > 65535 || !net::Address::parse(host == "localhost" ? "127.0.0.1" : host, std::uint16_t(port), to))
+        return fail("not an IPv4 address and a port");
+    std::string error;
+    if (!m_out.isOpen() && !m_out.open({}, &error)) return fail(error);
+    if (!m_out.send(osc::encode(message), to, &error)) fail(error);
+}
+
 // ---- presets
 
 namespace {
@@ -217,9 +280,9 @@ std::size_t indexOfName(const tree::PresetLibrary &library, const std::string &n
 
 } // namespace
 
-bool App::store(const std::string &name)
+bool App::store(const std::string &name, const std::vector<std::string> &only)
 {
-    tree::Preset p = tree::capture(m_tree, {}, {}, &m_animations);
+    tree::Preset p = tree::capture(m_tree, only, {}, &m_animations);
     p.name = name;
     const auto at = indexOfName(m_library, name);
     if (at >= m_library.size()) {
@@ -238,17 +301,37 @@ bool App::recall(const std::string &name, double fade)
 {
     const auto at = indexOfName(m_library, name);
     if (at >= m_library.size()) return false;
-    m_edits.later([this, p = m_library.presets()[at], fade]() mutable {
+    tree::Preset p = m_library.presets()[at];
+    p.fade = std::max(fade, 0.0);
+    recallNow(std::move(p), fade > 0);
+    return true;
+}
+
+void App::recall(tree::Preset preset)
+{
+    const bool fades = preset.duration() > 0;
+    recallNow(std::move(preset), fades);
+}
+
+void App::recallNow(tree::Preset preset, bool fades)
+{
+    m_edits.later([this, p = std::move(preset), fades] {
         const Deferred::Pass pass(m_edits);
-        if (fade > 0) {
-            p.fade = fade;
+        if (fades) {
             m_playback.start(m_tree, p, &m_animations);
             if (m_playback.active()) wakeFrame();
         } else {
             m_playback.replace(m_tree, p, &m_animations);
         }
     });
-    return true;
+}
+
+void App::finishFades()
+{
+    m_edits.later([this] {
+        const Deferred::Pass pass(m_edits);
+        m_playback.finish(m_tree);
+    });
 }
 
 bool App::forget(const std::string &name)
@@ -268,9 +351,7 @@ std::vector<std::string> App::presets() const
 
 std::string App::toJson() const
 {
-    const auto presets = ij::parse(m_library.toJson());
     const auto captured = tree::capture(m_tree, {}, {}, &m_animations);
-    const auto state = ij::parse(captured.toJson());
     // Include parameters supplied by an adapter as well as native App handles.
     Json ranges = Json::object();
     for (const auto &entry : captured.values) {
@@ -281,20 +362,29 @@ std::string App::toJson() const
         const auto low = r.min->number(), high = r.max->number();
         if (low && high) ranges[entry.first] = Json::array({*low, *high});
     }
-    return ij::dump(Json{{"ranges", ranges}, {"version", kProjectVersion}, {"state", state ? *state : Json::object()}, {"presets", presets ? *presets : Json::object()}});
+    return jsonbound::dump(Json{{"version", kProjectVersion},
+                                {"ranges", std::move(ranges)},
+                                {"state", objectFrom(captured.toJson())},
+                                {"presets", objectFrom(m_library.toJson())},
+                                {"interactions", objectFrom(m_interactions.toJson())}});
 }
 
 bool App::load(std::string_view json)
 {
-    const auto parsed = ij::parse(json);
+    const auto parsed = parse(json);
     if (!parsed || !parsed->is_object() || !parsed->contains("version") || parsed->at("version") != kProjectVersion) return false;
     tree::PresetLibrary library;
     const auto given = parsed->find("presets");
-    if (given != parsed->end() && given->is_object() && !library.fromJson(ij::dump(*given))) return false;
+    if (given != parsed->end() && given->is_object() && !library.fromJson(jsonbound::dump(*given))) return false;
     const auto state = parsed->find("state");
     if (state == parsed->end() || !state->is_object()) return false;
+    std::string interactions;
+    if (const auto kept = parsed->find("interactions"); kept != parsed->end()) {
+        interactions = jsonbound::dump(*kept);
+        if (!interaction::Runner(m_host).load(interactions)) return false; // read on the side: nothing is changed yet
+    }
     // Everything was read: now it is made
-    m_edits.later([this, library = std::move(library), preset = tree::Preset::fromJson(ij::dump(*state))]() mutable {
+    m_edits.later([this, library = std::move(library), preset = tree::Preset::fromJson(jsonbound::dump(*state)), interactions]() mutable {
         const Deferred::Pass pass(m_edits);
         m_playback.clear();
         for (const auto &address : m_animations.addresses()) m_animations.remove(address);
@@ -304,6 +394,8 @@ bool App::load(std::string_view json)
         }
         m_library = std::move(library);
         tree::recall(m_tree, preset, &m_animations);
+        if (!interactions.empty()) m_interactions.load(interactions);
+        if (m_interactions.needsFrames()) wakeFrame();
     });
     return true;
 }
@@ -314,7 +406,7 @@ std::unique_ptr<App> App::fromProject(const std::string &file, std::string name,
     if (!in) return {};
     std::ostringstream data;
     data << in.rdbuf();
-    const auto json = ij::parse(data.str());
+    const auto json = parse(data.str());
     if (!json || !json->is_object() || !json->contains("state")) return {};
     const auto &state = json->at("state");
     if (!state.is_object() || !state.contains("values") || !state.at("values").is_object()) return {};
@@ -392,6 +484,7 @@ void App::step(double seconds)
     const Deferred::Pass pass(m_edits);
     m_playback.advance(m_tree, seconds);
     m_animations.step(seconds, m_sink);
+    m_interactions.step(seconds); // last: one that follows a parameter sees where this frame put it
 }
 
 bool App::start()

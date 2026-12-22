@@ -130,7 +130,7 @@ std::optional<HostInfo> parseHostInfo(std::string_view json, int httpPort)
 
 std::string commandJson(std::string_view command, std::string_view path)
 {
-    return Json{{"COMMAND", std::string(command)}, {"DATA", std::string(path)}}.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(Json{{"COMMAND", std::string(command)}, {"DATA", std::string(path)}});
 }
 
 bool saysTreeChanged(std::string_view json)

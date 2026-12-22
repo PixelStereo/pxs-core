@@ -72,6 +72,7 @@ struct OscService::State {
     int observer = 0;
     int structureObserver = 0;
     int pathTimer = 0;
+    std::vector<std::function<void(const osc::Message &, int)>> receivers;
     std::shared_ptr<int> alive; // reset by stop(): what was posted before is dropped
     std::atomic<int> webSockets{0}; // read by the thread that writes: nothing is built when nobody listens
 
@@ -188,6 +189,10 @@ struct OscService::State {
             if (run.expired()) return false;
             if (self.received) self.received(m, accepted);
             if (run.expired()) return false;
+            for (const auto &receiver : receivers) {
+                receiver(m, accepted);
+                if (run.expired()) return false;
+            }
         }
         return true;
     }
@@ -269,6 +274,7 @@ bool OscService::running() const { return bool(m_state->listener); }
 std::uint16_t OscService::oscPort() const { return m_state->oscPort; }
 std::uint16_t OscService::httpPort() const { return m_state->httpPort; }
 std::size_t OscService::webSocketCount() const { return static_cast<std::size_t>(m_state->webSockets.load()); }
+void OscService::addReceiver(std::function<void(const osc::Message &, int)> receiver) { m_state->receivers.push_back(std::move(receiver)); }
 void OscService::setBeforeAnswer(std::function<void()> refresh) { m_state->settings.beforeAnswer = std::move(refresh); }
 
 bool OscService::start(const ServiceOptions &options)

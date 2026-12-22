@@ -76,20 +76,32 @@ them without `net`.
 | [docs/ui-integration.md](docs/ui-integration.md) | proposal: how the shared widgets go into the Qt and Flutter applications |
 | [docs/repositories.md](docs/repositories.md) | pxs-core, pxs-qt or pxs-flutter |
 
+## Applications
+
+`apps/` holds three whole applications on pxs-core alone. Each is a library, which the tests run, and a thin program:
+
+| Program | What it does |
+|---|---|
+| `pxs-timecode-server` | a timecode generated, or followed from MTC, served over OSCQuery and sent as MTC |
+| `pxs-dmx-console` | Art-Net and sACN outputs driven by OSC, OSCQuery and MIDI, through filters and mappings, with a master, a blackout and presets that fade |
+| `pxs-cue-player` | looks recorded in a cue list, played by GO, by their waits and follows, or by a timecode |
+
 ## Targets
 
 | Target | Header | What it does |
 |---|---|---|
-| `pxs-core::app` | `pxs/core/app/app.h` | an application in a few lines: parameters, actions, animations, presets, a project file, OSC and OSCQuery served, one frame loop (`examples/lights.cpp`) |
+| `pxs-core::app` | `pxs/core/app/app.h` | an application in a few lines: parameters, actions, animations, interactions (OSC and MIDI to a parameter, through filters), presets, a project file, OSC and OSCQuery served, one frame loop (`examples/lights.cpp`, `apps/`) |
 | `pxs-core::osc` | `pxs/core/osc/codec.h` | OSC 1.0 packets (messages, bundles) and address-pattern matching |
 | | `pxs/core/osc/names.h` | OSC-safe address segments (`safeName`, `SegmentNamer`, `uniqueSegments`) |
-| `pxs-core::dmx` | `pxs/core/dmx/frame.h` | Art-Net (OpDmx) and sACN (E1.31) frames |
+| `pxs-core::dmx` | `pxs/core/dmx/frame.h`, `sources.h`, `output.h` | Art-Net (OpDmx) and sACN (E1.31) frames, the sources of a network merged, what an output is (its protocol, destinations, rate, priority) |
+| `pxs-core::dmx_net` | `pxs/core/net/dmx_sender.h` | the outputs streamed: universes in, Art-Net and sACN packets out, at a steady rate |
 | `pxs-core::websocket` | `pxs/core/websocket/frame.h` | RFC 6455 frames and the handshake accept key |
 | `pxs-core::midi` | `pxs/core/midi/message.h` | MIDI channel messages (control change, notes, pitch bend, program change): parse and build |
 | `pxs-core::timeline` | `pxs/core/timeline/timeline.h` | timelines: the keys of a curve and their easings, the waves of an oscillator, the transport (once, loop, ping-pong, passes, speed) |
 | `pxs-core::sequence` | `pxs/core/sequence/beat_clock.h`, `timing_histogram.h`, `document.h`, `sequencer.h` | the show's musical clock (tempo, bar, tap, external sync, quantize), the timing histograms, the cue lists (steps, groups, timing profiles, their JSON document) and the sequencer that plays them: GO, waits, follows, tracking, one thread, time moved by `advance()` |
 | `pxs-core::animation` | `pxs/core/animation/animation.h`, `registry.h` | animations of parameters: curve, oscillator, colour and point tracks, the player, one animation per address |
 | `pxs-core::interaction` | `pxs/core/interaction/interaction.h`, `graph.h`, `runner.h` | a value driven by a key, MIDI, OSC, the sound or another value, through filters, directly or through a graph |
+| `pxs-core::tree_interaction` | `pxs/core/interaction/bridge.h` | the interactions of a tree: OSC and MIDI messages as events, the tree as what they write |
 | `pxs-core::filter` | `pxs/core/filter/filter.h` | filters: a value through a chain of stages, frame by frame (smoothing, shape, timing, triggers, physics: 19 of them, their settings and keys) |
 | `pxs-core::physics` | `pxs/core/physics/physics.h` | the physics of a control's numbers: Interpolate and Mass-Spring (attraction, tension, friction, the bounce on the ends) |
 | `pxs-core::device` | `pxs/core/device/device.h` | the devices an application drives (OSCQuery, OSC, DMX 8 or 16 bits, MIDI): their addresses and ranges, ids kept across launches, JSON, and what a value is on each wire |
@@ -102,7 +114,7 @@ them without `net`.
 | `pxs-core::audio` | `pxs/core/audio/audio.h` | optional (`PXS_CORE_BUILD_AUDIO`): the sound cards of the system through [miniaudio](https://github.com/mackron/miniaudio) (public domain or MIT-0): list the devices, open an input or an output (32-bit float), a lock-free ring between a device's callback and another clock |
 | `pxs-core::mdns` | `pxs/core/mdns/mdns.h` | DNS-SD over multicast DNS: the packets, what announces and what finds |
 | `pxs-core::oscquery` | `pxs/core/oscquery/description.h`, `answer.h`, `remote.h`, `server.h`, `client.h` | OSCQuery without its sockets: what a tree says of itself as JSON, what a server answers to a request, the tree of a remote device, HTTP and the WebSocket of a server (LISTEN, PATH_ADDED / REMOVED), a client's writes, values and polling |
-| `pxs-core::net` | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h` | the sockets: an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
+| `pxs-core::net` | `pxs/core/net/server.h`, `client.h`, `discovery.h`, `loop.h`, `udp.h` | the sockets: an event loop, the OSCQuery server and client, the mDNS announcement and discovery; with it, the `pxs-headless` program |
 | `pxs-core::c` | `pxs/c/pxs.h` | the C interface to the wire formats, the tree, filters, interactions and physics (for `dart:ffi` and other runtimes), also as a shared library: [docs/c-api.md](docs/c-api.md) |
 | `pxs-core::feed` | `pxs/core/feed/change_feed.h` | header-only observer of changes (the OSC feedback), lock-free, safe to destroy after `ignore` |
 

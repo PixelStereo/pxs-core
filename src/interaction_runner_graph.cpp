@@ -26,8 +26,8 @@ bool Runner::applyGraph(const Graph &graph, std::string *error)
         else ++at;
     }
     m_graph = graph;
-    ++m_graphRevision;
     m_graphLastOutputs.clear();
+    wake();
     return true;
 }
 
@@ -60,11 +60,10 @@ void Runner::stepGraph(double dt, const std::vector<Event> &events, Audio &audio
             m_graphProcessor.input(node.id, value);
         }
     }
-    const auto revision = m_graphRevision;
     const auto write = [&](bool eventOnly) {
         for (const Graph::Node &node : m_graph.nodes) {
             if (node.kind != Kind::Destination || !node.settings.enabled || (eventOnly && !m_graphProcessor.eventOutput(node.id))) continue;
-            const Interaction target = node.settings;
+            const Interaction &target = node.settings; // an edit asked by a write waits for the end of the step
             const auto value = m_graphProcessor.value(node.id);
             if (!value) {
                 m_graphLastOutputs.erase(node.id);
@@ -101,20 +100,23 @@ void Runner::stepGraph(double dt, const std::vector<Event> &events, Audio &audio
                 state.above = above;
                 if (fire) wrote = m_host.write(target.holder, target.path, Value());
             }
-            if (revision != m_graphRevision) return false; // a write changed the graph: what it was is gone
             if (wrote && target.holder) m_host.written(target.holder, target.path);
         }
-        return true;
     };
     // Preserve every external edge through stateless paths. Timed filters advance once below, using the frame duration rather than one
     // duration per event.
     for (const Event &event : events) {
+        if (event.colorComponents) continue;
         m_graphProcessor.clearEvent();
+        bool heard = false;
         for (const Graph::Node &node : m_graph.nodes)
-            if (node.kind == Kind::Source && !node.mapping && node.settings.enabled && node.settings.matches(event) && event.colorComponents == 0)
+            if (node.kind == Kind::Source && !node.mapping && node.settings.enabled && node.settings.matches(event)) {
                 m_graphProcessor.input(node.id, event.value);
+                heard = true;
+            }
+        if (!heard) continue; // no source of the graph listens to it
         m_graphProcessor.step(0, true);
-        if (!write(true)) return;
+        write(true);
     }
     m_graphProcessor.clearEvent();
     m_graphProcessor.step(dt);

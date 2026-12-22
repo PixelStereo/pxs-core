@@ -205,6 +205,7 @@ public:
     void finish(Tree &tree);
     bool active() const { return !m_jobs.empty(); }
     void clear() { m_jobs.clear(); }
+    void cancel(const std::string &path) { m_jobs.erase(path); } // the address is taken over: its value stays where it is
 private:
     struct Job {
         ValueList target, current;

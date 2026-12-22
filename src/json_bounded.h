@@ -1,4 +1,4 @@
-// Inside pxs-core only: a JSON text from outside, read within a nesting limit.
+// Inside pxs-core only: a JSON text from outside, read within a nesting limit, and one of ours written.
 //
 // nlohmann's parser and destructor do not recurse, but copying a value does, and so do the walks over it (a nested array flattened, a range
 // of ranges). A text of a few million '[' parses fine and then overflows the stack at the first copy: the nesting is measured here, with a
@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -38,5 +39,8 @@ inline nlohmann::json parseBounded(std::string_view text, std::size_t limit = kJ
     if (!value.is_discarded() && !withinDepth(value, limit)) return nlohmann::json(nlohmann::json::value_t::discarded);
     return value;
 }
+
+// As text. A byte that is not UTF-8 is written as U+FFFD: nlohmann would throw
+inline std::string dump(const nlohmann::json &value) { return value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace); }
 
 } // namespace pxs::core::jsonbound

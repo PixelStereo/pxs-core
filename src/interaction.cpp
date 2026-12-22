@@ -135,12 +135,27 @@ bool Interaction::conditionsMet(double x) const
     return std::any_of(conditions.begin(), conditions.end(), [x](const Condition &c) { return c.test(x); });
 }
 
-bool Interaction::movesOverTime() const
+bool movesOverTime(const std::vector<Stage> &filters)
 {
     return std::any_of(filters.begin(), filters.end(), [](const Stage &f) {
-        return f.enabled && f.kind != filter::Kind::Curve && f.kind != filter::Kind::Math && f.kind != filter::Kind::Clamp &&
-               f.kind != filter::Kind::Steps && f.kind != filter::Kind::Threshold;
+        if (!f.enabled) return false;
+        switch (f.kind) {
+        case filter::Kind::Toggle:
+        case filter::Kind::Curve:
+        case filter::Kind::Remap:
+        case filter::Kind::Math:
+        case filter::Kind::Clamp:
+        case filter::Kind::Steps:
+        case filter::Kind::Threshold: return false;
+        default: return true;
+        }
     });
+}
+
+bool Interaction::movesOverTime() const
+{
+    return interaction::movesOverTime(filters) ||
+           std::any_of(filters.begin(), filters.end(), [](const Stage &f) { return f.enabled && f.kind == filter::Kind::Toggle; });
 }
 
 bool Interaction::matches(const Event &e) const
@@ -181,19 +196,13 @@ Interaction Interaction::made(Source s)
 // ---------------------------------------------------------------------------
 // The chain
 // ---------------------------------------------------------------------------
-void Processor::input(const Interaction &it, double raw)
+std::optional<double> Processor::step(const std::vector<Stage> &filters, double master, double dt)
 {
-    (void)it;
-    m_chain.input(raw);
-}
-
-std::optional<double> Processor::step(const Interaction &it, double dt)
-{
-    m_views.resize(it.filters.size());
-    for (std::size_t i = 0; i < it.filters.size(); ++i) m_views[i] = filter::StageView::of(it.filters[i]);
+    m_views.resize(filters.size());
+    for (std::size_t i = 0; i < filters.size(); ++i) m_views[i] = filter::StageView::of(filters[i]);
     const std::optional<double> y = m_chain.step(m_views, dt);
     if (!y) return std::nullopt;
-    m_out = *y * std::clamp(it.master, 0.0, 1.0);
+    m_out = *y * std::clamp(master, 0.0, 1.0);
     return m_out;
 }
 
@@ -209,24 +218,24 @@ std::optional<double> Processor::stepChannel(const Interaction &it, double maste
     return m_out;
 }
 
-std::optional<double> SharedChain::input(const Interaction &settings, double value)
+std::optional<double> SharedChain::input(const std::vector<Stage> &filters, double value)
 {
-    m_processor.input(settings, value);
-    m_last = settings.filters.empty() ? std::optional<double>{value} : m_processor.step(settings, 0);
+    m_processor.input(value);
+    m_last = filters.empty() ? std::optional<double>{value} : m_processor.step(filters, 1, 0);
     return m_last;
 }
 
-std::optional<double> SharedChain::advance(const Interaction &settings, double dt)
+std::optional<double> SharedChain::advance(const std::vector<Stage> &filters, double dt)
 {
     const auto previous = m_last;
-    m_last = m_processor.step(settings, dt);
+    m_last = m_processor.step(filters, 1, dt);
     return m_last != previous ? m_last : std::nullopt;
 }
 
-std::optional<double> SharedChain::sample(const Interaction &settings, double value, double dt)
+std::optional<double> SharedChain::sample(const std::vector<Stage> &filters, double value, double dt)
 {
-    m_processor.input(settings, value);
-    m_last = m_processor.step(settings, dt);
+    m_processor.input(value);
+    m_last = m_processor.step(filters, 1, dt);
     return m_last;
 }
 
