@@ -345,6 +345,10 @@ void Sequencer::advance(double dt)
         return;
     }
     m_advancing = true;
+    struct Leave { // the host may throw from a recall: time must go on moving after it
+        bool &advancing;
+        ~Leave() { advancing = false; }
+    } leave{m_advancing};
     dt = std::isfinite(dt) ? std::max(0.0, dt) : 0.0;
     for (auto &entry : m_stepElapsed) entry.second += dt;
     bool moved = false;
@@ -500,7 +504,7 @@ void Sequencer::advance(double dt)
         }
         dt = 0; // the next round: only what the new steps carry over
     }
-    m_advancing = false;
+    m_advancing = false; // before the host is told: it may move time from there
     if (moved) positionChanged();
 }
 
