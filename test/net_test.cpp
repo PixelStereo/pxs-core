@@ -2,6 +2,7 @@
 // The server, the client and the announcement over real sockets of this machine
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
+#include <pxs/core/osc/codec.h>
 #include <pxs/core/net/server.h>
 #include <pxs/core/websocket/frame.h>
 #include <pxs/core/tree/model.h>
@@ -19,7 +20,7 @@
 #include <set>
 #include <thread>
 
-#ifdef __linux__
+#ifndef _WIN32
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -480,6 +481,37 @@ static void aPeerThatNeverReadsIsDropped()
 }
 #endif
 
+#ifndef _WIN32
+// A client that writes a value and closes at once, all of it in one segment: the value is written all the same
+static void whatIsSaidBeforeClosingIsHeard()
+{
+    net::Loop loop;
+    tree::Tree t;
+    int heard = 0;
+    net::OscService server(loop, t, "farewell");
+    server.addReceiver([&](const osc::Message &m, int) { heard += m.address == "/go"; });
+    net::ServiceOptions options;
+    options.localOnly = true;
+    CHECK(server.start(options));
+
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(server.httpPort());
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(::connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0);
+    const std::string request = "GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    std::vector<std::uint8_t> bytes(request.begin(), request.end());
+    const auto value = websocket::encodeMasked(websocket::Binary, osc::encode(osc::Message{"/go", "", {}}), 0x01020304u);
+    const auto bye = websocket::encodeMasked(websocket::Close, websocket::Bytes(), 0x01020304u);
+    bytes.insert(bytes.end(), value.begin(), value.end());
+    bytes.insert(bytes.end(), bye.begin(), bye.end());
+    CHECK(::send(fd, bytes.data(), bytes.size(), 0) == long(bytes.size()));
+    CHECK(loop.runUntil([&] { return heard == 1; }, 3000));
+    ::close(fd);
+}
+#endif
+
 // Every followed value is polled, however many there are: the requests in flight are limited, not the values that are asked for
 static void everyFollowedValueIsPolled()
 {
@@ -573,6 +605,9 @@ int main(int argc, char **argv)
     std::thread([&] { foreign = !owner.onThread(); }).join();
     CHECK(foreign && owner.onThread());
     destroyDuringDispatch();
+#ifndef _WIN32
+    whatIsSaidBeforeClosingIsHeard();
+#endif
     destroyFromAHandler();
     largeNamespace();
 #ifdef __linux__
