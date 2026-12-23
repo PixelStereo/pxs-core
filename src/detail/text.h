@@ -61,6 +61,14 @@ inline bool isIpv4(std::string_view text)
     return at == text.size();
 }
 
+// The first bytes of a UTF-8 text, `size` at most, cut between two characters
+inline std::string_view cutUtf8(std::string_view text, std::size_t size)
+{
+    if (size >= text.size()) return text;
+    while (size > 0 && (static_cast<unsigned char>(text[size]) & 0xC0U) == 0x80U) --size;
+    return text.substr(0, size);
+}
+
 inline void append(std::vector<std::uint8_t> &to, std::string_view text) { to.insert(to.end(), text.begin(), text.end()); }
 inline void append(std::vector<std::uint8_t> &to, const std::vector<std::uint8_t> &more) { to.insert(to.end(), more.begin(), more.end()); }
 

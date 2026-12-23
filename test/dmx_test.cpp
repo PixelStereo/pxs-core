@@ -72,6 +72,18 @@ void goldenGroups()
     for (const auto &g : golden::lines("group")) CHECK_EQ(sacnGroup(std::stoi(g[1])), g[2]);
 }
 
+// A source's name takes 63 bytes: a longer one is cut between two characters
+void longName()
+{
+    Frame f, back;
+    f.sacn = true;
+    f.universe = 1;
+    f.name = std::string(62, 'a') + "\u00e9";
+    CHECK(decode(encode(f), true, back) && back.name == std::string(62, 'a'));
+    f.name = std::string(61, 'a') + "\u00e9";
+    CHECK(decode(encode(f), true, back) && back.name == f.name);
+}
+
 // E1.31's universe synchronization: what the levels wait for, and the packet that says when
 void synchronization()
 {
@@ -206,6 +218,7 @@ int main()
     goldenFrames();
     goldenGroups();
     synchronization();
+    longName();
     refusedPackets();
     artNetRanges();
     nameIsCutAtFirstNul();

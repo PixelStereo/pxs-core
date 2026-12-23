@@ -44,8 +44,8 @@ class Osc {
             args.add(readValue(value));
           }
           out.add(OscMessage(
-            b.pxs_osc_message_address(handle, i).cast<Utf8>().toDartString(),
-            b.pxs_osc_message_types(handle, i).cast<Utf8>().toDartString(),
+            readText(b.pxs_osc_message_address(handle, i)),
+            readText(b.pxs_osc_message_types(handle, i)),
             args,
           ));
         }

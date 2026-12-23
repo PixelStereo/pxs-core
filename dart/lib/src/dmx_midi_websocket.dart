@@ -66,8 +66,12 @@ class Dmx {
         r.cid[i] = i < frame.cid.length ? frame.cid[i] : 0;
       }
       final name = utf8.encode(frame.name);
+      var length = name.length < 63 ? name.length : 63;
+      while (length > 0 && length < name.length && name[length] & 0xC0 == 0x80) {
+        length--; // no half character
+      }
       for (var i = 0; i < 64; i++) {
-        r.name[i] = i < name.length && i < 63 ? name[i] : 0;
+        r.name[i] = i < length ? name[i] : 0;
       }
       for (var i = 0; i < 512; i++) {
         r.values[i] = i < frame.values.length ? frame.values[i] : 0;

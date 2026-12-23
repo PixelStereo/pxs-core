@@ -21,9 +21,7 @@ std::vector<Record> parseRecords(const std::uint8_t *p, std::size_t size);
 // A name and what is added to it as one label, the name cut (between two characters) when both do not fit
 std::string fitted(const std::string &name, const std::string &added)
 {
-    std::size_t n = std::min(name.size(), kMaxLabel - std::min(kMaxLabel, added.size()));
-    while (n > 0 && n < name.size() && (static_cast<unsigned char>(name[n]) & 0xC0U) == 0x80U) --n;
-    return name.substr(0, n) + added;
+    return std::string(detail::cutUtf8(name, kMaxLabel - std::min(kMaxLabel, added.size()))) + added;
 }
 
 void put16(Bytes &b, std::uint16_t v)

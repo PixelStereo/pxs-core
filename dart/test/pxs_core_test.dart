@@ -51,6 +51,9 @@ void main() {
       expect(() => Osc.decode(Uint8List(0)), throwsA(isA<PxsException>()));
       final big = Uint8List(2 << 20)..[0] = 0x2f;
       expect(() => Osc.decode(big), throwsA(isA<PxsException>()));
+      // an address, then type tags, that are not UTF-8
+      expect(Osc.decode(Uint8List.fromList([0x2f, 0xff, 0x61, 0, 0x2c, 0, 0, 0])).single.address, '/\ufffda');
+      expect(Osc.decode(Uint8List.fromList([0x2f, 0x61, 0, 0, 0x2c, 0xff, 0, 0])).single.types, '\ufffd');
     });
   });
 
@@ -298,6 +301,8 @@ void main() {
       expect(back.name, 'Pixel Stereo');
       expect(back.values[300], 300 & 255);
       expect(() => Dmx.decode(packet, sacn: false), throwsA(isA<PxsException>()));
+      final long = DmxFrame(sacn: true, universe: 7, name: '${'a' * 62}\u00e9'); // 63 bytes at most, no half character
+      expect(Dmx.decode(Dmx.encode(long), sacn: true).name, 'a' * 62);
     });
 
     test('an Art-Net frame, and what is out of range', () {

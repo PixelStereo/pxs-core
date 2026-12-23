@@ -173,6 +173,10 @@ Object? readValue(ffi.Pointer<pxs_value> p) {
   }
 }
 
+/// A text the library holds, whatever its bytes are: what came from the network may not be UTF-8.
+String readText(ffi.Pointer<ffi.Char> p) =>
+    const Utf8Codec(allowMalformed: true).decode(p.cast<ffi.Uint8>().asTypedList(p.cast<Utf8>().length));
+
 /// Copies a buffer the library returned (`uint8_t *` + size) into Dart and frees it.
 Uint8List takeBytes(ffi.Pointer<ffi.Uint8> p, int size) {
   final out = Uint8List.fromList(p.asTypedList(size));

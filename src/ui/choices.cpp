@@ -1,5 +1,6 @@
 #include <pxs/ui/choices.h>
 
+#include "../detail/text.h"
 #include "look.h"
 
 #include <algorithm>
@@ -314,10 +315,8 @@ Rect TextBox::textRect() const { return field && editable() ? body(label) : Rect
 bool TextBox::commitText(std::string_view typed)
 {
     if (!field || !editable()) return false;
-    std::size_t n = std::min(typed.size(), kMax);
-    while (n < typed.size() && n > 0 && (static_cast<unsigned char>(typed[n]) & 0xC0U) == 0x80U) --n; // no half a character
     instant([&] {
-        text.assign(typed.substr(0, n));
+        text = core::detail::cutUtf8(typed, kMax);
         if (onText) onText(text);
     });
     return true;
