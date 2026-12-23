@@ -152,9 +152,19 @@ Bytes textFrame(const std::string &json)
     return websocket::encode(websocket::Text, Bytes(json.begin(), json.end()));
 }
 
+// What a hand sets on the page
+bool setsAValue(const std::string &type)
+{
+    return type == "set" || type == "color" || type == "point" || type == "adsr" || type == "multi" || type == "points" || type == "text";
+}
+
 } // namespace
 
 struct Hub::Impl {
+    struct Late {
+        std::uint64_t id = 0;
+        std::string type, text;
+    };
     struct Client {
         ClientId id = 0;
         std::string peer;
@@ -168,6 +178,7 @@ struct Hub::Impl {
         std::string traceSeen;
         std::int64_t openedAt = 0;
         std::set<std::uint64_t> held; // what it has set and not let go ("rel") since
+        std::vector<Late> late;       // the last word on each control past the budget: taken as soon as it allows
     };
     struct Attempts {
         int failures = 0;
@@ -234,6 +245,9 @@ struct Hub::Impl {
     void httpRequest(Client &c, const std::string &headText);
     void frames(Client &c);
     void onText(Client &c, const std::string &text);
+    void keepLate(Client &c, const std::string &text);
+    void takeLate(Client &c);
+    void take(Client &c, const std::string &text);
 
     // ---- the controls
     std::string controlsMessage(const std::vector<Control> &controls) const;
@@ -274,13 +288,18 @@ void Hub::Impl::push()
 {
     if (websocketCount() == 0 || !backend) return;
     if (delegate) delegate->tick();
+    for (auto &entry : clients) {
+        Client &c = entry.second;
+        if (!c.websocket || c.closing) continue;
+        c.budget = std::min(300.0, c.budget + 15); // 300 a second
+        takeLate(c);
+    }
     const std::vector<Control> controls = backend->controls();
     const std::uint64_t revision = backend->revision();
     std::string list;
     for (auto &entry : clients) {
         Client &c = entry.second;
         if (!c.websocket || c.closing) continue;
-        c.budget = std::min(300.0, c.budget + 15); // 300 a second
         if (c.ownPages) continue;
         if (c.controlsSeen != revision) {
             if (list.empty()) list = controlsMessage(controls);
@@ -485,7 +504,35 @@ void Hub::Impl::letGo(const std::set<std::uint64_t> &held)
 
 void Hub::Impl::onText(Client &c, const std::string &text)
 {
-    if (--c.budget < 0) return; // faster than any hand: dropped
+    if (c.budget < 1) return keepLate(c, text); // faster than any hand, or a network that gives at once what it had kept
+    --c.budget;
+    take(c, text);
+}
+
+// Past the budget: a control ends where the hand left it and a button is let go; the values in between, and anything else, are dropped
+void Hub::Impl::keepLate(Client &c, const std::string &text)
+{
+    const Json o = parseObject(text);
+    const std::string type = jsonread::text(o, "t");
+    const std::uint64_t id = idIn(o, "id");
+    const bool release = type == "rel"; // one for each finger
+    if (!id || (!release && !setsAValue(type))) return;
+    std::erase_if(c.late, [&](const Late &l) { return l.id == id && l.type == type && (!release || l.text == text); });
+    if (c.late.size() < 256) c.late.push_back({id, type, text});
+}
+
+void Hub::Impl::takeLate(Client &c)
+{
+    std::size_t n = 0;
+    for (; n < c.late.size() && c.budget >= 1; ++n) {
+        --c.budget;
+        take(c, c.late[n].text);
+    }
+    c.late.erase(c.late.begin(), c.late.begin() + static_cast<std::ptrdiff_t>(n));
+}
+
+void Hub::Impl::take(Client &c, const std::string &text)
+{
     const Json o = parseObject(text);
     const std::string type = jsonread::text(o, "t");
     if (type == "layout") { // the page laid out again: where each control is, for every device
@@ -580,9 +627,7 @@ void Hub::Impl::onText(Client &c, const std::string &text)
         released(idIn(o, "id"), jsonread::integer(o, "i", -1));
         return;
     }
-    const bool setting =
-        type == "set" || type == "color" || type == "point" || type == "adsr" || type == "multi" || type == "points" || type == "text";
-    if (!setting) {
+    if (!setsAValue(type)) {
         if (delegate) delegate->message(c.id, type, text);
         return;
     }
