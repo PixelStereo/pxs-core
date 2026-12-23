@@ -24,6 +24,7 @@
 //   client -> {"t":"undo"} / {"t":"redo"}   the page's last change, back and forth (Backend::restore)
 //   client -> {"t":"watch","id":".."}   the filters of this tile are watched (0: none)   hub -> {"t":"stages","id":..,"in":x,"v":[..]}
 //   client -> {"t":"rel","id":"...","i":ball}   the hand let go of a control: its physics takes over
+//   client -> {"t":"hb","ids":["..",".."]}   every second, the controls a hand holds: one that rests is not let go (after 4 s without a word, it is)
 //   client -> {"t":"layout","items":{"<id>":{"x","y","w","h"}}}   {"t":"edit","id":..,"props":{…}} (Control::applyProps)   {"t":"remove","id":..}
 //   client -> {"t":"remove","ids":["..",".."]}   several at once (one step of undo)
 //   client -> {"t":"copy","ids":[..]} / {"t":"cut","ids":[..]} / {"t":"paste","page":"<id>"}   the clipboard is the hub's, for every client

@@ -616,7 +616,16 @@ void physics()
         if (i == 5) r.say(a, Json{{"t", "rel"}, {"id", "3"}});
     }
     CHECK(!r.backend.calls.empty() && at > 0);
-    r.say(a, Json{{"t", "set"}, {"id", "3"}, {"v", 5}}); // held, and then the hand is gone without a word
+    // Held, and the hand rests: it is not let go while the page says it is there
+    r.say(a, Json{{"t", "set"}, {"id", "3"}, {"v", 5}});
+    for (int second = 0; second < 8; ++second) {
+        r.say(a, Json{{"t", "hb"}, {"ids", {"3"}}});
+        for (int i = 0; i < 62; ++i) r.hub.stepPhysics(r.now += 16);
+        CHECK(r.hub.physicsActive());
+    }
+    r.say(a, Json{{"t", "hb"}});
+    r.say(a, Json{{"t", "hb"}, {"ids", {3, "none", "99"}}});
+    // And then the hand is gone without a word
     CHECK(r.hub.physicsActive());
     r.now += 5000;
     for (int i = 0; i < 2000 && r.hub.physicsActive(); ++i) {

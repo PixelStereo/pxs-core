@@ -633,6 +633,16 @@ void Hub::Impl::take(Client &c, const std::string &text)
         released(idIn(o, "id"), jsonread::integer(o, "i", -1));
         return;
     }
+    if (type == "hb") { // a hand that rests on a control moves nothing: it is there all the same
+        const auto ids = o.find("ids");
+        if (ids == o.end() || !ids->is_array()) return;
+        for (std::size_t i = 0; i < ids->size() && i < 64; ++i) {
+            if (!(*ids)[i].is_string()) continue;
+            const auto body = bodies.find(text::parseId((*ids)[i].get<std::string>()));
+            if (body != bodies.end() && body->second.held) body->second.movedAt = now;
+        }
+        return;
+    }
     if (!setsAValue(type)) {
         if (delegate) delegate->message(c.id, type, text);
         return;
