@@ -322,6 +322,22 @@ void testRemovedWhilePressed()
     CHECK(!s.up({150, 15}, 0.1));
     CHECK(s.focus() == nullptr);
     CHECK(!c.isEditing());
+
+    // or while time moves: a tap that ends
+    PushButton one, two;
+    for (PushButton *b : {&one, &two}) {
+        b->tap = true;
+        b->setBounds({b == &one ? 0. : 50., 0, 40, 40});
+        b->onEdit = [&s, b](Edit e) {
+            if (e == Edit::End) s.remove(*b);
+        };
+        s.add(*b);
+        s.down(b->bounds().center(), 0, Surface::Device::Mouse);
+        s.up(b->bounds().center(), 0.01);
+    }
+    for (int i = 0; i < 2; ++i) s.tick(1);
+    CHECK(!one.down() && !two.down());
+    CHECK(s.at(one.bounds().center()) == nullptr && s.at(two.bounds().center()) == nullptr);
 }
 
 } // namespace
