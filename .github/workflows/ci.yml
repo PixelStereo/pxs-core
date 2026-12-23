@@ -21,6 +21,7 @@ jobs:
       matrix:
         include:
           - { name: Linux GCC, os: ubuntu-latest, cxx: g++ }
+          - { name: Linux GCC 12, os: ubuntu-24.04, cxx: g++-12 } # Debian 12's, the oldest that pxs-qt builds with
           - { name: Linux Clang, os: ubuntu-latest, cxx: clang++ }
           - { name: macOS, os: macos-latest, cxx: "" }
           - { name: Windows MSVC, os: windows-latest, cxx: "" }
@@ -33,6 +34,7 @@ jobs:
         run: |
           args=(-DCMAKE_BUILD_TYPE=Release -DPXS_CORE_WARNINGS_AS_ERRORS=ON)
           [ -n "${{ matrix.cxx }}" ] && args+=(-DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
+          [ "${{ matrix.cxx }}" = g++-12 ] && args+=(-DPXS_CORE_WARNINGS_AS_ERRORS=OFF) # it warns of an overflow in its own <vector>
           cmake -S . -B build "${args[@]}"
       - name: Build
         run: cmake --build build --config Release --parallel
