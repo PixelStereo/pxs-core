@@ -5,6 +5,7 @@
 #include <pxs/core/dmx/sources.h>
 
 #include <map>
+#include <set>
 
 using namespace pxs::core::dmx;
 
@@ -123,6 +124,75 @@ void aSourceThatIsNotHeardIsNotLiveThenForgotten()
     CHECK(s.ingest(frame(true, 1, 10, {{1, 2}}, cidA), "h", 5568, Sources::kStaleMs + 1).outcome == Sources::Outcome::Taken);
 }
 
+Frame synced(int universe, std::uint8_t sequence, int level, int sync, Bytes cid = cidA, bool force = false)
+{
+    Frame f = frame(true, universe, sequence, {{1, level}}, std::move(cid));
+    f.sync = sync;
+    f.forceSync = force;
+    return f;
+}
+
+void synchronizedUniversesChangeTogether()
+{
+    using Outcome = Sources::Outcome;
+    using Universes = std::set<int>;
+    Sources s;
+    const auto level = [&s](int universe, std::int64_t now) { return at(s.merged(true, universe, MergeMode::HTP, false, now), 1); };
+    const auto in = [&s](const Frame &f, std::int64_t now) { return s.ingest(f, "h", 5568, now).outcome; };
+
+    // Until the first Sync packet, nothing waits
+    CHECK(s.synchronize({100, 1, cidA}, 0).empty()); // nobody named that universe yet: it is another receiver's
+    CHECK(in(synced(1, 1, 10, 100), 0) == Outcome::Taken && in(synced(2, 1, 10, 100), 0) == Outcome::Taken);
+    CHECK((s.syncUniverses() == Universes{100}));
+    CHECK(s.synchronize({100, 1, cidA}, 1).empty());
+
+    CHECK(in(synced(1, 2, 20, 100), 2) == Outcome::Held && in(synced(2, 2, 20, 100), 3) == Outcome::Held);
+    CHECK(in(synced(3, 1, 30, 100), 3) == Outcome::Held); // a universe whose first levels wait is not there yet
+    CHECK(level(1, 4) == 10 && level(2, 4) == 10 && level(3, 4) == -1);
+    CHECK(in(synced(1, 3, 21, 100), 4) == Outcome::Held && in(synced(1, 2, 99, 100), 5) == Outcome::Reordered);
+    CHECK(in(synced(4, 1, 40, 101), 5) == Outcome::Taken && in(synced(5, 1, 50, 0), 5) == Outcome::Taken); // another one's, and nobody's
+    CHECK(s.synchronize({101, 1, cidA}, 5).empty());
+    CHECK((s.synchronize({100, 2, cidA}, 6) == Universes{1, 2, 3}));
+    CHECK(level(1, 6) == 21 && level(2, 6) == 20 && level(3, 6) == 30);
+    CHECK(in(synced(1, 4, 22, 100), 7) == Outcome::Held);
+    CHECK(s.synchronize({100, 1, cidA}, 8).empty() && level(1, 8) == 21); // a Sync packet that comes late
+    CHECK((s.synchronize({100, 1, cidB}, 8) == Universes{1}));            // from another sender, it is not late
+
+    // The Sync packets stop: the levels stay as they are, as long as the source is heard...
+    const auto lost = Sources::kStaleMs + 8;
+    CHECK(in(synced(1, 5, 23, 100), 2000) == Outcome::Held && in(synced(1, 6, 24, 100), lost) == Outcome::Held && level(1, lost + 1) == 22);
+    CHECK((s.synchronize({100, 1, cidB}, lost + 1) == Universes{1}) && level(1, lost + 1) == 24); // ...until they come back
+    // ...or are taken again without them, if the source says so
+    CHECK(in(synced(1, 7, 25, 100, cidA, true), lost + 2) == Outcome::Held);
+    CHECK(in(synced(1, 8, 26, 100, cidA, true), 2 * lost) == Outcome::Taken && level(1, 2 * lost) == 26);
+
+    // No longer synchronized: at once, and what waited is dropped
+    s.synchronize({100, 2, cidB}, 2 * lost + 1);
+    CHECK(in(synced(1, 9, 27, 100), 2 * lost + 2) == Outcome::Held && in(synced(1, 10, 28, 0), 2 * lost + 3) == Outcome::Taken);
+    CHECK(s.synchronize({100, 3, cidB}, 2 * lost + 4).empty() && level(1, 2 * lost + 4) == 28);
+}
+
+void whatWaitsDoesNotOutliveItsSource()
+{
+    Sources s;
+    s.ingest(synced(1, 1, 10, 100), "h", 5568, 0);
+    s.synchronize({100, 1, cidA}, 0);
+    s.ingest(synced(1, 2, 20, 100), "h", 5568, 1);
+    Frame end = synced(1, 3, 0, 100);
+    end.terminated = true;
+    s.ingest(end, "h", 5568, 2);
+    CHECK(s.synchronize({100, 2, cidA}, 3).empty() && s.streams().empty() && s.syncUniverses().empty());
+
+    s.ingest(synced(1, 1, 10, 100), "h", 5568, 4); // the synchronization of a source that comes back goes on
+    CHECK(s.streams().empty() && s.synchronize({100, 3, cidA}, 5).size() == 1);
+    s.ingest(synced(1, 2, 20, 100), "h", 5568, 6);
+    CHECK(s.synchronize({100, 4, cidA}, 6 + Sources::kStaleMs).empty()); // levels of long ago
+    s.ingest(synced(1, 3, 20, 100), "h", 5568, 7);
+    s.prune(8 + Sources::kForgetMs);
+    CHECK(s.syncUniverses().empty());
+    CHECK(s.ingest(synced(1, 1, 10, 100), "h", 5568, 9 + Sources::kForgetMs).outcome == Sources::Outcome::Taken); // all is forgotten
+}
+
 void theApplicationsOwnIsLeftOutWhenAsked()
 {
     Sources s;
@@ -167,6 +237,8 @@ int main()
     aPacketThatComesLateIsNotTaken();
     aStreamThatEndsIsForgotten();
     aSourceThatIsNotHeardIsNotLiveThenForgotten();
+    synchronizedUniversesChangeTogether();
+    whatWaitsDoesNotOutliveItsSource();
     theApplicationsOwnIsLeftOutWhenAsked();
     whatChangedIsToldForALogLine();
     aCrowdIsLimited();

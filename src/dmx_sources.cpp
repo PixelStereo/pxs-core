@@ -1,6 +1,7 @@
 #include <pxs/core/dmx/sources.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace pxs::core::dmx {
 
@@ -30,6 +31,21 @@ std::uint8_t at(const Bytes &values, int channel)
     return static_cast<std::size_t>(channel) < values.size() ? values[static_cast<std::size_t>(channel)] : std::uint8_t{0};
 }
 
+// On 8 signed bits (ANSI E1.31-2018, 6.7.2): 254 after 0 is two packets late, not 254 ahead
+bool sacnLate(std::uint8_t sequence, std::uint8_t last)
+{
+    const int ahead = (int(sequence) - int(last) + 256) % 256, diff = ahead < 128 ? ahead : ahead - 256;
+    return diff <= 0 && diff > -20;
+}
+
+// Art-Net counts from 1 to 255: 0 says "not used"
+bool artNetLate(std::uint8_t sequence, std::uint8_t last)
+{
+    if (!sequence || !last) return false;
+    const int diff = (int(sequence) - int(last) + 255) % 255;
+    return diff == 0 || diff > 127;
+}
+
 } // namespace
 
 Sources::Result Sources::ingest(const Frame &f, const std::string &from, std::uint16_t port, std::int64_t now, const OwnTest &own,
@@ -39,32 +55,42 @@ Sources::Result Sources::ingest(const Frame &f, const std::string &from, std::ui
     const std::string key = keyOf(f, from, port);
     if (f.terminated) {
         m_streams.erase(key);
+        m_held.erase(key);
         result.outcome = Outcome::Terminated;
         return result;
     }
-    if (m_streams.find(key) == m_streams.end() && m_streams.size() >= kMaxStreams) {
+    const auto stream = m_streams.find(key);
+    const auto held = m_held.find(key);
+    const bool known = stream != m_streams.end(), waiting = held != m_held.end();
+    if ((!known && m_streams.size() >= kMaxStreams) || (!waiting && m_held.size() >= kMaxStreams)) {
         result.outcome = Outcome::Full;
         return result;
     }
-    Stream &s = m_streams[key];
-    if (s.packets && now - s.seen < kStaleMs) {
-        if (f.sacn) {
-            // On 8 signed bits (ANSI E1.31-2018, 6.7.2): 254 after 0 is two packets late, not 254 ahead
-            const int ahead = (int(f.sequence) - int(s.frame.sequence) + 256) % 256, diff = ahead < 128 ? ahead : ahead - 256;
-            if (diff <= 0 && diff > -20) {
-                ++m_reordered;
-                result.outcome = Outcome::Reordered;
-                return result;
-            }
-        } else if (f.sequence && s.frame.sequence) {
-            const int diff = (int(f.sequence) - int(s.frame.sequence) + 255) % 255;
-            if (diff == 0 || diff > 127) {
-                ++m_reordered;
-                result.outcome = Outcome::Reordered;
-                return result;
-            }
+    if (known || waiting) { // after the last one that came, taken or not
+        const std::uint8_t last = waiting ? held->second.frame.sequence : stream->second.frame.sequence;
+        const std::int64_t seen = waiting ? held->second.at : stream->second.seen;
+        if (now - seen < kStaleMs && (f.sacn ? sacnLate(f.sequence, last) : artNetLate(f.sequence, last))) {
+            ++m_reordered;
+            result.outcome = Outcome::Reordered;
+            return result;
         }
     }
+    Arrival arrival{f, from, port, (known && stream->second.own) || (own && own(f)), ownLabel, now};
+    if (waits(f, now)) {
+        if (known) stream->second.seen = now; // it is there: its levels stay until the Sync packet
+        m_held.insert_or_assign(key, std::move(arrival));
+        result.outcome = Outcome::Held;
+        return result;
+    }
+    if (waiting) m_held.erase(held);
+    return take(key, arrival, now);
+}
+
+Sources::Result Sources::take(const std::string &key, const Arrival &a, std::int64_t now)
+{
+    Result result;
+    const Frame &f = a.frame;
+    Stream &s = m_streams[key];
     ++m_arrival;
     for (int ch = 0; ch < kChannelCount; ++ch) {
         if (!s.packets || at(s.frame.values, ch) != at(f.values, ch)) {
@@ -74,18 +100,63 @@ Sources::Result Sources::ingest(const Frame &f, const std::string &from, std::ui
         }
     }
     s.frame = f;
-    s.ip = from + (f.sacn ? std::string() : ":" + std::to_string(port));
-    if (!s.own && own) s.own = own(f);
-    if (s.own && !ownLabel.empty()) s.frame.name = ownLabel;
+    s.ip = a.from + (f.sacn ? std::string() : ":" + std::to_string(a.port));
+    s.own = a.own;
+    if (s.own && !a.ownLabel.empty()) s.frame.name = a.ownLabel;
     s.seen = now;
     ++s.packets;
     result.stream = &s;
     return result;
 }
 
+bool Sources::waits(const Frame &f, std::int64_t now) const
+{
+    const auto sync = f.sync ? m_syncs.find(f.sync) : m_syncs.end();
+    return sync != m_syncs.end() && (!f.forceSync || now - sync->second.seen < kStaleMs);
+}
+
+std::set<int> Sources::syncUniverses() const
+{
+    std::set<int> named;
+    for (const auto &entry : m_streams) named.insert(entry.second.frame.sync);
+    for (const auto &entry : m_held) named.insert(entry.second.frame.sync);
+    named.erase(0);
+    return named;
+}
+
+std::set<int> Sources::synchronize(const Sync &sync, std::int64_t now)
+{
+    std::set<int> taken;
+    if (!syncUniverses().count(sync.universe)) return taken; // another receiver's
+    const auto known = m_syncs.find(sync.universe);
+    if (known != m_syncs.end() && now - known->second.seen < kStaleMs && known->second.cid == sync.cid &&
+        sacnLate(sync.sequence, known->second.sequence)) {
+        ++m_reordered;
+        return taken;
+    }
+    m_syncs[sync.universe] = {now, sync.cid, sync.sequence};
+    for (auto i = m_held.begin(); i != m_held.end();) {
+        const Arrival &a = i->second;
+        if (a.frame.sync != sync.universe) {
+            ++i;
+            continue;
+        }
+        if (now - a.at < kStaleMs) { // older: of a source that went, not levels to go back to
+            take(i->first, a, now);
+            taken.insert(a.frame.universe);
+        }
+        i = m_held.erase(i);
+    }
+    return taken;
+}
+
 void Sources::prune(std::int64_t now)
 {
-    for (auto i = m_streams.begin(); i != m_streams.end();) i = now - i->second.seen > kForgetMs ? m_streams.erase(i) : std::next(i);
+    std::erase_if(m_streams, [now](const auto &entry) { return now - entry.second.seen > kForgetMs; });
+    std::erase_if(m_held, [now](const auto &entry) { return now - entry.second.at > kForgetMs; });
+    if (m_syncs.empty()) return;
+    const auto named = syncUniverses();
+    std::erase_if(m_syncs, [&named](const auto &entry) { return !named.count(entry.first); });
 }
 
 Bytes Sources::merged(bool sacn, int universe, MergeMode mode, bool externalOnly, std::int64_t now, bool *liveOut) const
