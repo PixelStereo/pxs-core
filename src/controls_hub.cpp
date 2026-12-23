@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <random>
 #include <set>
@@ -182,8 +183,9 @@ struct Hub::Impl {
     };
     struct Attempts {
         int failures = 0;
-        std::int64_t until = 0;
+        std::int64_t until = 0, last = 0; // refused until, the last wrong code
     };
+    void wrongCode(const std::string &peer);
 
     Hub &hub;
     Backend *backend;
@@ -687,6 +689,18 @@ void Hub::Impl::frames(Client &c)
     }
 }
 
+// Too many in a row: the address waits. One that has been quiet for as long is forgotten, so that the list does not grow for ever
+void Hub::Impl::wrongCode(const std::string &peer)
+{
+    for (auto it = attempts.begin(); it != attempts.end();)
+        it = it->second.until <= now && now - it->second.last > Hub::kLockMs ? attempts.erase(it) : std::next(it);
+    Attempts &a = attempts[peer];
+    a.last = now;
+    if (++a.failures < Hub::kMaxFailures) return;
+    a.failures = 0;
+    a.until = now + Hub::kLockMs;
+}
+
 void Hub::Impl::httpRequest(Client &c, const std::string &headText)
 {
     const detail::HttpHead head = detail::parseHttpHead(headText);
@@ -694,22 +708,19 @@ void Hub::Impl::httpRequest(Client &c, const std::string &headText)
     const UrlTarget target = splitTarget(head.request[1]);
     const std::string &path = target.path;
     if (detail::asciiLower(head.header("upgrade")) == "websocket") {
-        Attempts &a = attempts[c.peer];
-        if (a.until > now) return refuse(c, response(429, {}, "text/plain", "Retry-After: 60\r\n"));
+        const auto known = attempts.find(c.peer);
+        if (known != attempts.end() && known->second.until > now) return refuse(c, response(429, {}, "text/plain", "Retry-After: 60\r\n"));
         // Only the page this hub served opens it: a page of another site must not reach the application from a phone's browser
         const std::string origin = head.header("origin");
         const std::string host = detail::asciiLower(head.header("host"));
         // With a code, a rebound page has still to know it; with none, the name it was reached by is all that tells it apart
         const bool sameOrigin = origin.empty() || (authorityOf(origin) == host && (!pin.empty() || cannotBeRebound(host)));
         if (path != "/ws" || !sameOrigin || !authorized(queryValue(target.query, "pin"))) {
-            if (path == "/ws" && sameOrigin && ++a.failures >= Hub::kMaxFailures) {
-                a.failures = 0;
-                a.until = now + Hub::kLockMs;
-            }
+            if (path == "/ws" && sameOrigin) wrongCode(c.peer);
             return refuse(c, response(403, {}, "text/plain"));
         }
         if (websocketCount() >= Hub::kMaxClients) return refuse(c, response(429, {}, "text/plain"));
-        a.failures = 0;
+        attempts.erase(c.peer);
         say(c.id, bytesOf("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
                           websocket::acceptKey(head.header("sec-websocket-key")) + "\r\n\r\n"));
         c.websocket = true;

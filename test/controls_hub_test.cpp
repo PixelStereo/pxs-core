@@ -324,6 +324,11 @@ void codeAndLock()
     CHECK(text(r.wire[r.connect("secret", "10.0.0.6")]).rfind("HTTP/1.1 101", 0) == 0);
     for (int i = 0; i < 7; ++i) r.feed(r.open("10.0.0.6"), bytes(Rig::upgrade("/ws?pin=wrong")));
     CHECK(text(r.wire[r.connect("secret", "10.0.0.6")]).rfind("HTTP/1.1 101", 0) == 0);
+    // Wrong codes are forgotten after a minute: an address that comes back is not counted from the ones of the day before
+    for (int i = 0; i < 7; ++i) r.feed(r.open("10.0.0.7"), bytes(Rig::upgrade("/ws?pin=wrong")));
+    r.now += Hub::kLockMs + 1;
+    r.feed(r.open("10.0.0.7"), bytes(Rig::upgrade("/ws?pin=wrong")));
+    CHECK(text(r.wire[r.connect("secret", "10.0.0.7")]).rfind("HTTP/1.1 101", 0) == 0);
     // A code with an escape in it is read as it was typed
     r.hub.setPin("a1b2c3");
     CHECK(text(r.wire[r.connect("a%31b2c3", "10.0.0.3")]).rfind("HTTP/1.1 101", 0) == 0);
