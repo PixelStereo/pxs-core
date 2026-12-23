@@ -31,6 +31,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `Tree`: an observer may remove the node it is told of (`changed`, `fire`, `setLocked`, `setLockedPaths`): the next ones read what was freed. They are not told of it any more. A handler that throws no longer leaves the tree writing for ever.
 - `ui::Number`: a value typed with its unit and no space ("5%", "4s") is taken.
 - `sequence::groupTogether`: a group taken into a new one keeps the pre-wait and the description of its first action and the post-wait of its last one. They were lost, and the actions fired early.
+- `net::OscQueryClient` asks at most 8 things at once, the rest waits: a client that followed some 130 values or more opened a connection for each, the device refused some, and the client was lost (`failed`) without one value.
 - `device::Registry`: an id near the largest one in a file no longer gives the next device or endpoint the id 0.
 - C interface: `pxs_filter_chain_step` of a Curve whose keys were taken away lets the value through (the keys of the frame before stayed); `pxs_interactions_set` answers `PXS_ERR_REFUSED` when no more can be added.
 - `controls::Control::applyProps`: a `count` larger than an int is bounded (its conversion was undefined); the name of a filter is cut between two characters.

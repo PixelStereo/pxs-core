@@ -545,6 +545,49 @@ static void everyFollowedValueIsPolled()
     CHECK(heard.size() == std::size_t(kCount));
 }
 
+// As many values as a client may follow, from a device that runs on its own: it refuses connections past a limit, and one refused is
+// a device lost for the client
+static void aClientFollowsAllItMay()
+{
+    const int count = int(oscquery::kMaxListened);
+    std::atomic<int> port{0};
+    std::atomic<bool> stop{false};
+    std::thread device([&] {
+        net::Loop loop;
+        tree::Tree t;
+        for (int i = 0; i < count; ++i) {
+            tree::Node &n = t.add("/all/v" + std::to_string(i));
+            n.type = "f";
+            n.access = 1;
+            n.get = [i] { return ValueList{Value(float(i))}; };
+        }
+        net::OscService server(loop, t, "all");
+        net::ServiceOptions options;
+        options.localOnly = true;
+        port = server.start(options) ? server.httpPort() : -1;
+        while (!stop) loop.runOnce(20);
+    });
+    while (!port) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(port > 0);
+    {
+        net::Loop loop;
+        net::OscQueryClient client(loop);
+        std::set<std::string> heard;
+        std::string why;
+        client.ready = [&] {
+            for (int i = 0; i < count; ++i) client.listen("/all/v" + std::to_string(i));
+        };
+        client.valueChanged = [&heard](const std::string &path, const ValueList &) { heard.insert(path); };
+        client.failed = [&why](const std::string &reason) { why = reason; };
+        client.open("127.0.0.1", std::uint16_t(port.load()));
+        loop.runUntil([&] { return !why.empty() || heard.size() == std::size_t(count); }, 8000);
+        CHECK(why.empty());
+        CHECK(heard.size() == std::size_t(count));
+    }
+    stop = true;
+    device.join();
+}
+
 static void largeNamespace()
 {
     net::Loop loop;
@@ -582,6 +625,7 @@ int main(int argc, char **argv)
     const std::string only = argc > 1 ? argv[1] : "";
     if (only == "polling") {
         everyFollowedValueIsPolled();
+        aClientFollowsAllItMay();
         return pxs_test::finish("net polling");
     }
 #ifdef __linux__
