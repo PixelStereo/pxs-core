@@ -72,15 +72,15 @@ void goldenGroups()
     for (const auto &g : golden::lines("group")) CHECK_EQ(sacnGroup(std::stoi(g[1])), g[2]);
 }
 
-// A source's name takes 63 bytes: a longer one is cut between two characters
+// A source's name takes 63 bytes: a longer one is cut between two characters (\xc3\xa9: é in UTF-8, which MSVC does not make of \u00e9)
 void longName()
 {
     Frame f, back;
     f.sacn = true;
     f.universe = 1;
-    f.name = std::string(62, 'a') + "\u00e9";
+    f.name = std::string(62, 'a') + "\xc3\xa9";
     CHECK(decode(encode(f), true, back) && back.name == std::string(62, 'a'));
-    f.name = std::string(61, 'a') + "\u00e9";
+    f.name = std::string(61, 'a') + "\xc3\xa9";
     CHECK(decode(encode(f), true, back) && back.name == f.name);
 }
 
