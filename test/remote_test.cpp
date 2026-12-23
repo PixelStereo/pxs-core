@@ -237,7 +237,8 @@ int main()
     CHECK(wide.load(json + "}}"));
     CHECK(wide.leaves().size() == 20000);
     const auto structure = wide.signature();
-    for (int i = 0; i < 20000; ++i) CHECK(wide.setValue("/" + std::to_string(i), {Value(1.0)}));
+    const std::vector<Value> one(1, Value(1.0)); // not a braced list in the loop: GCC 15 calls it uninitialized
+    for (int i = 0; i < 20000; ++i) CHECK(wide.setValue("/" + std::to_string(i), one));
     CHECK(wide.signature() == structure);
     CHECK(wide.load(R"({"FULL_PATH":"/"})"));
     CHECK(!wide.find("/19999"));
