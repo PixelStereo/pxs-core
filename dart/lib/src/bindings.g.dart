@@ -64,7 +64,8 @@ class PxsBindings {
         )
       >();
 
-  /// `sacn` says which protocol to expect. PXS_ERR_MALFORMED for anything that is not DMX of that protocol.
+  /// `sacn` says which protocol to expect. PXS_ERR_MALFORMED for anything that is not DMX of that protocol. The levels of an sACN source
+  /// that synchronizes its universes are given as any other: this interface does not say what they wait for.
   int pxs_dmx_decode(
     ffi.Pointer<ffi.Uint8> data,
     int size,
