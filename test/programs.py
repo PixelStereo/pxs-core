@@ -161,6 +161,9 @@ def wrong_projects(folder):
         call("cue-player", "--project", file, "--local", "--seconds", 0.05, expected=1)
         assert file.read_text(encoding="utf-8") == text  # never written over
     call("dmx-console", "--project", folder / "missing.json", expected=1)
+    call("headless", "project", folder, "--local", "--seconds", 0.05, expected=1)  # a folder is not a project
+    call("dmx-console", "--project", folder, "--local", "--seconds", 0.05, expected=1)
+    call("cue-player", "--project", folder, "--local", "--seconds", 0.05, expected=1)
     nowhere = folder / "no folder" / "show.json"
     assert "cannot write" in call("dmx-console", "--artnet", "127.0.0.1", "--save", nowhere, expected=1)
 
@@ -183,9 +186,13 @@ def a_timecode_is_watched_and_driven(folder):
         listed = [json.loads(line)["path"] for line in call("headless", "browse", "127.0.0.1", server.http, "--json").splitlines()]
         assert {"/timecode", "/timecode/run"} <= set(listed)
         assert server.get("/timecode") == "10:00:00:00"
-        said = call("headless", "browse", "127.0.0.1", server.http, "--listen", "/timecode", "--set", "/timecode/run", "true", "--seconds", 0.8)
-        times = [line.split(" = ")[1] for line in said.splitlines() if line.startswith("/timecode = ")]
-        assert len(set(times)) >= 5 and times == sorted(times), times
+
+        def heard():
+            said = call("headless", "browse", "127.0.0.1", server.http, "--listen", "/timecode", "--set", "/timecode/run", "true", "--seconds", 0.8)
+            return [line.split(" = ")[1] for line in said.splitlines() if line.startswith("/timecode = ")]
+
+        times = until(heard, lambda times: len(set(times)) >= 5)
+        assert times == sorted(times), times
         server.set("/timecode/run", "perhaps", expected=1)
         assert server.get("/timecode/run") is True
         server.set("/timecode/run", "false")

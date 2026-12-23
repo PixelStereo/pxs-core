@@ -2,16 +2,18 @@
 
 #include <filesystem>
 #include <fstream>
-#include <iterator>
+#include <sstream>
 
 namespace pxs::core::app {
 
 std::optional<std::string> readFile(const std::string &file)
 {
     std::ifstream in(file, std::ios::binary);
-    std::string text{std::istreambuf_iterator<char>(in), {}};
-    if (!in.is_open() || in.bad()) return {};
-    return text;
+    if (!in) return {};
+    std::ostringstream text;
+    text << in.rdbuf(); // the stream keeps a failed read to itself (a folder opens on Linux); an iterator on the buffer throws it
+    if (text.bad()) return {};
+    return text.str();
 }
 
 bool writeFile(const std::string &file, std::string_view text)

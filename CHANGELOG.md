@@ -16,7 +16,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `device::Registry`: an id near the largest one in a file no longer gives the next device or endpoint the id 0.
 - C interface: `pxs_filter_chain_step` of a Curve whose keys were taken away lets the value through (the keys of the frame before stayed); `pxs_interactions_set` answers `PXS_ERR_REFUSED` when no more can be added.
 - `controls::Control::applyProps`: a `count` larger than an int is bounded (its conversion was undefined); the name of a filter is cut between two characters.
-- `dmx::Sources`: an sACN packet that comes late just after the sequence number wrapped (254 after 0) is refused, as OLA and libe131 do; it brought an old level back.
+- `dmx::Sources`: an sACN packet that comes late just after the sequence number wrapped (254 after 0) is refused (ANSI E1.31-2018, 6.7.2); it brought an old level back.
 - `pxs-headless`: ends properly on SIGTERM (and Ctrl-Break on Windows), as it did on Ctrl-C.
 - `animation::Registry::control` before the first frame of an animation just made (Play, Pause, Speed, a loop mode): it starts first. Its keys at the start were not fired and its "current value" was not read.
 - `animation::TreeSink`: a colour, and a point held by one node, start from their current value. They jumped to the placeholder of the key.
