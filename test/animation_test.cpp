@@ -397,6 +397,35 @@ void holders()
     CHECK(referencedHolders({}).empty());
 }
 
+// The captured values follow the target, not the row: one track removed, one moved, one sent elsewhere
+void capturesKept()
+{
+    std::vector<Track> playing(3);
+    playing[0].path = "/gone";
+    playing[0].captured = 1;
+    playing[1].holder = 2;
+    playing[1].path = "/level";
+    playing[1].captured = 0.5;
+    playing[2].path = "/tint";
+    playing[2].color = true;
+    playing[2].capturedRgb = {0.1, 0.2, 0.3};
+    std::vector<Track> edited{playing[2], playing[1], playing[1]};
+    edited[0].capturedRgb = timeline::kNoColor;
+    edited[1].captured = 9; // from a start before this one
+    edited[2].path = "/elsewhere";
+    keepCaptured(edited, playing);
+    CHECK((edited[0].capturedRgb == std::array<double, 3>{0.1, 0.2, 0.3}));
+    CHECK(edited[1].captured == 0.5);
+    CHECK(std::isnan(edited[2].captured));
+    Track point;
+    point.path = "/pan";
+    point.axes.resize(2);
+    std::vector<Track> moved{point};
+    point.axes[1].captured = 0.7;
+    keepCaptured(moved, {point});
+    CHECK(std::isnan(moved[0].axes[0].captured) && moved[0].axes[1].captured == 0.7);
+}
+
 void keyAtTheStart()
 {
     Track t;
@@ -525,6 +554,7 @@ void colorsAndPoints()
 
 int main()
 {
+    capturesKept();
     {
         Track t;
         t.keys = {key(0, 0), key(1, 2)};
