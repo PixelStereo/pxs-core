@@ -265,8 +265,10 @@ void App::sendOsc(const std::string &destination, const osc::Message &message)
     unsigned port = 0;
     if (colon != std::string::npos) std::from_chars(destination.data() + colon + 1, destination.data() + destination.size(), port);
     net::Address to;
-    if (!port || port > 65535 || !net::Address::parse(host == "localhost" ? "127.0.0.1" : host, std::uint16_t(port), to))
-        return fail("not an IPv4 address and a port");
+    // "::1" without its brackets would read as the host ":" and the port 1
+    const bool bare = host.find(':') != std::string::npos && host.front() != '[';
+    if (bare || !port || port > 65535 || !net::Address::parse(host == "localhost" ? "127.0.0.1" : host, std::uint16_t(port), to))
+        return fail("not an address and a port (192.168.1.20:9000, [fe80::1%en0]:9000)");
     std::string error;
     if (!m_out.isOpen() && !m_out.open({}, &error)) return fail(error);
     if (!m_out.send(osc::encode(message), to, &error)) fail(error);

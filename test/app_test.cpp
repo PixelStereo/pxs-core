@@ -327,6 +327,14 @@ void interactsWithAnotherApp()
     remote.send("/anything", "f", {osc::Value(0.9f)});
     CHECK(from.loop().runUntil([&] { return said.find("nowhere") != std::string::npos; }, kPatienceMs));
 
+    says.onTrue[0].oscDestination = "::1"; // no port: not the port 1 of another host
+    from.interactions().setInteraction(says);
+    remote.send("/anything", "f", {osc::Value(0.1f)});
+    CHECK(from.loop().runUntil([&] { return from.interactions().lastOutput(from.interactions().interactions()[0].id).value_or(1) < 0.2; },
+                               kPatienceMs));
+    remote.send("/anything", "f", {osc::Value(0.9f)});
+    CHECK(from.loop().runUntil([&] { return said.find("::1: not an address") != std::string::npos; }, kPatienceMs));
+
     // The project keeps them; one from before they were kept leaves those that are there
     const std::string project = from.toJson();
     app::App again("Again", local());

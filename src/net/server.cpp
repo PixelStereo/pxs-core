@@ -1,5 +1,6 @@
 #include <optional>
 #include <pxs/core/net/server.h>
+#include <pxs/core/net/udp.h>
 
 #include <pxs/core/osc/codec.h>
 
@@ -10,12 +11,6 @@
 namespace pxs::core::net {
 
 namespace {
-
-struct Endpoint {
-    std::uint32_t address = 0;
-    std::uint16_t port = 0;
-    bool operator==(const Endpoint &o) const { return address == o.address && port == o.port; }
-};
 
 // TCP on every interface, IPv6 and IPv4 ("localhost" is either), or IPv4 alone (the loopback)
 Fd listenOn(std::uint16_t port, bool localOnly, std::optional<std::uint32_t> only, int &error)
@@ -47,7 +42,10 @@ Fd listenOn(std::uint16_t port, bool localOnly, std::optional<std::uint32_t> onl
 } // namespace
 
 struct OscService::State {
-    State(OscService &s, Loop &l, tree::Tree &t, std::string n) : self(s), loop(l), tree(t), name(std::move(n)), announcer(l) {}
+    State(OscService &s, Loop &l, tree::Tree &t, std::string n) : self(s), loop(l), tree(t), name(std::move(n)), announcer(l), udp(l)
+    {
+        udp.received = [this](const std::uint8_t *data, std::size_t size, const Address &from) { apply(data, size, &from); };
+    }
 
     struct Client {
         Fd fd;
@@ -63,9 +61,10 @@ struct OscService::State {
     std::string name;
     Announcer announcer;
     oscquery::ServerSettings settings;
-    oscquery::Destinations<Endpoint> destinations;
+    oscquery::Destinations<Address> destinations;
     oscquery::PathChanges changes;
-    Fd udp, listener;
+    UdpSocket udp;
+    Fd listener;
     std::uint16_t oscPort = 0, httpPort = 0;
     std::map<int, Client> clients; // by an id of our own: a descriptor's number is given again
     int nextClient = 1;
@@ -178,7 +177,7 @@ struct OscService::State {
     }
 
     // False: a handler stopped the service, or destroyed it (nothing of this object may be read any more)
-    bool apply(const std::uint8_t *data, std::size_t size, const Endpoint *from)
+    bool apply(const std::uint8_t *data, std::size_t size, const Address *from)
     {
         std::vector<osc::Message> messages;
         if (!osc::decode(data, size, messages)) return true;
@@ -197,26 +196,12 @@ struct OscService::State {
         return true;
     }
 
-    void readUdp()
-    {
-        std::vector<std::uint8_t> data(65536);
-        for (int i = 0; i < 256 && udp; ++i) {
-            sockaddr_in from{};
-            const long size = receiveDatagram(udp.get(), data.data(), data.size(), from);
-            if (size < 0) return;
-            const Endpoint e{ntohl(from.sin_addr.s_addr), ntohs(from.sin_port)};
-            if (!apply(data.data(), static_cast<std::size_t>(size), &e)) return;
-        }
-    }
-
     void output(const osc::Message &message)
     {
-        if (!udp) return;
+        if (!udp.isOpen()) return;
         const osc::Bytes packet = osc::encode(message);
         const tree::Node *node = tree.find(message.address);
-        destinations.each(node && node->kind() == tree::Kind::Signal, [this, &packet](const Endpoint &e) {
-            sendDatagram(udp.get(), packet.data(), packet.size(), ipv4(e.address, e.port));
-        });
+        destinations.each(node && node->kind() == tree::Kind::Signal, [this, &packet](const Address &to) { udp.send(packet, to); });
     }
 
     void stream(const std::string &address, const oscquery::Bytes &frame)
@@ -296,32 +281,24 @@ bool OscService::start(const ServiceOptions &options)
         }
         only = ntohl(a.s_addr);
     }
-    const std::uint32_t where = options.localOnly ? INADDR_LOOPBACK : only.value_or(0);
-    const auto bindUdp = [where](std::uint16_t port, int &error) {
-        Fd fd = makeSocket(AF_INET, SOCK_DGRAM);
-        if (fd && bindTo(fd.get(), ipv4(where, port))) return fd;
-        error = lastError();
-        return Fd();
-    };
-    int error = 0;
-    s.udp = bindUdp(options.oscPort, error);
-    if (!s.udp) {
-        say("OSC: cannot listen on UDP port " + std::to_string(options.oscPort) + ": " + systemError(error));
-        if (!addressTaken(error)) return false;
-        s.udp = bindUdp(0, error);
-        if (!s.udp) return false;
-        say("OSC: using UDP " + std::to_string(boundPort(s.udp.get())) + " instead");
+    const std::string where = options.localOnly ? "127.0.0.1" : options.bindAddress;
+    std::string why;
+    if (!s.udp.open({.interfaceAddress = where, .port = options.oscPort}, &why)) {
+        say("OSC: cannot listen on UDP port " + std::to_string(options.oscPort) + ": " + why);
+        if (!s.udp.portTaken() || !s.udp.open({.interfaceAddress = where})) return false;
+        say("OSC: using UDP " + std::to_string(s.udp.local().port) + " instead");
     }
+    int error = 0;
     s.listener = listenOn(options.httpPort, options.localOnly, only, error);
     if (!s.listener) {
         say("OSCQuery: cannot listen on TCP port " + std::to_string(options.httpPort) + ": " + systemError(error));
         if (options.httpPort && addressTaken(error)) s.listener = listenOn(0, options.localOnly, only, error);
         if (!s.listener) {
-            s.udp.reset();
+            s.udp.close();
             return false;
         }
     }
-    s.oscPort = boundPort(s.udp.get());
+    s.oscPort = s.udp.local().port;
     s.httpPort = boundPort(s.listener.get());
     s.alive = std::make_shared<int>(0);
     s.settings.cors = !options.localOnly;
@@ -336,9 +313,6 @@ bool OscService::start(const ServiceOptions &options)
     };
     s.destinations.setLearnSenders(options.learnSenders);
 
-    s.loop.watch(s.udp.get(), [&s](bool readable, bool) {
-        if (readable) s.readUdp();
-    });
     s.loop.watch(s.listener.get(), [&s](bool readable, bool) {
         if (readable) s.accept();
     });
@@ -374,16 +348,15 @@ void OscService::stop()
     while (!s.clients.empty()) s.drop(s.clients.begin()->first);
     s.loop.unwatch(s.listener.get());
     s.listener.reset();
-    s.loop.unwatch(s.udp.get());
-    s.udp.reset();
+    s.udp.close();
     s.destinations.clearLearned();
 }
 
 bool OscService::addTarget(const std::string &address, std::uint16_t port)
 {
-    in_addr a{};
-    if (::inet_pton(AF_INET, address.c_str(), &a) != 1) return false;
-    m_state->destinations.addTarget({ntohl(a.s_addr), port});
+    Address to;
+    if (!Address::parse(address, port, to)) return false;
+    m_state->destinations.addTarget(to);
     return true;
 }
 

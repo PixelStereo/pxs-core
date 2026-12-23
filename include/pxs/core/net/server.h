@@ -35,7 +35,7 @@ public:
     bool running() const;
     std::uint16_t oscPort() const;
     std::uint16_t httpPort() const;
-    // Where the signals go (and the feedback too): a numeric IPv4 address. False: it is none.
+    // Where the signals go (and the feedback too): a numeric address, IPv4 or IPv6. False: it is none.
     bool addTarget(const std::string &address, std::uint16_t port);
     void clearTargets();
     std::size_t webSocketCount() const;
