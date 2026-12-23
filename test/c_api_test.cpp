@@ -4,6 +4,7 @@
 #include "check.h"
 
 #include <cmath>
+#include <limits>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -502,6 +503,15 @@ void physics()
     pxs_physics_clamp(&p);
     CHECK_EQ(p.rate, 60.0);
     CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, nullptr, 0, 0.1), PXS_ERR_ARGUMENT);
+    // a clock or a number that is not finite is refused, and the numbers stay where they were: they would never come back from it
+    const double kept = pos[0], nan = std::numeric_limits<double>::quiet_NaN(), lost[] = {nan, 0.5};
+    CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, &p, 1, nan), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, &p, 1, -0.1), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_physics_step(pos, vel, lost, 2, 0, nullptr, &p, 1, 0.1), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pos[0], kept);
+    p.rate = nan; // a setting that is not one is its default, as pxs_physics_clamp has it
+    CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, &p, 1, 0.1), 1);
+    CHECK(pos[0] > kept && pos[0] < 1);
 }
 
 
