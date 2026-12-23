@@ -650,8 +650,40 @@ void gone()
 
 } // namespace
 
+// A phone that loses the network with a finger on a button: the button is let go for it
+void aButtonOfAClientThatIsGone()
+{
+    Rig r;
+    Control fog, lamp;
+    fog.id = 3, fog.name = "Fog", fog.key = "fog", fog.kind = Kind::Button;
+    lamp.id = 4, lamp.name = "Lamp", lamp.key = "lamp", lamp.kind = Kind::Toggle;
+    r.backend.list.push_back(fog);
+    r.backend.list.push_back(lamp);
+    const auto value = [&r](std::uint64_t id) { return r.backend.at(id)->value; };
+    const auto set = [&r](ClientId c, int id, double v) { r.say(c, {{"t", "set"}, {"id", std::to_string(id)}, {"v", v}}); };
+    const ClientId a = r.connect(), b = r.connect();
+    set(a, 3, 1);
+    set(a, 4, 1);
+    set(a, 1, 5);
+    set(b, 3, 1);
+    r.hub.closed(a);
+    CHECK(value(3) == 1);                  // the other phone presses it too
+    CHECK(value(4) == 1 && value(1) == 5); // a switch and a level stay where they were put
+    r.hub.closed(b);
+    CHECK(value(3) == 0);
+    // Let go in time, then set by something else: not touched
+    const ClientId c = r.connect();
+    set(c, 3, 1);
+    set(c, 3, 0);
+    r.say(c, {{"t", "rel"}, {"id", "3"}});
+    r.backend.setValue(3, 1);
+    r.hub.closed(c);
+    CHECK(value(3) == 1);
+}
+
 int main()
 {
+    aButtonOfAClientThatIsGone();
     pages();
     codeAndLock();
     origin();
