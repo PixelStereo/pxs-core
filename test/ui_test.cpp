@@ -414,6 +414,37 @@ void testValuesAreNeverCut()
     CHECK(found);
 }
 
+// A step wider than what an arrow moves by: the arrow takes one step, it is not rounded back to where it was
+void testArrowsOnACoarseStep()
+{
+    RangeKnob k;
+    k.setBounds({0, 0, 100, 120});
+    Slider s;
+    s.setBounds({0, 0, 200, 30});
+    XYPad p;
+    p.setBounds({0, 0, 200, 200});
+    for (Number *n : {&k.value, &s.value, &p.x, &p.y}) {
+        n->setRange(0, 100);
+        n->setStep(10);
+        n->setValue(50);
+    }
+    k.key(Key::Up);
+    s.key(Key::Up);
+    p.key(Key::Right);
+    p.key(Key::Down);
+    CHECK_EQ(k.value.value(), 60.0);
+    CHECK_EQ(s.value.value(), 60.0);
+    CHECK_EQ(p.x.value(), 60.0);
+    CHECK_EQ(p.y.value(), 40.0);
+
+    // whole numbers on a coarse step too
+    k.value.whole = s.value.whole = true;
+    k.key(Key::Down);
+    s.key(Key::Down);
+    CHECK_EQ(k.value.value(), 50.0);
+    CHECK_EQ(s.value.value(), 50.0);
+}
+
 } // namespace
 
 int main()
@@ -434,5 +465,6 @@ int main()
     testPointersAndStep();
     testPaint();
     testValuesAreNeverCut();
+    testArrowsOnACoarseStep();
     return pxs_test::finish("ui");
 }
