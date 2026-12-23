@@ -158,7 +158,7 @@ int decimalsOf(double v)
 {
     double scale = 1;
     for (int d = 0; d <= 9; ++d, scale *= 10)
-        if (std::abs(v * scale - std::round(v * scale)) <= 1e-9 * std::max(1., std::abs(v * scale))) return d;
+        if (std::abs(v * scale - std::round(v * scale)) <= 1e-12 * std::max(1., std::abs(v * scale))) return d;
     return 4;
 }
 

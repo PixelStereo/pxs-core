@@ -115,7 +115,10 @@ bool PresetLibrary::updateFromLive(const Tree &tree, std::size_t index, const An
     if (paths.empty()) return false;
     const auto captured = tree::capture(tree, paths, {}, animations);
     if (captured.values.empty()) return false;
-    for (const auto &[path, value] : captured.values) preset.values[path] = value;
+    for (const auto &[path, value] : captured.values) {
+        preset.values[path] = value;
+        if (animations) preset.animations.erase(path); // one that is not animated any more
+    }
     for (const auto &[path, animation] : captured.animations) preset.animations[path] = animation;
     return true;
 }

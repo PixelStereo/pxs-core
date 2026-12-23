@@ -83,7 +83,9 @@ public:
         Continue next = Continue::Wait;
         double fixedDuration = 0; // non-timeline actions in a group, measured from its actual dispatch
         double trackedPost = 0;   // the post-wait of a group's timeline played, after the timeline ends
-        std::vector<std::pair<double, Step>> pending; // a group's actions still in their pre-wait, and when (its elapsed) they go
+        double trackedEnd = 0;    // when the timelines played end, from the end of its pre-wait, as last seen
+        // A group's actions still in their pre-wait, and when (its elapsed) they go: the next first
+        std::vector<std::pair<double, Step>> pending;
         bool fired = false, continued = false;
         bool trackPending = false, tracking = false; // a Play: its action lasts as long as the timeline does
         std::vector<std::uint64_t> callers; // the sequences that started this one, to refuse a cycle
@@ -117,7 +119,9 @@ public:
     const Sequence &sequence(int i) const;
     std::uint64_t sequenceId(int index) const;
     int indexOfSequence(std::uint64_t id) const; // -1: none
-    void setSequence(int i, Sequence s); // keeps its id; the steps it still has keep their playhead and what is on their way
+    // Keeps its id; the steps it still has keep their playhead and what is on their way. The step played is gone: the playhead is on the one
+    // before it, so that GO plays the one that followed it
+    void setSequence(int i, Sequence s);
     int add(Sequence s, int at = -1);    // a new id; the index it has
     void remove(int i);
     int current() const { return m_current; } // -1: none

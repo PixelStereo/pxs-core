@@ -4,7 +4,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <string>
 #include <thread>
+#if __has_include(<RtMidi.h>)
+#include <RtMidi.h>
+#endif
 
 using namespace pxs::core::midi;
 
@@ -69,6 +73,45 @@ void listenerWithoutPorts()
     CHECK(listener.open().empty());
 }
 
+// Two controllers of one model have one name on macOS: each is listed, and each of their messages is heard once
+void twoPortsOfOneName()
+{
+#if __has_include(<RtMidi.h>)
+    if (!available() || !virtualPorts()) return;
+    try {
+        RtMidiOut first(RtMidi::UNSPECIFIED, "other"), second(RtMidi::UNSPECIFIED, "other"); // another application's
+        first.openVirtualPort("pxs-twin");
+        second.openVirtualPort("pxs-twin");
+        const auto wait = [](const auto &done) {
+            for (int i = 0; i < 200 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            return done();
+        };
+        const auto twins = [] {
+            std::vector<std::string> out;
+            for (const std::string &name : inputNames())
+                if (name.find("pxs-twin") != std::string::npos) out.push_back(name);
+            return out;
+        };
+        if (!wait([&] { return twins().size() == 2; })) return; // no MIDI service on this machine
+        CHECK(twins()[0] != twins()[1]);
+        std::atomic<int> heard[2] = {0, 0};
+        Listener listener;
+        listener.setCallback([&](const std::string &, const std::uint8_t *message, std::size_t size) {
+            if (size == 3 && message[0] == 0x90 && message[1] < 2) ++heard[message[1]];
+        });
+        listener.setWanted(true);
+        const std::vector<unsigned char> one{0x90, 0, 100}, two{0x90, 1, 100};
+        first.sendMessage(&one);
+        second.sendMessage(&two);
+        wait([&] { return heard[0] > 0 && heard[1] > 0; });
+        std::this_thread::sleep_for(std::chrono::milliseconds(50)); // one too many would come now
+        CHECK_EQ(heard[0].load(), 1);
+        CHECK_EQ(heard[1].load(), 1);
+    } catch (const RtMidiError &) { // no MIDI system here
+    }
+#endif
+}
+
 } // namespace
 
 int main()
@@ -76,5 +119,6 @@ int main()
     withoutAPort();
     virtualPortIsOursWhileHeld();
     listenerWithoutPorts();
+    twoPortsOfOneName();
     return pxs_test::finish("midi_ports");
 }

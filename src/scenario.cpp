@@ -1,5 +1,6 @@
 #include <pxs/core/scenario/scenario.h>
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -38,9 +39,17 @@ void Graph::setRules(std::vector<Rule> rules)
 {
     ++m_revision;
     if (rules == m_rules) return;
+    // An identical rule keeps its state: at its place first, then wherever an edit moved it
     std::vector<Runtime> runtime(rules.size());
-    for (std::size_t i = 0; i < rules.size() && i < m_rules.size(); ++i)
-        if (rules[i] == m_rules[i]) runtime[i] = m_runtime[i];
+    std::vector<bool> taken(m_rules.size()), kept(rules.size());
+    const auto keep = [&](std::size_t to, std::size_t from) {
+        if (taken[from] || rules[to] != m_rules[from]) return;
+        runtime[to] = m_runtime[from];
+        taken[from] = kept[to] = true;
+    };
+    for (std::size_t i = 0; i < std::min(rules.size(), m_rules.size()); ++i) keep(i, i);
+    for (std::size_t i = 0; i < rules.size(); ++i)
+        for (std::size_t from = 0; !kept[i] && from < m_rules.size(); ++from) keep(i, from);
     m_rules = std::move(rules);
     m_runtime = std::move(runtime);
 }

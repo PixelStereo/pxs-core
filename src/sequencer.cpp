@@ -104,7 +104,8 @@ void Sequencer::setSequence(int i, Sequence s)
     Sequence &mine = m_document.sequences[size_t(i)];
     const auto &old = mine.steps;
     const int position = m_positions[size_t(i)];
-    const std::uint64_t played = position >= 0 && position < int(old.size()) ? old[size_t(position)].runtimeId : 0;
+    std::vector<std::uint64_t> played; // the step played, then those before it
+    for (int k = std::min(position, int(old.size()) - 1); k >= 0; --k) played.push_back(old[size_t(k)].runtimeId);
     // The startup step follows its step when steps are inserted, removed or moved before it
     const std::uint64_t startup = i == m_startupSequence && m_startupStep < int(old.size()) ? old[size_t(m_startupStep)].runtimeId : 0;
     const std::uint64_t owner = mine.id;
@@ -130,9 +131,9 @@ void Sequencer::setSequence(int i, Sequence s)
             if (steps[k].runtimeId == id) return int(k);
         return -1;
     };
-    if (played) m_positions[size_t(i)] = indexOf(played);
+    const auto kept = std::find_if(played.begin(), played.end(), [&](std::uint64_t id) { return indexOf(id) >= 0; });
+    m_positions[size_t(i)] = kept == played.end() ? -1 : indexOf(*kept);
     if (startup) m_startupStep = std::max(0, indexOf(startup)); // its step deleted: the first
-    if (m_positions[size_t(i)] >= int(steps.size())) m_positions[size_t(i)] = int(steps.size()) - 1;
     m_runs.erase(std::remove_if(m_runs.begin(), m_runs.end(), [&](const Run &r) { return r.sequenceId == owner && indexOf(r.target.runtimeId) < 0; }),
                  m_runs.end());
     for (Run &r : m_runs)

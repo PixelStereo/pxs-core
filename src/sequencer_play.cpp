@@ -149,9 +149,8 @@ double Sequencer::nextWake() const
     double next = std::numeric_limits<double>::infinity();
     for (const Run &r : m_runs) {
         if (!r.fired) next = std::min(next, r.preWait - r.elapsed);
-        else if (!r.pending.empty()) {
-            for (const auto &action : r.pending) next = std::min(next, action.first - r.elapsed);
-        } else if (r.tracking || r.trackPending) return 0;
+        else if (!r.pending.empty()) next = std::min(next, r.pending.front().first - r.elapsed);
+        else if (r.tracking || r.trackPending) return 0;
         else next = std::min(next, r.end() - r.elapsed);
     }
     return std::max(0.0, next);
@@ -270,8 +269,10 @@ void Sequencer::playAtOnce(const std::vector<Step> &steps)
 {
     for (const Step &st : steps) {
         if (!m_host.permits(st.control)) continue;
-        if (!st.actions.empty()) {
-            playAtOnce(st.actions);
+        if (!st.actions.empty()) { // as they would have gone: by their pre-waits
+            std::vector<Step> actions = st.actions;
+            std::stable_sort(actions.begin(), actions.end(), [](const Step &a, const Step &b) { return a.preWait < b.preWait; });
+            playAtOnce(actions);
             continue;
         }
         if (st.sequence) continue; // a jump does not start other sequences
@@ -404,29 +405,22 @@ void Sequencer::advance(double dt)
                     if (action.preWait > 0) r.pending.emplace_back(r.preWait + action.preWait, action);
                     else enqueue(r, action);
                 }
+                std::stable_sort(r.pending.begin(), r.pending.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
             } else if (r.tracking && r.pending.empty()) {
                 // Track the timeline's real remaining time while it runs, speed and loop edits included. Freeze the action's duration when
                 // playback ends: else elapsed + 0 is recomputed on every call and AutoFollow's post-wait deadline moves forever
                 const double remaining = timelineLeft(m_host, r.target);
-                if (remaining <= 0.0) {
-                    r.duration = std::max(r.fixedDuration, r.elapsed - r.preWait + r.trackedPost);
-                    r.tracking = false;
-                } else {
-                    r.duration = std::max(r.fixedDuration, std::max(0.0, r.elapsed - r.preWait) + remaining + r.trackedPost);
-                }
+                const double now = std::max(0.0, r.elapsed - r.preWait);
+                r.tracking = remaining > 0;
+                // Ended while an action of the group was still waiting: it is noticed only now
+                r.trackedEnd = r.tracking ? now + remaining : std::min(now, r.trackedEnd);
+                r.duration = std::max(r.fixedDuration, r.trackedEnd + r.trackedPost);
             }
-            if (!r.pending.empty()) { // a group's actions whose pre-wait is over
-                // Compact once, retaining the original order for simultaneous cues.
-                auto keep = r.pending.begin();
-                for (auto it = r.pending.begin(); it != r.pending.end(); ++it) {
-                    if (r.elapsed >= it->first) enqueue(r, std::move(it->second));
-                    else {
-                        if (keep != it) *keep = std::move(*it);
-                        ++keep;
-                    }
-                }
-                r.pending.erase(keep, r.pending.end());
-            }
+            // A group's actions whose pre-wait is over
+            const auto due =
+                std::find_if(r.pending.begin(), r.pending.end(), [&r](const auto &action) { return r.elapsed < action.first; });
+            for (auto it = r.pending.begin(); it != due; ++it) enqueue(r, std::move(it->second));
+            r.pending.erase(r.pending.begin(), due);
             const double at = r.continueAt();
             if (!r.fired || !r.pending.empty() || r.continued || at < 0 || r.elapsed < at) continue;
             r.continued = true;
@@ -486,7 +480,11 @@ void Sequencer::advance(double dt)
             applyStep(st);
         }
         for (Run &r : m_runs) // the Plays are issued: their steps follow the timelines from now on
-            if (r.trackPending) r.trackPending = false, r.tracking = true;
+            if (r.trackPending) {
+                r.trackPending = false;
+                r.tracking = true;
+                r.trackedEnd = std::max(0.0, r.elapsed - r.preWait) + timelineLeft(m_host, r.target);
+            }
         if (started.empty() && !called && !m_again) break;
         for (Run &x : started) {
             if (!valid(x)) continue;

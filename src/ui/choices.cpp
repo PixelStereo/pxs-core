@@ -127,7 +127,7 @@ bool ChoiceButtons::move(Point p, Modifiers m)
 {
     if (!movable(p, m.pointer)) return false;
     m_dragged = m_dragged || std::abs(p.y - m_pressY) > 8;
-    if (m_dragged) m_scroll = std::clamp(m_pressScroll + m_pressY - p.y, 0., contentHeight() - body(label).h);
+    if (m_dragged) m_scroll = std::clamp(m_pressScroll + m_pressY - p.y, 0., std::max(0., contentHeight() - body(label).h));
     return true;
 }
 

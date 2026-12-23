@@ -20,6 +20,12 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `tree::PresetLibrary::updateFromLive` with an `AnimationStore`: an address that is no longer animated loses the animation the preset had for it; the next recall started it again.
+- MIDI ports of the same name (two controllers of one model on macOS) are told apart: the second is "name 2". Each message of the first was heard twice and the second one was never heard, nor sent to.
+- `scenario::Graph::setRules`: a rule that an edit moved (one added or removed before it) keeps its launch that waits and its minimum interval; only a rule at the same place did.
+- `ui::Surface::tick`: a host that removes a control from its `onEdit` while a ball moves read freed memory.
+- `App::save` said true and wrote a file without its presets (or its interactions) when they were past 16 MB. They are written whatever their size, up to `App::kMaxProjectBytes` (256 MB) for the whole file; past it `save` answers false and leaves the file as it was. A project without "interactions" has none: those that were there stayed.
+- `sequence::Sequencer`: the actions of a group go in the order of their waits when time comes late (one long frame) or a jump plays them; the later ones could go first, and the state left was the wrong one. The post-wait of a group counts from the end of its timeline, not from its last action. Deleting the step last played keeps the playhead where it was: GO went back to the first cue.
 - `mdns::Browser` builds with GCC 12 again (Debian 12). A CI job builds with it.
 - `TimecodeRouter`: a sound card unplugged is let go, said missing, and opened again when it is back; LTC went on into nothing. `audio::Stream::connected`, `TimecodeRouter::AudioDevice::connected`.
 - `timecode::TimecodeRouter`: a MIDI port unplugged during a show is told, and opened again once it is plugged in; it stayed "Sending MTC" and silent. `TimecodeRouter::MidiPort::connected`, `midi::Output::connected`.
@@ -29,6 +35,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `controls::Hub`: the addresses that gave a wrong code are forgotten after a minute; the list grew for ever.
 - `sequence::Sequencer`: a recall that throws no longer stops time for every sequence.
 - `Tree`: an observer may remove the node it is told of (`changed`, `fire`, `setLocked`, `setLockedPaths`): the next ones read what was freed. They are not told of it any more. A handler that throws no longer leaves the tree writing for ever.
+- `ui::Number`: a step no decimal writes exactly (a third) shows 4 decimals, not 9.
 - `ui::Number`: a value typed with its unit and no space ("5%", "4s") is taken.
 - `sequence::groupTogether`: a group taken into a new one keeps the pre-wait and the description of its first action and the post-wait of its last one. They were lost, and the actions fired early.
 - `net::OscQueryClient` asks at most 8 things at once, the rest waits: a client that followed some 130 values or more opened a connection for each, the device refused some, and the client was lost (`failed`) without one value.

@@ -194,7 +194,11 @@ bool Surface::key(Key k, Modifiers m)
 bool Surface::tick(double seconds)
 {
     bool changed = false;
-    for (Control *c : m_controls) changed = c->tick(seconds) || changed;
+    for (std::size_t i = 0; i < m_controls.size();) {
+        Control *c = m_controls[i];
+        changed = c->tick(seconds) || changed;
+        if (i < m_controls.size() && m_controls[i] == c) ++i; // else its host took it off from its onEdit
+    }
     return changed;
 }
 

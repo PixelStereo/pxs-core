@@ -135,8 +135,9 @@ public:
     tree::PresetLibrary &library() { return m_library; }
     const tree::PresetLibrary &library() const { return m_library; }
 
-    // ---- the project: every value, animation, interaction and preset as JSON text, and back. All or nothing on load; a project from
-    // before the interactions were kept leaves those that are there.
+    // ---- the project: every value, animation, interaction and preset as JSON text, and back. All or nothing on load; it takes the place of
+    // everything (a project without interactions or presets has none).
+    static constexpr std::size_t kMaxProjectBytes = std::size_t{256} << 20; // of its text: a longer one is neither saved nor read
     std::string toJson() const;
     bool load(std::string_view json);
     // Standalone scalar projects. Native actions and custom nodes need the application's own declarations + open().
