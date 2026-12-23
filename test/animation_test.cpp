@@ -186,6 +186,14 @@ void roundTripKinds()
     const auto snap = animationSnapshotFromJson(snapshotToJson(anim));
     CHECK(snap.has_value() && snap->state == timeline::State::Playing && near(snap->clock, 1.5));
     CHECK(!animationSnapshotFromJson(toJson(anim))); // a definition is not a snapshot
+    // Rewound while it was paused: what is at the start is still to play, once the project is opened again too
+    anim.state = timeline::State::Paused;
+    anim.control(timeline::Action::Rewind);
+    const auto rewound = animationSnapshotFromJson(snapshotToJson(anim));
+    CHECK(anim.placed && rewound && rewound->placed);
+    anim.control(timeline::Action::Play);
+    const auto playing = animationSnapshotFromJson(snapshotToJson(anim));
+    CHECK(playing && !playing->placed);
 }
 
 void rejected()

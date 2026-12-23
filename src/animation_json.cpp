@@ -396,7 +396,8 @@ std::string snapshotToJson(const Animation &animation)
     const char *state = animation.state == timeline::State::Playing ? "playing"
                         : animation.state == timeline::State::Paused ? "paused" : "stopped";
     snapshot["transport"] = Json{{"state", state}, {"clock", animation.clock},
-                                 {"oscillator_offset", animation.oscillatorOffset}, {"reversed", animation.reversed}};
+                                 {"oscillator_offset", animation.oscillatorOffset}, {"reversed", animation.reversed},
+                                 {"placed", animation.placed}};
     return ij::dump(snapshot);
 }
 
@@ -415,6 +416,7 @@ std::optional<Animation> animationSnapshotFromJson(std::string_view json)
     a.clock = std::clamp(finite(number(transport, "clock", 0), 0), 0.0, std::isfinite(length) ? length : kMaxDuration * 100000);
     a.oscillatorOffset = finite(number(transport, "oscillator_offset", 0), 0);
     a.reversed = boolean(transport, "reversed", false);
+    a.placed = a.state == timeline::State::Paused && boolean(transport, "placed", false);
     return a;
 }
 
