@@ -20,6 +20,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `net::Announcer` asks for its name before it announces it (RFC 6762): two applications of one name, a show's main and backup machines, were one device that went back and forth between the two. The second is now "name (machine)". An application is found about a second after it starts.
+- `net::Announcer` and `net::Discovery` follow the network cards: started before the network was there, or a cable plugged later, they were neither found nor finding until the application was started again.
 - `filter`: a Damper with a short response or a strong damping went off to infinity; every setting its editor gives settles now. Hold lets a fade through as a fade, `a` seconds later, not as steps. An Envelope struck again more softly goes on from where it is. A stage switched off then on starts from the value of then, not from what it held (a Toggle keeps its side).
 - `animation::Player`: the keys at the place a Rewind or a Seek put a paused or stopped animation are played by the Play that follows (`timeline::Transport::placed`); they were skipped.
 - `tree::PresetLibrary::updateFromLive` with an `AnimationStore`: an address that is no longer animated loses the animation the preset had for it; the next recall started it again.

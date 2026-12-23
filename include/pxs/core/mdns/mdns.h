@@ -46,12 +46,22 @@ inline std::vector<std::string> parseQuestions(const Bytes &p, std::size_t *end 
 // system's own name: that one is answered by it)
 std::string hostLabel(std::string_view localHostName);
 
-// What announces: answers the queries that concern it
+// What announces: answers the queries that concern it. Its name is its own on the network (RFC 6762, sections 8 and 9): it is asked for
+// before it is announced (probe), and the one who comes second takes another (rename)
 class Responder {
 public:
     Responder() = default;
-    Responder(std::string instance, std::string host, std::vector<Service> services)
-        : m_instance(std::move(instance)), m_host(std::move(host)), m_services(std::move(services)) {}
+    Responder(std::string instance, std::string host, std::vector<Service> services);
+
+    const std::string &instance() const { return m_instance; }
+    // "Is this name taken?", with what this one would answer
+    Bytes probe() const;
+    // An answer that gives this name to another service (a goodbye is none)
+    bool contradicted(const std::uint8_t *packet, std::size_t size) const;
+    // Another one asks for this name at the same moment, and goes first
+    bool yields(const std::uint8_t *packet, std::size_t size) const;
+    // "Show control", then "Show control (studio-mac)", then "Show control (studio-mac) 2"…
+    void rename();
 
     Bytes announcement(const std::vector<std::uint32_t> &addresses, std::uint32_t ttl = 120) const
     {
@@ -71,9 +81,11 @@ public:
     static constexpr std::int64_t kLegacyIntervalMs = 100;
 
 private:
-    std::string m_instance, m_host;
+    std::string m_name, m_instance, m_host; // the name asked for, the one it has
+    int m_renamed = 0;
     std::vector<Service> m_services;
     std::optional<std::int64_t> m_lastAnswerMs, m_lastLegacyMs;
+    std::string fullName(const Service &service) const; // in lower case
     bool asked(const std::uint8_t *packet, std::size_t size, std::size_t *questionEnd) const;
 };
 

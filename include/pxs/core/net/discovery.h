@@ -18,6 +18,8 @@ std::uint32_t broadcastAddress(std::uint32_t local);
 
 using Log = std::function<void(const std::string &)>;
 
+// Its name is asked for before it is announced, about a second: when another service of the network has it, it is announced as "name
+// (machine)". Asked for and announced again when a network card comes or goes
 class Announcer {
 public:
     explicit Announcer(Loop &loop);
@@ -32,6 +34,7 @@ private:
     std::unique_ptr<State> m_state;
 };
 
+// Asks again at once when a network card comes or goes
 class Discovery {
 public:
     explicit Discovery(Loop &loop);

@@ -13,6 +13,18 @@ constexpr std::size_t kMaxNameChars = 255; // what DNS allows
 constexpr int kMaxJumps = 16;
 constexpr int kMaxQuestions = 64;
 constexpr std::size_t kMaxRecords = 256;
+constexpr std::size_t kMaxLabel = 63;
+constexpr std::string_view kHostPrefix = "pxs-";
+
+std::vector<Record> parseRecords(const std::uint8_t *p, std::size_t size);
+
+// A name and what is added to it as one label, the name cut (between two characters) when both do not fit
+std::string fitted(const std::string &name, const std::string &added)
+{
+    std::size_t n = std::min(name.size(), kMaxLabel - std::min(kMaxLabel, added.size()));
+    while (n > 0 && n < name.size() && (static_cast<unsigned char>(name[n]) & 0xC0U) == 0x80U) --n;
+    return name.substr(0, n) + added;
+}
 
 void put16(Bytes &b, std::uint16_t v)
 {
@@ -31,7 +43,7 @@ std::uint32_t u32(const std::uint8_t *p) { return (std::uint32_t(u16(p)) << 16) 
 
 void appendLabel(Bytes &b, std::string_view label)
 {
-    const std::size_t n = std::min<std::size_t>(label.size(), 63);
+    const std::size_t n = std::min(label.size(), kMaxLabel);
     b.push_back(std::uint8_t(n));
     b.insert(b.end(), label.begin(), label.begin() + std::ptrdiff_t(n));
 }
@@ -98,6 +110,21 @@ Bytes encodeName(std::string_view dottedName)
     return out;
 }
 
+namespace {
+
+// What an SRV record says: where a service is
+Bytes serviceData(std::uint16_t port, const std::string &host)
+{
+    Bytes data;
+    put16(data, 0); // priority
+    put16(data, 0); // weight
+    put16(data, port);
+    detail::append(data, encodeName(host + ".local"));
+    return data;
+}
+
+} // namespace
+
 Bytes buildResponse(const std::string &instance, const std::string &host, const std::vector<Service> &services,
                     const std::vector<std::uint32_t> &addresses, std::uint32_t ttl)
 {
@@ -112,12 +139,7 @@ Bytes buildResponse(const std::string &instance, const std::string &host, const 
         detail::append(full, type);
 
         putRecord(records, type, TypePTR, ClassIN, ttl, full); // service type -> instance
-        Bytes srv;
-        put16(srv, 0); // priority
-        put16(srv, 0); // weight
-        put16(srv, s.port);
-        detail::append(srv, hostName);
-        putRecord(records, full, TypeSRV, ClassIN | CacheFlush, ttl, srv);
+        putRecord(records, full, TypeSRV, ClassIN | CacheFlush, ttl, serviceData(s.port, host));
         putRecord(records, full, TypeTXT, ClassIN | CacheFlush, ttl, Bytes(1, 0)); // empty TXT
         count = std::uint16_t(count + 3);
     }
@@ -137,6 +159,61 @@ Bytes buildResponse(const std::string &instance, const std::string &host, const 
     put16(packet, 0);
     detail::append(packet, records);
     return packet;
+}
+
+Responder::Responder(std::string instance, std::string host, std::vector<Service> services)
+    : m_name(std::move(instance)), m_instance(fitted(m_name, {})), m_host(std::move(host)), m_services(std::move(services))
+{
+}
+
+std::string Responder::fullName(const Service &service) const { return detail::asciiLower(m_instance + '.' + service.type) + ".local"; }
+
+void Responder::rename()
+{
+    const std::string machine = m_host.rfind(kHostPrefix, 0) == 0 ? m_host.substr(kHostPrefix.size()) : m_host;
+    const bool said = detail::asciiLower(m_name).find(machine) != std::string::npos; // the application's own name has the machine's
+    const int number = ++m_renamed + (said ? 1 : 0);
+    m_instance = fitted(m_name, (said ? std::string() : " (" + machine + ")") + (number > 1 ? ' ' + std::to_string(number) : std::string()));
+}
+
+Bytes Responder::probe() const
+{
+    Bytes packet, questions, proposed;
+    for (const Service &s : m_services) {
+        Bytes full;
+        appendLabel(full, m_instance);
+        detail::append(full, encodeName(s.type + ".local"));
+        detail::append(questions, full);
+        put16(questions, TypeANY);
+        put16(questions, ClassIN); // answered to the group: a unicast answer would reach one only of those that share the port
+        putRecord(proposed, full, TypeSRV, ClassIN, 120, serviceData(s.port, m_host));
+    }
+    const auto count = std::uint16_t(m_services.size());
+    for (const std::uint16_t field : {std::uint16_t(0), std::uint16_t(0), count, std::uint16_t(0), count, std::uint16_t(0)}) put16(packet, field);
+    detail::append(packet, questions);
+    detail::append(packet, proposed);
+    return packet;
+}
+
+bool Responder::contradicted(const std::uint8_t *packet, std::size_t size) const
+{
+    const std::string host = detail::asciiLower(m_host) + ".local";
+    for (const Record &r : parseResponse(packet, size))
+        if (r.type == TypeSRV && r.ttl > 0)
+            for (const Service &s : m_services)
+                if (detail::asciiLower(r.name) == fullName(s) && (r.port != s.port || detail::asciiLower(r.target) != host)) return true;
+    return false;
+}
+
+bool Responder::yields(const std::uint8_t *packet, std::size_t size) const
+{
+    if (size < 12 || (packet[2] & 0x80)) return false; // an answer
+    const std::vector<Record> proposed = parseRecords(packet, size);
+    for (const Service &s : m_services)
+        for (const Record &r : proposed)
+            if (r.type == TypeSRV && detail::asciiLower(r.name) == fullName(s)) // the larger record goes first; the first service decides for all
+                return std::pair(r.port, encodeName(r.target)) > std::pair(s.port, encodeName(m_host + ".local"));
+    return false;
 }
 
 std::vector<std::string> parseQuestions(const std::uint8_t *p, std::size_t size, std::size_t *end)
@@ -163,7 +240,7 @@ std::string hostLabel(std::string_view localHostName)
     if (endsWith(h, ".local")) h.resize(h.size() - 6);
     h.erase(std::remove_if(h.begin(), h.end(), [](char c) { return !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'); }), h.end());
     if (h.empty()) h = "host";
-    return "pxs-" + h.substr(0, 40);
+    return std::string(kHostPrefix) + h.substr(0, 40);
 }
 
 bool Responder::asked(const std::uint8_t *packet, std::size_t size, std::size_t *questionEnd) const
@@ -172,10 +249,8 @@ bool Responder::asked(const std::uint8_t *packet, std::size_t size, std::size_t 
     const std::string host = detail::asciiLower(m_host) + ".local";
     for (const std::string &name : parseQuestions(packet, size, questionEnd)) {
         if (name == host) return true;
-        for (const Service &s : m_services) {
-            const std::string type = detail::asciiLower(s.type) + ".local";
-            if (name == type || name == detail::asciiLower(m_instance) + '.' + type) return true;
-        }
+        for (const Service &s : m_services)
+            if (name == detail::asciiLower(s.type) + ".local" || name == fullName(s)) return true;
     }
     return false;
 }
@@ -214,8 +289,15 @@ std::optional<Responder::Answer> Responder::answer(const std::uint8_t *packet, s
 
 std::vector<Record> parseResponse(const std::uint8_t *p, std::size_t size)
 {
+    return size < 12 || !(p[2] & 0x80) ? std::vector<Record>{} : parseRecords(p, size); // only the answers
+}
+
+namespace {
+
+// The records of a packet of 12 bytes or more, a query's (what a probe proposes) as an answer's
+std::vector<Record> parseRecords(const std::uint8_t *p, std::size_t size)
+{
     std::vector<Record> out;
-    if (size < 12 || !(p[2] & 0x80)) return out; // only the answers
     const int questions = u16(p + 4);
     const int records = u16(p + 6) + u16(p + 8) + u16(p + 10);
     if (questions > kMaxQuestions) return out;
@@ -252,6 +334,8 @@ std::vector<Record> parseResponse(const std::uint8_t *p, std::size_t size)
     }
     return out;
 }
+
+} // namespace
 
 Bytes buildQuery(const std::string &serviceType, std::uint16_t id)
 {

@@ -317,7 +317,7 @@ if(PXS_CORE_BUILD_NET)
     pxs_core_module(net
         SOURCES src/net/loop.cpp src/net/server.cpp src/net/client.cpp src/net/discovery.cpp src/net/udp.cpp
         HEADERS include/pxs/core/net/loop.h include/pxs/core/net/server.h include/pxs/core/net/client.h
-                include/pxs/core/net/discovery.h include/pxs/core/net/udp.h src/net/socket.h)
+                include/pxs/core/net/discovery.h include/pxs/core/net/udp.h src/net/interfaces.h src/net/socket.h)
     find_package(Threads REQUIRED)
     target_link_libraries(pxs_core_net PUBLIC pxs-core::oscquery pxs-core::mdns Threads::Threads)
     if(WIN32)

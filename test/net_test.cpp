@@ -8,12 +8,14 @@
 #include <pxs/core/tree/model.h>
 
 #include "check.h"
+#include "net/interfaces.h"
 
 #include <atomic>
 #include <barrier>
 #include <chrono>
 #include <cstring>
 #include <cerrno>
+#include <map>
 #include <string>
 #include <vector>
 #include <random>
@@ -170,6 +172,53 @@ static void announceAndDiscover()
     CHECK_EQ(port, 4321);
     announcer.stop();
     CHECK(loop.runUntil([&] { return lost; }, 3000));
+}
+
+// Two of one name (a show's main and backup machines): the second takes another name, and both are found
+static void twoOfOneName()
+{
+    net::Loop loop;
+    const std::string name = "pxs-twin-" + std::to_string(std::random_device{}());
+    std::map<std::string, std::uint16_t> ports;
+    net::Discovery discovery(loop);
+    int told = 0;
+    discovery.found = [&](const mdns::Device &d) {
+        if (d.name.rfind(name, 0) != 0) return;
+        ++told;
+        ports[d.name] = d.port;
+    };
+    CHECK(discovery.start());
+    net::Announcer first(loop), second(loop);
+    CHECK(first.start(name, {{"_oscjson._tcp", 4321}}) && second.start(name, {{"_oscjson._tcp", 4322}}));
+    CHECK(loop.runUntil([&] { return ports.size() == 2; }, 10000));
+    loop.runUntil([] { return false; }, 1500); // neither goes back and forth
+    CHECK_EQ(told, 2);
+    CHECK_EQ(ports.count(name), 1u);
+    CHECK(ports.size() == 2 && ports.begin()->second != ports.rbegin()->second);
+}
+
+// Started before the network is there: announced and found once it is
+static void aNetworkThatComesLater()
+{
+    static bool up = false;
+    static const net::InterfaceList real = net::listInterfaces;
+    net::listInterfaces = [](bool multicastOnly) { return up ? real(multicastOnly) : std::vector<net::Interface>{}; };
+    {
+        net::Loop loop;
+        const std::string name = "pxs-late-" + std::to_string(std::random_device{}());
+        int found = 0;
+        net::Discovery discovery(loop);
+        discovery.found = [&](const mdns::Device &d) { found += d.name == name; };
+        net::Announcer announcer(loop);
+        int complaints = 0;
+        discovery.log = announcer.log = [&](const std::string &s) { complaints += s.find("cannot") != std::string::npos; };
+        CHECK(discovery.start() && announcer.start(name, {{"_oscjson._tcp", 4321}}));
+        CHECK(!loop.runUntil([&] { return found > 0; }, 2500));
+        up = true;
+        CHECK(loop.runUntil([&] { return found > 0; }, 10000));
+        CHECK(found == 1 && complaints == 0);
+    }
+    net::listInterfaces = real;
 }
 
 static void queuedWritesRunOnTheOwner()
@@ -687,5 +736,7 @@ int main(int argc, char **argv)
 #endif
     serveAndConsume();
     announceAndDiscover();
+    twoOfOneName();
+    aNetworkThatComesLater();
     return pxs_test::finish("net");
 }
