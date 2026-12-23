@@ -72,7 +72,7 @@ struct Gallery {
         }
         for (const auto &c : current().controls) c->paint(theme, list);
         if (page == 0) {
-            const char *help[] = {"Drag: change   Shift: fine", "Alt + drag: spread",     "Double-click: reset",
+            const char *help[] = {"Alt + Shift: fine   Shift: fast", "Alt + drag: spread",     "Double-click: reset",
                                   "Click a value: type it",     "Escape: cancel   Tab: next", "T theme   D disabled",
                                   "R read-only   E live source", "1 to 4: pages"};
             for (int i = 0; i < 8; ++i)
