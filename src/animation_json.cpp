@@ -2,6 +2,7 @@
 // is not of its type gives the default, every clamp kept) and bounded (kMax… of animation.h and interaction.h). A track that is not
 // interpolated says so ("interpolate": false) and keeps its keys as any track does.
 #include "interaction_json.h"
+#include "detail/base64.h"
 #include "json_read.h"
 
 #include <pxs/core/animation/animation.h>
@@ -41,23 +42,7 @@ template <std::size_t N> int keyIndex(const char *const (&keys)[N], const std::s
     return fallback;
 }
 
-// ---- base64 (RFC 4648, with padding) for a blob argument
-
-std::string base64Encode(const Blob &data)
-{
-    static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    out.reserve((data.size() + 2) / 3 * 4);
-    for (std::size_t i = 0; i < data.size(); i += 3) {
-        const std::size_t n = std::min<std::size_t>(3, data.size() - i);
-        const std::uint32_t v = (std::uint32_t(data[i]) << 16) | (n > 1 ? std::uint32_t(data[i + 1]) << 8 : 0u) | (n > 2 ? std::uint32_t(data[i + 2]) : 0u);
-        out += alphabet[(v >> 18) & 63];
-        out += alphabet[(v >> 12) & 63];
-        out += n > 1 ? alphabet[(v >> 6) & 63] : '=';
-        out += n > 2 ? alphabet[v & 63] : '=';
-    }
-    return out;
-}
+// ---- a blob argument, in base64
 
 // What is there of it (QByteArray::fromBase64 stops at what it cannot read); false: past the limit
 bool base64Decode(const std::string &s, Blob *out)
@@ -102,7 +87,7 @@ Json argsJson(const std::vector<Value> &args)
         else if (const auto *f = a.get<float>()) out.push_back(Json::array({"f", double(*f)}));
         else if (const auto *d = a.get<double>()) out.push_back(Json::array({"d", *d}));
         else if (const auto *s = a.get<std::string>()) out.push_back(Json::array({"s", *s}));
-        else if (const auto *blob = a.get<Blob>()) out.push_back(Json::array({"b", base64Encode(*blob)}));
+        else if (const auto *blob = a.get<Blob>()) out.push_back(Json::array({"b", detail::base64(blob->data(), blob->size())}));
         else if (const auto *v2 = a.get<Vec2>()) floats(*v2);
         else if (const auto *v3 = a.get<Vec3>()) floats(*v3);
         else if (const auto *v4 = a.get<Vec4>()) floats(*v4);
