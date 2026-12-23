@@ -123,6 +123,27 @@ void smoothing()
     CHECK(near(last, 1, 1e-3)); // settled after three seconds
 }
 
+// Every setting its editor gives, at every frame rate: it settles, and never goes past twice the way
+void damperRange()
+{
+    const Setting response = setting(Kind::Damper, 0), damping = setting(Kind::Damper, 1);
+    double highest = 0, furthest = 0;
+    for (const double dt : {1 / 120., 1 / 60., 1 / 25., 0.25})
+        for (const double a : {response.min, 0.025, 0.05, 0.2, response.max})
+            for (const double b : {damping.min, 0.4, 1.0, damping.max}) {
+                Stage s = Stage::made(Kind::Damper);
+                s.a = a;
+                s.b = b;
+                Chain c;
+                feed(c, {s}, 0, dt);
+                double y = 0;
+                for (double t = 0; t < 40 * a / std::min(b, 1.0); t += dt) highest = std::max(highest, std::abs(y = feed(c, {s}, 1, dt)));
+                furthest = std::max(furthest, std::abs(y - 1));
+            }
+    CHECK(highest <= 2.0);
+    CHECK(furthest < 0.05);
+}
+
 void timing()
 {
     Chain dl;
@@ -141,6 +162,14 @@ void timing()
     CHECK_EQ(feed(h, held, 0, 0.2), 1.0); // a fall waits
     CHECK_EQ(feed(h, held, 0, 0.2), 1.0);
     CHECK_EQ(feed(h, held, 0, 0.2), 0.0); // then follows
+    // A fade stays a fade, each value for half a second after the last time it was there; a dip shorter than that does not show
+    Chain fade;
+    feed(fade, held, 1, 0.1);
+    for (int i = 1; i <= 20; ++i) CHECK(near(feed(fade, held, 1 - 0.05 * i, 0.1), std::min(1.0, 1 - 0.05 * (i - 4)), 1e-9));
+    feed(fade, held, 1, 0.1);
+    for (int i = 0; i < 4; ++i) CHECK_EQ(feed(fade, held, 0.3, 0.1), 1.0);
+    CHECK_EQ(feed(fade, held, 1, 0.1), 1.0);
+    for (int i = 0; i < 4; ++i) CHECK_EQ(feed(fade, held, 0.3, 0.1), 1.0); // counted from the last time it was up
     Chain db;
     const std::vector<Stage> settle{Stage::made(Kind::Debounce)}; // 0.1 s
     CHECK_EQ(feed(db, settle, 0, 0.05), 0.0);
@@ -181,6 +210,17 @@ void triggers()
     double last = 1;
     for (int i = 0; i < 100; ++i) last = feed(e, env, 0.8, 0.01);
     CHECK_EQ(last, 0.0); // a sustain of 0: a pulse that ends by itself
+    // Struck again, softer, before it is over: it goes on from where it is, down to the new level
+    Stage held = Stage::made(Kind::Envelope);
+    held.c = held.d = 1; // sustain, release
+    Chain again;
+    for (int i = 0; i < 10; ++i) feed(again, {held}, 1, 0.01);
+    double before = 0;
+    for (int i = 0; i < 5; ++i) before = feed(again, {held}, 0, 0.01);
+    const double after = feed(again, {held}, 0.2, 0.01);
+    CHECK(before > 0.7 && after < before && after > before - 0.1);
+    for (int i = 0; i < 100; ++i) last = feed(again, {held}, 0.2, 0.01);
+    CHECK(near(last, 0.2));
 }
 
 void physicsFilter()
@@ -252,6 +292,16 @@ void chains()
     CHECK_EQ(c.stageOutputs()[0], 0.8);
     CHECK(c.output() == 0.4);
     CHECK(c.level() == 0.8);
+    // Off then on again: it starts from the value of then, not from what it held
+    for (const Kind kind : {Kind::Average, Kind::WeightedAverage, Kind::Delay, Kind::Hold, Kind::Damper}) {
+        Chain back;
+        Stage stage = Stage::made(kind);
+        feed(back, {stage}, 0.9);
+        stage.enabled = false;
+        for (int i = 0; i < 100; ++i) feed(back, {stage}, 0.2, 0.1);
+        stage.enabled = true;
+        CHECK_EQ(feed(back, {stage}, 0.2), 0.2);
+    }
     // Another kind of filter in a place: its state made again
     Chain k;
     CHECK_EQ(feed(k, {Stage::made(Kind::Toggle)}, 1), 1.0);
@@ -278,6 +328,7 @@ int main()
     nothingYet();
     shapes();
     smoothing();
+    damperRange();
     timing();
     triggers();
     physicsFilter();
