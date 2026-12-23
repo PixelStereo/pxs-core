@@ -1060,6 +1060,35 @@ class PxsBindings {
         )
       >();
 
+  /// Whether a WebSocket asked for with this Origin header may be opened (answer 403 otherwise): 1 without one (NULL or "", a native client), for a
+  /// page of this machine (localhost, a loopback address) or of one of its `own` addresses, as text; 0 for any other page, a rebound name included.
+  int pxs_oscquery_origin_allowed(
+    ffi.Pointer<ffi.Char> origin,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> own,
+    int count,
+  ) {
+    return _pxs_oscquery_origin_allowed(origin, own, count);
+  }
+
+  late final _pxs_oscquery_origin_allowedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Size,
+          )
+        >
+      >('pxs_oscquery_origin_allowed');
+  late final _pxs_oscquery_origin_allowed = _pxs_oscquery_origin_allowedPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          int,
+        )
+      >();
+
   void pxs_physics_clamp(ffi.Pointer<pxs_physics> settings) {
     return _pxs_physics_clamp(settings);
   }
@@ -1084,7 +1113,8 @@ class PxsBindings {
 
   /// One step of `dt` seconds of `count` numbers, each in the 0..1 of its range: `pos` and `vel` are moved in place towards `target`. `held`:
   /// the hand is on the control; `hand` (NULL: all of them) says which numbers it holds. Number i moves by each[i], by the last one when
-  /// there are fewer. 1 while something still moves, 0 when all is still, or a status.
+  /// there are fewer, held within its range as pxs_physics_clamp does. 1 while something still moves, 0 when all is still, or a status:
+  /// PXS_ERR_ARGUMENT, nothing moved, for a number or a `dt` that is not finite, or a negative `dt`.
   int pxs_physics_step(
     ffi.Pointer<ffi.Double> pos,
     ffi.Pointer<ffi.Double> vel,
@@ -1987,6 +2017,19 @@ class PxsBindings {
       >('pxs_ui_remove');
   late final _pxs_ui_remove = _pxs_ui_removePtr
       .asFunction<int Function(ffi.Pointer<pxs_ui>, int)>();
+
+  int pxs_ui_secondary(ffi.Pointer<pxs_ui> ui, double x, double y) {
+    return _pxs_ui_secondary(ui, x, y);
+  }
+
+  late final _pxs_ui_secondaryPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Double, ffi.Double)
+        >
+      >('pxs_ui_secondary');
+  late final _pxs_ui_secondary = _pxs_ui_secondaryPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, double, double)>();
 
   int pxs_ui_set_accent(ffi.Pointer<pxs_ui> ui, int control, int color) {
     return _pxs_ui_set_accent(ui, control, color);

@@ -76,6 +76,20 @@ static void addressesAge()
         browser.handle(p.data(), p.size(), 1000000 + i * 1000);
     }
     CHECK_EQ(says(0xC0A80114, 9000000), 0xC0A80114u);
+    // Nor do names said by a pointer alone, whose service record never comes
+    browser.clear();
+    for (int i = 0; i < 2000; ++i) {
+        Bytes p = {0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0};
+        const Bytes type = encodeName("_oscjson._tcp.local");
+        const Bytes target = encodeName("ghost" + std::to_string(i) + "._oscjson._tcp.local");
+        p.insert(p.end(), type.begin(), type.end());
+        const std::uint8_t fixed[] = {0, TypePTR, 0, 1, 0, 0, 0, 1, 0, std::uint8_t(target.size())}; // TTL 1 s
+        p.insert(p.end(), std::begin(fixed), std::end(fixed));
+        p.insert(p.end(), target.begin(), target.end());
+        browser.handle(p.data(), p.size(), 10000000 + i);
+    }
+    browser.expire(20000000); // as a discovery does every second
+    CHECK_EQ(says(0xC0A80114, 20000000), 0xC0A80114u);
 }
 
 static void hostile()

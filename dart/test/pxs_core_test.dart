@@ -134,6 +134,14 @@ void main() {
       expect((root['CONTENTS'] as Map).keys, containsAll(['mix', 'osc', 'show', 'detect']));
     });
 
+    test('a page of another machine opens no WebSocket', () {
+      expect(PxsTree.oscQueryOriginAllowed(null), isTrue);
+      expect(PxsTree.oscQueryOriginAllowed('http://127.0.0.1:8080'), isTrue);
+      expect(PxsTree.oscQueryOriginAllowed('http://10.0.0.4', ownAddresses: ['10.0.0.3', '10.0.0.4']), isTrue);
+      expect(PxsTree.oscQueryOriginAllowed('http://10.0.0.4'), isFalse);
+      expect(PxsTree.oscQueryOriginAllowed('https://example.com'), isFalse);
+    });
+
     test('presets and locks', () {
       final preset = tree.presetCapture('Intro');
       expect(jsonDecode(preset)['name'], 'Intro');
@@ -433,6 +441,31 @@ void main() {
 
   test('the WebSocket handshake of RFC 6455', () {
     expect(WebSocket.acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
+  });
+
+  for (final how in ['an OSCQuery answer', 'a capture']) {
+    test('a tree disposed from a getter during $how is freed once it is over', () {
+      final tree = PxsTree();
+      tree.addParameter('/a', ParameterType.float, set: (_) {}, get: () {
+        tree.dispose();
+        return 0.5;
+      });
+      tree.addParameter('/b', ParameterType.float, set: (_) {}, get: () => 0.25);
+      final said = how == 'a capture' ? tree.presetCapture('p') : tree.oscQueryAnswer('GET', '/').body!;
+      expect(said, contains('0.25'));
+      expect(() => tree.changed('/b'), throwsStateError);
+    });
+  }
+
+  test('a text read, removed and added again is the new one', () {
+    final tree = PxsTree();
+    addTearDown(tree.dispose);
+    for (final text in ['one', 'two']) {
+      tree.addParameter('/t', ParameterType.text, get: () => text, set: (_) {});
+      expect(tree.oscQueryAnswer('GET', '/t?VALUE').body, contains(text));
+      expect(tree.oscQueryAnswer('GET', '/t?VALUE').body, contains(text));
+      expect(tree.remove('/t'), isTrue);
+    }
   });
 }
 
