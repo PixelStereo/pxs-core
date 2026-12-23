@@ -5,6 +5,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- Art-Net's timecode (ArtTimeCode): `timecode::artnet` reads and writes it, a Timecode device may be patched on a DMX endpoint to receive it, and `pxs-timecode-server --artnet-in 6454` follows it.
 - `dmx::Sources` follows sACN's universe synchronization: the levels of a source that synchronizes its universes wait for its Sync packet and change together (`synchronize`, `syncUniverses`, `dmx::Sync`). `dmx::decode` refused those levels: the source was not heard at all.
 - `ui::setDecimalSeparator`: the shared widgets write numbers with the mark the host asks for ('.' or ',').
 - `device::Inputs` (`device/inputs.h`): which address of which device a received OSC, MIDI or DMX message is for, and its value there. It was pxs-qt's.

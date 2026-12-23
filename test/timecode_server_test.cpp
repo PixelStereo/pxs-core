@@ -103,11 +103,41 @@ void sendsAndFollowsMtc()
     CHECK_EQ(slave.timecode().text().substr(0, 6), "02:00:");
 }
 
+// A console's time, from the network to what a client of the server reads
+void followsArtNet()
+{
+    Time time;
+    Timecode::Settings follows;
+    follows.now = time.now();
+    net::Loop loop;
+    net::UdpSocket console(loop);
+    CHECK(console.open({}));
+    follows.artnetIn = console.local().port; // a port that is free once this one is closed
+    console.close();
+    TimecodeServer server("Follower", local(), follows);
+    std::string error;
+    CHECK(server.timecode().openPorts(&error) && server.app().start());
+    CHECK(server.app().tree().write("/timecode/run", {Value(true)}) == tree::WriteResult::Rejected);
+    CHECK(console.open({}));
+    const auto say = [&](const char *at, int stream) {
+        CHECK(console.send(tc::artnet::encode({*tc::Timecode::parse(at, tc::TcRate::Fps30), stream}), {0x7F000001, follows.artnetIn}));
+    };
+    Client client(server.app());
+    client.listen("/timecode");
+    say("09:09:09:09", 3); // another stream than the master
+    say("10:20:30:12", 0);
+    CHECK(client.until([&] { return client.value("/timecode") == Value("10:20:30:12"); }));
+    CHECK(server.timecode().clock().shown().running);
+    time.pass(1); // the console stopped: it holds
+    CHECK(!server.timecode().clock().shown().running && !server.timecode().clock().sent());
+}
+
 } // namespace
 
 int main()
 {
     isReadAndDriven();
+    followsArtNet();
     sendsAndFollowsMtc();
     return finish("timecode_server");
 }

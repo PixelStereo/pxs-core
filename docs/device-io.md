@@ -19,7 +19,7 @@ both sends and receives, so the direction belongs to the patch, not to the endpo
 - **Patch**: `endpoint`, `direction` (`in` or `out`), and where it sits on the endpoint:
   - `dmx`: `universe`, `start`
   - `audio`: `channel` (1 is the first channel of the audio device)
-  - `osc`, `midi`, `oscquery`, `timecode` on `midi`: none
+  - `osc`, `midi`, `oscquery`, `timecode` on `midi` or `dmx`: none
 
 ## What may be patched together
 
@@ -34,6 +34,7 @@ both sends and receives, so the direction belongs to the patch, not to the endpo
 | midi      | midi       | out, in     | notes and controls sent, or received      |
 | timecode  | midi       | out, in     | MTC sent, or read                         |
 | timecode  | audio      | out, in     | LTC sent, or decoded                      |
+| timecode  | dmx        | in          | Art-Net timecode (ArtTimeCode) read       |
 
 `Registry::patchProblem(device)` reads this table. `validate()`, the Devices UI and the combo boxes read it too. Nothing else decides what can
 be patched.
