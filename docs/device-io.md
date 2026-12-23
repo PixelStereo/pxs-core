@@ -54,4 +54,7 @@ Two decisions about a device that were each application's are made here, over a 
   direction on an endpoint that is there. Muting a kind stops that kind (a device of it, or an endpoint of it); `Refusal` says why a value goes
   nowhere. `SoundingNotes` keeps the MIDI notes started and not ended, so that a muted or lost port can be told to end them.
 
+- **Inputs** (`device/inputs.h`). `Inputs` says what a received message is for: `receiveOsc` (by UDP port), `receiveMidi` (by endpoint; it joins the
+  halves of a fine control change), `receiveDmx` (by universe). `received` gives the device, the path and the value in native units; `value` the last one.
+
 What is opened (sockets, MIDI ports, audio) and what is shown stay the platform's.
