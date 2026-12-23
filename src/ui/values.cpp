@@ -1,5 +1,6 @@
 #include <pxs/ui/values.h>
 
+#include "arrows.h"
 #include "look.h"
 
 #include <algorithm>
@@ -7,22 +8,6 @@
 
 namespace pxs::ui {
 namespace {
-
-// The arrows move by 2 % of the travel (Shift: ten times more, Alt+Shift: ten times less), and at least by one step
-void nudge(Number &n, int direction, double speed)
-{
-    const double before = n.value();
-    if (n.whole && n.step <= 0)
-        n.edit(before + direction);
-    else if (!n.edit(n.fromTravel(n.toTravel(before) + direction * 0.02 * speed)))
-        n.edit(before + direction * (n.step > 0 ? n.step : std::pow(10., -n.decimals)));
-}
-
-int arrow(Key k)
-{
-    if (k == Key::Up || k == Key::Right) return 1;
-    return k == Key::Down || k == Key::Left ? -1 : 0;
-}
 
 // ASCII, the accented letters of Latin-1 and the oe ligature, in UTF-8; other letters stay as they are
 void capitals(std::string &s)
@@ -98,12 +83,12 @@ bool Fader::doubleClick(Point p, Modifiers)
 bool Fader::key(Key k, Modifiers m)
 {
     if (k == Key::Escape) return cancel();
-    if (isEditing() || !editable() || (!arrow(k) && k != Key::Reset)) return false;
+    if (isEditing() || !editable() || (!direction(k) && k != Key::Reset)) return false;
     instant([&] {
         if (k == Key::Reset)
             value.edit(value.defaultValue);
         else
-            nudge(value, arrow(k), m.speed());
+            nudge(value, direction(k), m.speed());
     });
     return true;
 }
@@ -235,8 +220,8 @@ bool Stepper::tick(double dt)
 bool Stepper::key(Key k, Modifiers)
 {
     if (k == Key::Escape) return cancel();
-    if (isEditing() || !editable() || (!arrow(k) && k != Key::Reset)) return false;
-    instant([&] { value.edit(k == Key::Reset ? value.defaultValue : value.value() + arrow(k) * stepSize()); });
+    if (isEditing() || !editable() || (!direction(k) && k != Key::Reset)) return false;
+    instant([&] { value.edit(k == Key::Reset ? value.defaultValue : value.value() + direction(k) * stepSize()); });
     return true;
 }
 

@@ -210,6 +210,22 @@ static void hostile()
         audio.push(samples, 64);
         if (const auto read = audio.take()) CHECK(read->valid());
     }
+    // The noise over, the signal that follows is read: what was measured on the noise does not stick
+    for (const auto rate : {TcRate::Fps24, TcRate::Fps25, TcRate::Fps30}) {
+        for (const int sampleRate : {44100, 48000, 96000}) {
+            ltc::Decoder decoder(sampleRate);
+            std::vector<float> samples(20000);
+            for (float &s : samples) s = (random() & 1) ? 0.5f : -0.5f;
+            decoder.push(samples.data(), samples.size());
+            ltc::Encoder encoder(sampleRate);
+            samples.clear();
+            for (int f = 0; f < 20; ++f) encoder.frame(Timecode{1, 2, 3, f, rate}, samples);
+            decoder.take();
+            decoder.push(samples.data(), samples.size());
+            const auto read = decoder.take();
+            CHECK(read && read->h == 1 && read->m == 2 && read->s == 3 && read->f >= 10 && read->rate == rate);
+        }
+    }
 }
 
 int main()

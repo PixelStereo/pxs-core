@@ -4,6 +4,7 @@
 #include <pxs/core/controls/motion.h>
 #include <pxs/core/websocket/frame.h>
 
+#include "detail/text.h"
 #include "controls_text.h"
 #include "detail/http_head.h"
 #include "json_bounded.h"
@@ -62,30 +63,6 @@ bool sameBytes(const std::string &a, const std::string &b)
     return diff == 0;
 }
 
-int hexValue(char ch)
-{
-    if (ch >= '0' && ch <= '9') return ch - '0';
-    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
-    return -1;
-}
-
-std::string percentDecode(std::string_view s)
-{
-    std::string out;
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        const int hi = s[i] == '%' && i + 2 < s.size() + 0 ? hexValue(s[i + 1]) : -1;
-        const int lo = hi >= 0 ? hexValue(s[i + 2]) : -1;
-        if (hi >= 0 && lo >= 0) {
-            out += static_cast<char>(hi * 16 + lo);
-            i += 2;
-        } else {
-            out += s[i];
-        }
-    }
-    return out;
-}
-
 struct UrlTarget {
     std::string path, query;
 };
@@ -95,7 +72,7 @@ UrlTarget splitTarget(const std::string &target)
     std::string t = target.substr(0, target.find('#'));
     UrlTarget out;
     const std::size_t q = t.find('?');
-    out.path = percentDecode(t.substr(0, q));
+    out.path = detail::percentDecode(t.substr(0, q));
     if (q != std::string::npos) out.query = t.substr(q + 1);
     return out;
 }
@@ -107,7 +84,7 @@ std::string queryValue(const std::string &query, const std::string &key)
         const std::size_t end = std::min(query.find('&', at), query.size());
         const std::string item = query.substr(at, end - at);
         const std::size_t eq = item.find('=');
-        if (percentDecode(item.substr(0, eq)) == key) return eq == std::string::npos ? std::string() : percentDecode(item.substr(eq + 1));
+        if (detail::percentDecode(item.substr(0, eq)) == key) return eq == std::string::npos ? std::string() : detail::percentDecode(item.substr(eq + 1));
         at = end + 1;
     }
     return {};
@@ -172,11 +149,6 @@ std::vector<double> numbersAt(const Json &o, const char *k, std::size_t most, do
 Bytes textFrame(const std::string &json)
 {
     return websocket::encode(websocket::Text, Bytes(json.begin(), json.end()));
-}
-
-std::string dumpText(const Json &j)
-{
-    return jsonbound::dump(j);
 }
 
 } // namespace
@@ -291,7 +263,7 @@ std::string Hub::Impl::controlsMessage(const std::vector<Control> &controls) con
               {"page", std::to_string(currentPage)},
               {"filters", catalog},
               {"list", list}};
-    return dumpText(m);
+    return jsonbound::dump(m);
 }
 
 // Every 50 ms: the list to a client that has not got its latest form, then the values that changed
@@ -324,13 +296,13 @@ void Hub::Impl::push()
             changed[std::to_string(control.id)] =
                 control.kind == Control::Kind::Text ? Json(control.text) : numbersOf(numbers); // words go as they are
         }
-        if (!changed.empty()) send(c, dumpText(Json{{"t", "values"}, {"v", changed}}));
+        if (!changed.empty()) send(c, jsonbound::dump(Json{{"t", "values"}, {"v", changed}}));
         if (c.watching) { // the filters of the tile whose inspector is open: what each one made of the last value
             const std::optional<FilterTrace> trace = backend->filterTrace(c.watching);
             if (trace) {
                 Json v = Json::array();
                 for (const double x : trace->stages) v.push_back(x);
-                const std::string json = dumpText(Json{{"t", "stages"}, {"id", std::to_string(c.watching)}, {"in", trace->in}, {"v", v}});
+                const std::string json = jsonbound::dump(Json{{"t", "stages"}, {"id", std::to_string(c.watching)}, {"in", trace->in}, {"v", v}});
                 if (json != c.traceSeen) {
                     c.traceSeen = json;
                     send(c, json);
@@ -382,7 +354,7 @@ void Hub::Impl::setCurrentPage(std::uint64_t id)
     if (id == currentPage) return;
     currentPage = id;
     if (sharedPage) {
-        const std::string frame = dumpText(Json{{"t", "page"}, {"id", std::to_string(id)}});
+        const std::string frame = jsonbound::dump(Json{{"t", "page"}, {"id", std::to_string(id)}});
         for (auto &entry : clients)
             if (entry.second.websocket && !entry.second.closing) send(entry.second, frame);
     }
@@ -559,7 +531,7 @@ void Hub::Impl::onText(Client &c, const std::string &text)
         std::optional<Control> found = backend->control(target);
         if (!found) return;
         const auto props = o.find("props");
-        found->applyProps(props != o.end() && props->is_object() ? dumpText(*props) : std::string("{}"));
+        found->applyProps(props != o.end() && props->is_object() ? jsonbound::dump(*props) : std::string("{}"));
         checkpoint("edit" + std::to_string(target));
         if (backend->update(target, *found)) layoutEdited();
         return;

@@ -17,6 +17,33 @@ inline std::string asciiLower(std::string s)
     return s;
 }
 
+// The value of a hexadecimal digit, -1 for anything else
+inline int hexValue(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// "%2F" becomes "/"; a % that two hexadecimal digits do not follow stays as it is
+inline std::string percentDecode(std::string_view s)
+{
+    std::string out;
+    out.reserve(s.size());
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const int hi = s[i] == '%' && i + 2 < s.size() ? hexValue(s[i + 1]) : -1;
+        const int lo = hi >= 0 ? hexValue(s[i + 2]) : -1;
+        if (lo >= 0) {
+            out += char(hi * 16 + lo);
+            i += 2;
+        } else {
+            out += s[i];
+        }
+    }
+    return out;
+}
+
 // An IPv4 address written in full, a.b.c.d: a name may begin with one (127.0.0.1.example.com), and anyone can register it
 inline bool isIpv4(std::string_view text)
 {
