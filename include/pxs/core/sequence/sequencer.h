@@ -84,7 +84,8 @@ public:
         double fixedDuration = 0; // non-timeline actions in a group, measured from its actual dispatch
         double trackedPost = 0;   // the post-wait of a group's timeline played, after the timeline ends
         double trackedEnd = 0;    // when the timelines played end, from the end of its pre-wait, as last seen
-        std::vector<std::pair<double, Step>> pending; // a group's actions still in their pre-wait, and when (its elapsed) they go: the next first
+        // A group's actions still in their pre-wait, and when (its elapsed) they go: the next first
+        std::vector<std::pair<double, Step>> pending;
         bool fired = false, continued = false;
         bool trackPending = false, tracking = false; // a Play: its action lasts as long as the timeline does
         std::vector<std::uint64_t> callers; // the sequences that started this one, to refuse a cycle

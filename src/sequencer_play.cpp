@@ -417,7 +417,8 @@ void Sequencer::advance(double dt)
                 r.duration = std::max(r.fixedDuration, r.trackedEnd + r.trackedPost);
             }
             // A group's actions whose pre-wait is over
-            const auto due = std::find_if(r.pending.begin(), r.pending.end(), [&r](const auto &action) { return r.elapsed < action.first; });
+            const auto due =
+                std::find_if(r.pending.begin(), r.pending.end(), [&r](const auto &action) { return r.elapsed < action.first; });
             for (auto it = r.pending.begin(); it != due; ++it) enqueue(r, std::move(it->second));
             r.pending.erase(r.pending.begin(), due);
             const double at = r.continueAt();
