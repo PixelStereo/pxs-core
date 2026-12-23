@@ -314,6 +314,9 @@ void testDecimalSeparator()
     double typed = 0;
     CHECK(n.parse("3,5 s", typed) && typed == 3.5);
     CHECK(n.parse("3.5", typed) && typed == 3.5);
+    CHECK(n.parse("4s", typed) && typed == 4); // the unit as people type it
+    CHECK(n.parse(" 4.5 s ", typed) && typed == 4.5);
+    CHECK(!n.parse("5 ms", typed) && !n.parse("s", typed) && typed == 4.5); // another unit, no number
     setDecimalSeparator(';'); // no mark: the point
     CHECK(n.text() == "2.50 s");
 }
