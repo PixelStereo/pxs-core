@@ -13,6 +13,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `sequence::Sequencer`: a recall that throws no longer stops time for every sequence.
 - `device::Registry`: an id near the largest one in a file no longer gives the next device or endpoint the id 0.
 - C interface: `pxs_filter_chain_step` of a Curve whose keys were taken away lets the value through (the keys of the frame before stayed); `pxs_interactions_set` answers `PXS_ERR_REFUSED` when no more can be added.
 - `controls::Control::applyProps`: a `count` larger than an int is bounded (its conversion was undefined); the name of a filter is cut between two characters.
