@@ -1,5 +1,5 @@
 #pragma once
-// A timecode on the network: made here or followed from MTC, published over OSC and OSCQuery, sent on as MTC.
+// A timecode on the network: made here or followed from MTC or from Art-Net, published over OSC and OSCQuery, sent on as MTC.
 //
 //   /timecode         s  read        "HH:MM:SS:FF" (";" before the frames in drop frame)
 //   /timecode/rate    s  read/write  24, 25, 29.97, 30
@@ -7,8 +7,9 @@
 //   /timecode/run     T  read/write  runs, or holds where it is
 //   /timecode/locate  N  action      back to its start
 //
-// While it follows MTC, nothing of it can be written: the time is the master's.
+// While it follows, nothing of it can be written: the time is the master's.
 #include <pxs/core/app/app.h>
+#include <pxs/core/net/udp.h>
 #include <pxs/core/timecode/clock.h>
 #include <pxs/core/timecode/router.h>
 
@@ -30,8 +31,9 @@ public:
         core::timecode::TcRate rate = core::timecode::TcRate::Fps25;
         core::timecode::Timecode start{};
         bool run = false;
-        bool follow = false;                            // MTC is the time: mtcIn, or what receive() is given
+        bool follow = false;                            // What comes in is the time: mtcIn, artnetIn, or what receive() is given
         std::string mtcIn, mtcOut;                      // MIDI ports by name; empty: none
+        std::uint16_t artnetIn = 0;                     // the UDP port Art-Net's timecode comes on (6454); 0: none
         core::timecode::TcClock::Now now{};             // the clock's own time (a test's); none: the machine's
         core::timecode::TimecodeRouter::Sink mtcSink{}; // MTC goes here rather than to a port (a test)
     };
@@ -41,7 +43,7 @@ public:
     Timecode(const Timecode &) = delete;
     Timecode &operator=(const Timecode &) = delete;
 
-    bool openPorts(std::string *error); // false: a MIDI port is not there
+    bool openPorts(std::string *error); // false: a MIDI port is not there, or the UDP one is another program's
     // MTC heard, from one thread at a time (a port's)
     void receive(const std::uint8_t *message, std::size_t size);
     void publish(); // says the time if it moved: every 10 ms once the App runs
@@ -61,6 +63,7 @@ private:
     Settings m_settings;
     std::shared_ptr<core::timecode::TcClock> m_clock; // read by the MIDI threads too
     core::timecode::mtc::Decoder m_decoder;
+    core::net::UdpSocket m_artnet;
     std::string m_shown;
     int m_timer = 0;
     std::unique_ptr<core::timecode::TimecodeRouter> m_router;

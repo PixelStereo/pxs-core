@@ -79,7 +79,8 @@ bool allowed(Kind device, Kind endpoint, Direction direction)
     case Kind::Osc: return endpoint == Kind::Osc;
     case Kind::Dmx: return endpoint == Kind::Dmx;
     case Kind::Midi: return endpoint == Kind::Midi;
-    case Kind::Timecode: return endpoint == Kind::Midi || endpoint == Kind::Audio; // MTC, LTC; in: read, out: written
+    case Kind::Timecode: // MTC, LTC; in: read, out: written. Art-Net's is read only
+        return endpoint == Kind::Midi || endpoint == Kind::Audio || (endpoint == Kind::Dmx && direction == Direction::In);
     case Kind::Audio: return false;
     }
     return false;

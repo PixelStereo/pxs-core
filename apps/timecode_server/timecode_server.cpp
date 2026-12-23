@@ -48,9 +48,9 @@ bool Timecode::rateFrom(const std::string &key, tc::TcRate *out)
 }
 
 Timecode::Timecode(core::app::App &app, const Settings &settings)
-    : m_app(app), m_settings(settings), m_clock(std::make_shared<tc::TcClock>(settings.now))
+    : m_app(app), m_settings(settings), m_clock(std::make_shared<tc::TcClock>(settings.now)), m_artnet(app.loop())
 {
-    m_settings.follow = m_settings.follow || !m_settings.mtcIn.empty();
+    m_settings.follow = m_settings.follow || !m_settings.mtcIn.empty() || m_settings.artnetIn;
     m_settings.start.rate = m_settings.rate;
     apply();
 
@@ -129,6 +129,16 @@ Timecode::~Timecode()
 
 bool Timecode::openPorts(std::string *error)
 {
+    if (m_settings.artnetIn) {
+        core::net::UdpSocket::Options options;
+        options.port = m_settings.artnetIn;
+        options.shared = true; // with a lighting program on this machine
+        m_artnet.received = [this](const std::uint8_t *data, std::size_t size, const core::net::Address &) {
+            const auto packet = tc::artnet::decode(data, size);
+            if (packet && !packet->stream) m_clock->received(packet->timecode);
+        };
+        if (!m_artnet.open(options, error)) return false;
+    }
     if (m_settings.mtcIn.empty()) return true;
     m_input = std::make_unique<core::midi::Input>();
     return m_input->open(m_settings.mtcIn, [this](const std::uint8_t *message, std::size_t size) { receive(message, size); }, error);
@@ -157,6 +167,7 @@ void Timecode::publish()
 
 const char *const kTimecodeServerUsage = "[--name N] [--osc PORT] [--http PORT] [--local] [--no-announce]\n"
                                          "    [--rate 24|25|29.97|30] [--start HH:MM:SS:FF] [--run] [--seconds S]\n"
+                                         "    [--artnet-in PORT]                          (Art-Net's timecode; its port is 6454)\n"
                                          "    [--mtc-out PORT] [--mtc-in PORT]            (built with MIDI)\n";
 
 int timecodeServer(const std::vector<std::string> &list)
@@ -174,7 +185,8 @@ int timecodeServer(const std::vector<std::string> &list)
         else if (word == "--seconds") seconds = words.seconds();
         else if (word == "--rate") {
             if (!Timecode::rateFrom(words.text(), &settings.rate)) words.wrong();
-        } else if (word == "--mtc-out" && core::midi::available()) settings.mtcOut = words.text();
+        } else if (word == "--artnet-in") settings.artnetIn = words.port();
+        else if (word == "--mtc-out" && core::midi::available()) settings.mtcOut = words.text();
         else if (word == "--mtc-in" && core::midi::available()) settings.mtcIn = words.text();
         else words.wrong();
     }
@@ -189,7 +201,7 @@ int timecodeServer(const std::vector<std::string> &list)
     TimecodeServer server(name, options, settings);
     std::string error;
     if (!server.timecode().openPorts(&error)) {
-        std::fprintf(stderr, "MIDI input %s: %s\n", settings.mtcIn.c_str(), error.c_str());
+        std::fprintf(stderr, "%s: %s\n", settings.mtcIn.empty() ? "Art-Net timecode" : settings.mtcIn.c_str(), error.c_str());
         return 1;
     }
     int second = -1;

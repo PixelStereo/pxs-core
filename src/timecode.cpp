@@ -364,6 +364,34 @@ bool Decoder::push(const std::uint8_t *msg, std::size_t len)
 
 } // namespace mtc
 
+namespace artnet {
+
+namespace {
+constexpr std::uint8_t kHead[] = {'A', 'r', 't', '-', 'N', 'e', 't', 0, 0x00, 0x97}; // the opcode, low byte first
+constexpr int kProtocol = 14;
+constexpr std::size_t kSize = 19;
+} // namespace
+
+std::vector<std::uint8_t> encode(const Packet &p)
+{
+    const Timecode &t = p.timecode;
+    if (!t.valid() || p.stream < 0 || p.stream > 255) return {};
+    std::vector<std::uint8_t> d(std::begin(kHead), std::end(kHead));
+    for (const int field : {0, kProtocol, 0, p.stream, t.f, t.s, t.m, t.h, int(t.rate)}) d.push_back(std::uint8_t(field));
+    return d;
+}
+
+std::optional<Packet> decode(const std::uint8_t *d, std::size_t size)
+{
+    if (!d || size < kSize || !std::equal(std::begin(kHead), std::end(kHead), d) || (d[10] << 8 | d[11]) < kProtocol || d[18] > 3)
+        return {};
+    Packet p{{d[17], d[16], d[15], d[14], TcRate(d[18])}, d[13]}; // its types are MTC's rate codes
+    if (!p.timecode.valid()) return {};
+    return p;
+}
+
+} // namespace artnet
+
 void MtcSender::step(const std::optional<TcReading> &r, std::vector<Message> &out)
 {
     if (!r) { // nothing shown: silence, and a full frame first when it comes back

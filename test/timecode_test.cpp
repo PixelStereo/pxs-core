@@ -212,8 +212,37 @@ static void hostile()
     }
 }
 
+// ArtTimeCode: every rate there and back, and what is not one
+void artNet()
+{
+    const Timecode at{1, 2, 3, 4, TcRate::Fps25};
+    const auto packet = artnet::encode({at, 5});
+    CHECK((packet == std::vector<std::uint8_t>{'A', 'r', 't', '-', 'N', 'e', 't', 0, 0x00, 0x97, 0, 14, 0, 5, 4, 3, 2, 1, 1}));
+    for (int rate = 0; rate < 4; ++rate) {
+        const Timecode last{23, 59, 59, Timecode::nominalFps(TcRate(rate)) - 1, TcRate(rate)};
+        const auto sent = artnet::encode({last, 0});
+        const auto read = artnet::decode(sent.data(), sent.size());
+        CHECK(read && read->timecode == last && read->stream == 0);
+    }
+    CHECK(artnet::encode({{24, 0, 0, 0, TcRate::Fps25}, 0}).empty());
+    CHECK(artnet::encode({at, 256}).empty() && artnet::encode({at, -1}).empty());
+    CHECK(!artnet::decode(nullptr, 19));
+    for (std::size_t n = 0; n < packet.size(); ++n) CHECK(!artnet::decode(packet.data(), n));
+    const auto wrong = [&packet](std::size_t byte, std::uint8_t value) {
+        auto p = packet;
+        p[byte] = value;
+        return !artnet::decode(p.data(), p.size());
+    };
+    CHECK(wrong(0, 'a') && wrong(9, 0x50) && wrong(11, 13) && wrong(18, 4));
+    CHECK(wrong(14, 25) && wrong(15, 60) && wrong(16, 60) && wrong(17, 24));
+    auto padded = packet;
+    padded.push_back(0);
+    CHECK(artnet::decode(padded.data(), padded.size()));
+}
+
 int main()
 {
+    artNet();
     hostile();
     model();
     wire();

@@ -61,7 +61,7 @@ browse prints each leaf and subsequent updates, and get prints one node. Exit co
 a usage error and 1 a failed request or invalid value. A successful set sends a UDP packet.
 Read the value back with get if you need to verify the result.
 
-Built with `-DPXS_CORE_BUILD_RTMIDI=ON`, `serve` also takes `--mtc-out PORT` and `--mtc-in PORT`.
+`serve` also takes `--artnet-in PORT` (6454): it follows Art-Net's timecode. Built with `-DPXS_CORE_BUILD_RTMIDI=ON`, it takes `--mtc-out PORT` and `--mtc-in PORT`.
 
 ## Limits
 
