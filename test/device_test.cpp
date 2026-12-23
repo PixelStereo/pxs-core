@@ -9,8 +9,8 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
+#include <ctime>
 #include <string>
 #include <variant>
 
@@ -451,13 +451,18 @@ void aBigShowFileLoadsInLinearTime()
             doc += std::string(i > 1 ? "," : "") + R"({"kind":"osc","id":)" + std::to_string(i) + R"(,"name":"d)" + std::to_string(i) + R"("})";
         doc += R"(],"endpoints":[],"ids":{}})";
         Registry r;
-        const auto start = std::chrono::steady_clock::now();
+        const auto start = std::clock(); // this program's time: a machine busy elsewhere does not count
         CHECK(r.fromJson(doc));
         CHECK(r.devices().size() == std::size_t(n));
-        return std::max(1.0, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        return std::max(1.0, 1000.0 * double(std::clock() - start) / CLOCKS_PER_SEC);
     };
-    const double small = load(4000), big = load(16000); // four times the devices: about four times the time (a walk each gives sixteen)
-    CHECK(big < small * 10);
+    // Sixteen times the devices: about sixteen times the time (a walk each gives 256). The best of a few tries, when the first is not enough
+    double small = load(4000), big = load(64000);
+    for (int again = 0; again < 4 && big >= small * 64; ++again) {
+        small = std::min(small, load(4000));
+        big = std::min(big, load(64000));
+    }
+    CHECK(big < small * 64);
 }
 
 // A project read back keeps what was found on the network: the patches of a found device follow its endpoint to the new id
