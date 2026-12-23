@@ -57,11 +57,11 @@ std::vector<ValueDelta<Value>> differences(const std::vector<Value> &first, cons
 
 inline bool staticRecall(const Step &step)
 {
-    return !step.timeline && !step.sequence && step.actions.empty() && step.fade.isDefault()
-        && step.presetOverrides.values.empty() && step.presetOverrides.actions.empty()
-        && step.presetOverrides.animations.empty() && step.presetOverrides.rewind.empty()
-        && step.presetOverrides.times.empty() && step.presetOverrides.delays.empty() && step.presetOverrides.curves.empty()
-        && (step.snapshot || step.preset);
+    return !step.timeline && !step.sequence && step.actions.empty() && step.fade.isDefault() && step.presetOverrides.values.empty() &&
+           step.presetOverrides.actions.empty() && step.presetOverrides.animations.empty() && step.presetOverrides.rewind.empty() &&
+           step.presetOverrides.times.empty() && step.presetOverrides.delays.empty() && step.presetOverrides.curves.empty() &&
+           !step.control.controlled() && step.control.release == CueRelease{} // else a variable may hold it back, or let it go
+           && (step.snapshot || step.preset);
 }
 
 inline bool canSimplify(const Sequence &sequence, std::size_t index)

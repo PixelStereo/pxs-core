@@ -22,6 +22,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- Sequences: splitting a group of steps keeps what the score said of the group (its scene, its section, the variables that hold it, its release), which was lost
+- Sequences: a step that a variable may hold back, or that is released, is no longer a base to simplify the next one against (`staticRecall`)
 - `timecode::TcClock`: a frame still on its way when a clock stopped following its input no longer moves the clock made here, nor changes its rate
 - Animations: one rewound (or sought) while it was paused still plays what is at that place once it was saved and opened again, or recalled by a preset
 - `device::Registry`: a device that has the name of the endpoint it is on (a MIDI device called as its port, whatever is found on the network) no longer gets that endpoint's id: removing one took the other's place, and a project saved with both was refused when it was opened. `idFor` is no longer public
