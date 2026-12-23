@@ -190,7 +190,8 @@ static void twoOfOneName()
     };
     CHECK(discovery.start());
     net::Announcer first(loop), second(loop);
-    CHECK(first.start(name, {{"_oscjson._tcp", 4321}}) && second.start(name, {{"_oscjson._tcp", 4322}}));
+    CHECK(first.start(name, {{"_oscjson._tcp", 4321}}));
+    CHECK(second.start(name, {{"_oscjson._tcp", 4322}}));
     CHECK(loop.runUntil([&] { return ports.size() == 2; }, 10000));
     loop.runUntil([] { return false; }, 1500); // neither goes back and forth
     CHECK_EQ(told, 2);
@@ -237,7 +238,8 @@ static void aNetworkThatComesLater()
         net::Announcer announcer(loop);
         int complaints = 0;
         discovery.log = announcer.log = [&](const std::string &s) { complaints += s.find("cannot") != std::string::npos; };
-        CHECK(discovery.start() && announcer.start(name, {{"_oscjson._tcp", 4321}}));
+        CHECK(discovery.start());
+        CHECK(announcer.start(name, {{"_oscjson._tcp", 4321}}));
         CHECK(!loop.runUntil([&] { return found > 0; }, 2500));
         up = true;
         CHECK(loop.runUntil([&] { return found > 0; }, 10000));
