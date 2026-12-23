@@ -165,12 +165,14 @@ void Registry::control(const std::string &address, timeline::Action action, doub
 {
     const auto it = m_animations.find(address);
     if (it == m_animations.end()) return;
+    // The writes reach the application, which may remove or replace this very animation: that waits until this call is over
+    const Deferred::Pass pass(m_deferred);
     // Made since the last frame, and told something before its first one: it starts first (a Rewind, a Stop or a Seek puts it elsewhere)
     if (m_starting.erase(address) && it->second.state == timeline::State::Playing) {
         if (action == timeline::Action::Seek) m_player.capture(it->second, sink);
         else if (action != timeline::Action::Rewind && action != timeline::Action::Stop) start(it->second, sink);
     }
-    m_player.control(it->second, action, time, loop, repeat, sink); // at once: the sink is the caller's, and the map does not change meanwhile
+    m_player.control(it->second, action, time, loop, repeat, sink); // at once: the sink is the caller's
     wake();
 }
 
