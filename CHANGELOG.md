@@ -9,6 +9,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
 
 - **Breaking:** `interaction::SharedChain` takes the filters (`std::vector<Stage>`), not an `Interaction` that holds them; `Processor::step(filters, master, dt)`. Nothing is copied at each frame any more.
+- **Breaking:** `interaction::Processor::input(raw)`: the interaction it took is gone, it was not used.
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
 
 ### Fixed
