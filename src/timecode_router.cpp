@@ -68,6 +68,7 @@ void claim(std::vector<std::string> &routes, std::set<std::string> &taken, const
 
 namespace {
 constexpr std::int64_t kRetryMs = 2000; // a port or a device missing or refused: tried again (plugged in later)
+constexpr std::int64_t kCheckMs = 500;  // an open port: is it still plugged in
 constexpr std::size_t kMaxPendingMidi = 4096;
 
 std::int64_t steadyMs()
@@ -255,8 +256,15 @@ void TimecodeRouter::openPorts(std::int64_t now, bool testSink, std::map<std::ui
             continue;
         }
         Port &p = m_ports[key];
+        if (p.out && now - p.checkedAt >= kCheckMs) {
+            p.checkedAt = now;
+            if (!p.out->connected()) { // unplugged: closed, then opened as one never seen (the status says why it cannot be)
+                p.out.reset();
+                p.triedAt = -1;
+            }
+        }
         if (!p.out && (p.triedAt < 0 || now - p.triedAt >= kRetryMs)) {
-            p.triedAt = now;
+            p.triedAt = p.checkedAt = now;
             std::string error;
             p.out = m_midiFactory(m, &error);
             if (p.out)

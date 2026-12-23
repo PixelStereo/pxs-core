@@ -151,6 +151,17 @@ template <class Port> std::vector<std::string> portNames()
     return out;
 }
 
+// RtMidi ends a Windows port's name with its rank in the list, which changes when another device is plugged in or out
+std::string withoutRank(const std::string &port)
+{
+#if defined(_WIN32) && !defined(RTMIDI_DO_NOT_ENSURE_UNIQUE_PORTNAMES)
+    std::size_t end = port.size();
+    while (end > 0 && std::isdigit(static_cast<unsigned char>(port[end - 1]))) --end;
+    if (end > 1 && end < port.size() && port[end - 1] == ' ') return port.substr(0, end - 1);
+#endif
+    return port;
+}
+
 // The port of that name (empty: the first one; else the same name but its numbers), -1 when there is none
 template <class Port> int portIndex(Port &p, const std::string &name)
 {
@@ -160,7 +171,7 @@ template <class Port> int portIndex(Port &p, const std::string &name)
     for (unsigned i = 0; i < n; ++i)
         if (p.getPortName(i) == name) return static_cast<int>(i);
     for (unsigned i = 0; i < n; ++i)
-        if (baseName(p.getPortName(i)) == baseName(name)) return static_cast<int>(i);
+        if (withoutRank(baseName(p.getPortName(i))) == withoutRank(baseName(name))) return static_cast<int>(i);
     return -1;
 }
 
@@ -202,7 +213,8 @@ struct Output::Impl {
     std::mutex sending; // the devices and the timecode's MTC may send on one virtual port from two threads
     std::unique_ptr<RtMidiOut> port;
     std::string name;
-    bool own = false; // a virtual port: its name is ours
+    bool own = false;  // a virtual port: its name is ours
+    bool gone = false; // unplugged: plugged in again, it is another port
     ~Impl()
     {
         if (own) removeOwn(name);
@@ -225,6 +237,7 @@ bool Output::open(const std::string &name, std::string *error)
             return false;
         }
         d->name = d->port->getPortName(static_cast<unsigned>(i));
+        d->gone = false;
         d->port->openPort(static_cast<unsigned>(i), clientName());
         if (!d->port->isPortOpen()) {
             if (error) *error = "MIDI output \"" + d->name + "\" refused";
@@ -277,6 +290,22 @@ void Output::send(const std::vector<std::uint8_t> &msg)
         d->port->sendMessage(msg.data(), msg.size());
     } catch (const RtMidiError &) {
     }
+}
+
+bool Output::connected()
+{
+    std::lock_guard<std::mutex> lock(d->sending);
+    if (!d->port || d->gone) return false;
+    if (d->own) return true;
+    try {
+        const unsigned n = d->port->getPortCount();
+        for (unsigned i = 0; i < n; ++i)
+            if (withoutRank(d->port->getPortName(i)) == withoutRank(d->name)) return true; // ALSA's numbers count: new ones, a new port
+    } catch (const RtMidiError &) {
+        return true; // the list cannot be read: that says nothing of the port
+    }
+    d->gone = true;
+    return false;
 }
 
 std::string Output::name() const
@@ -408,6 +437,10 @@ bool Output::openVirtual(const std::string &, std::string *error)
 }
 void Output::send(const std::vector<std::uint8_t> &)
 {
+}
+bool Output::connected()
+{
+    return false;
 }
 std::string Output::name() const
 {

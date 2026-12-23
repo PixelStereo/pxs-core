@@ -18,6 +18,7 @@ void withoutAPort()
     std::string why;
     Output out;
     if (!out.open("no such port", &why)) CHECK(!why.empty());
+    CHECK(!out.connected());
     why.clear();
     Input in;
     if (!in.open("no such port", [](const std::uint8_t *, std::size_t) {}, &why)) CHECK(!why.empty());
@@ -45,6 +46,7 @@ void virtualPortIsOursWhileHeld()
     CHECK(isOwnPort("Client:" + name + " 20:0")); // ALSA's numbers and its client's name
     CHECK(!isOwnPort("Client:" + name + "x 20:0"));
     CHECK_EQ(first->name(), name);
+    CHECK(first->connected()); // ours: nobody unplugs it
     for (const auto &listed : outputNames()) CHECK(listed != name);
     CHECK(virtualOutput(name, &why) == first); // one port, shared
     first->send({0xB0, 1, 2});

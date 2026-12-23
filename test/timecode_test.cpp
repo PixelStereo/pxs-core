@@ -174,6 +174,56 @@ static void router()
     if (read) CHECK_EQ(read->h, 1);
 }
 
+// A MIDI interface unplugged during a show, then plugged in again
+static void replugged()
+{
+    struct Plug {
+        std::atomic<bool> in{true};
+        std::atomic<int> opened{0}, sent{0}, lost{0};
+        std::atomic<bool> fullFirst{false}; // the first message of the port opened last is a full frame
+    } plug;
+    struct Cable : TimecodeRouter::MidiPort {
+        explicit Cable(Plug &p) : plug(p) {}
+        void send(const std::vector<std::uint8_t> &message) override
+        {
+            if (first) plug.fullFirst = !message.empty() && message[0] == 0xF0;
+            first = false;
+            ++(alive && plug.in ? plug.sent : plug.lost);
+        }
+        bool connected() override { return alive = alive && plug.in; } // plugged in again, this one stays dead
+        Plug &plug;
+        bool first = true, alive = true;
+    };
+    const auto until = [](const std::function<bool()> &done) {
+        for (int i = 0; i < 400 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return done();
+    };
+    auto clock = std::make_shared<TcClock>();
+    clock->generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, true);
+    TimecodeRouter r({}, 48000, [&](const MidiOutput &, std::string *error) -> std::shared_ptr<TimecodeRouter::MidiPort> {
+        if (!plug.in) {
+            *error = "not found";
+            return nullptr;
+        }
+        ++plug.opened;
+        return std::make_shared<Cable>(plug);
+    });
+    TimecodeRouter::Stream s;
+    s.output = 7;
+    s.read = [clock] { return clock->sent(); };
+    s.routes = {tcroute::midi(1)};
+    r.configure({s}, {MidiOutput{1, "Midi", "port"}}, {});
+    CHECK(until([&] { return plug.sent > 0 && r.midiStatus(1) == "Sending MTC"; }));
+    plug.in = false;
+    CHECK(until([&] { return r.midiStatus(1) == "not found"; }));
+    plug.sent = 0;
+    plug.fullFirst = false;
+    plug.in = true;
+    CHECK(until([&] { return plug.sent > 0 && r.midiStatus(1) == "Sending MTC"; }));
+    CHECK_EQ(plug.opened.load(), 2);
+    CHECK(plug.fullFirst);
+}
+
 static void routes()
 {
     CHECK_EQ(tcroute::id("midi:18446744073709551615"), UINT64_MAX);
@@ -219,6 +269,7 @@ int main()
     wire();
     clocks();
     router();
+    replugged();
     routes();
     return pxs_test::finish("timecode");
 }
