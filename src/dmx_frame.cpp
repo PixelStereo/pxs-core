@@ -25,12 +25,35 @@ void place(Bytes &d, std::size_t at, const void *src, std::size_t n)
     if (n) std::memcpy(d.data() + at, src, n);
 }
 
+constexpr int kHighestSacn = 63999;
+constexpr std::size_t kSyncSize = 49;
+enum RootVector { RootData = 4, RootExtended = 8 };
+
+// The root and framing layers every sACN packet begins with
+Bytes sacnPacket(std::size_t size, RootVector root, int framing, const Bytes &cid)
+{
+    Bytes d(size, 0);
+    put(d, 0, 16);
+    place(d, 4, "ASC-E1.17\0\0\0", 12);
+    put(d, 16, 0x7000 | (int(size) - 16));
+    d[21] = std::uint8_t(root);
+    place(d, 22, cid.data(), std::min<std::size_t>(cid.size(), 16));
+    put(d, 38, 0x7000 | (int(size) - 38));
+    d[43] = std::uint8_t(framing);
+    return d;
+}
+bool isSacn(const std::uint8_t *d, std::size_t size, RootVector root, int framing) // at least 44 bytes
+{
+    return be(d, 0) == 16 && be(d, 2) == 0 && std::memcmp(d + 4, "ASC-E1.17\0\0\0", 12) == 0 && pdu(d, size, 16) && be(d, 18) == 0 &&
+           be(d, 20) == root && pdu(d, size, 38) && be(d, 40) == 0 && be(d, 42) == framing;
+}
+
 } // namespace
 
 Bytes encode(const Frame &f)
 {
-    if (f.universe < (f.sacn ? 1 : 0) || f.universe > (f.sacn ? 63999 : 32767) ||
-        (f.sacn && (f.priority < 0 || f.priority > 200)))
+    if (f.universe < (f.sacn ? 1 : 0) || f.universe > (f.sacn ? kHighestSacn : 32767) ||
+        (f.sacn && (f.priority < 0 || f.priority > 200 || f.sync < 0 || f.sync > kHighestSacn)))
         return {};
     int n = std::clamp(f.length, 1, kChannelCount);
     if (!f.sacn) n = std::max(2, n + (n & 1)); // Art-Net carries an even number of channels
@@ -51,18 +74,12 @@ Bytes encode(const Frame &f)
         return d;
     }
     const int total = 126 + n; // the three PDUs' lengths follow from it
-    Bytes d(std::size_t(total), 0);
-    put(d, 0, 16);
-    place(d, 4, "ASC-E1.17\0\0\0", 12);
-    put(d, 16, 0x7000 | (total - 16));
-    d[21] = 4;
-    place(d, 22, f.cid.data(), std::min<std::size_t>(f.cid.size(), 16));
-    put(d, 38, 0x7000 | (total - 38));
-    d[43] = 2;
+    Bytes d = sacnPacket(std::size_t(total), RootData, 2, f.cid);
     place(d, 44, f.name.data(), std::min<std::size_t>(f.name.size(), 63));
     d[108] = static_cast<std::uint8_t>(f.priority);
+    put(d, 109, f.sync);
     d[111] = f.sequence;
-    d[112] = f.terminated ? 0x40 : 0;
+    d[112] = static_cast<std::uint8_t>((f.terminated ? 0x40 : 0) | (f.forceSync ? 0x20 : 0));
     put(d, 113, f.universe);
     put(d, 115, 0x7000 | (total - 115));
     d[117] = 2;
@@ -89,19 +106,19 @@ bool decode(const std::uint8_t *d, std::size_t size, bool sacn, Frame &out)
         f.values.assign(d + 18, d + 18 + n);
         f.length = n;
     } else {
-        if (size < 126 || be(d, 0) != 16 || be(d, 2) != 0 || std::memcmp(d + 4, "ASC-E1.17\0\0\0", 12) != 0 ||
-            !pdu(d, size, 16) || be(d, 18) != 0 || be(d, 20) != 4 || !pdu(d, size, 38) || be(d, 40) != 0 ||
-            be(d, 42) != 2 || !pdu(d, size, 115) || u8(d, 117) != 2 || u8(d, 118) != 0xa1 || be(d, 119) != 0 ||
-            be(d, 121) != 1 || u8(d, 125) != 0)
+        if (size < 126 || !isSacn(d, size, RootData, 2) || !pdu(d, size, 115) || u8(d, 117) != 2 || u8(d, 118) != 0xa1 ||
+            be(d, 119) != 0 || be(d, 121) != 1 || u8(d, 125) != 0)
             return false;
         const int n = be(d, 123);
-        if (n < 1 || n > 513 || size != 125 + std::size_t(n) || be(d, 113) < 1 || be(d, 113) > 63999 || u8(d, 108) > 200 ||
-            be(d, 109) != 0 || (u8(d, 112) & 0x80))
+        if (n < 1 || n > 513 || size != 125 + std::size_t(n) || be(d, 113) < 1 || be(d, 113) > kHighestSacn || u8(d, 108) > 200 ||
+            be(d, 109) > kHighestSacn || (u8(d, 112) & 0x80))
             return false;
         f.universe = be(d, 113);
         f.priority = u8(d, 108);
         f.sequence = static_cast<std::uint8_t>(u8(d, 111));
         f.terminated = (u8(d, 112) & 0x40) != 0;
+        f.sync = be(d, 109);
+        f.forceSync = (u8(d, 112) & 0x20) != 0;
         f.cid.assign(d + 22, d + 38);
         const auto *name = d + 44;
         const auto *nameEnd = static_cast<const std::uint8_t *>(std::memchr(name, 0, 64)); // up to the first NUL, 64 bytes at most
@@ -115,6 +132,24 @@ bool decode(const std::uint8_t *d, std::size_t size, bool sacn, Frame &out)
 }
 
 bool decode(const Bytes &packet, bool sacn, Frame &frame) { return decode(packet.data(), packet.size(), sacn, frame); }
+
+Bytes encode(const Sync &s)
+{
+    if (s.universe < 1 || s.universe > kHighestSacn) return {};
+    Bytes d = sacnPacket(kSyncSize, RootExtended, 1, s.cid);
+    d[44] = s.sequence;
+    put(d, 45, s.universe);
+    return d;
+}
+
+bool decode(const std::uint8_t *d, std::size_t size, Sync &out)
+{
+    if (!d || size != kSyncSize || !isSacn(d, size, RootExtended, 1) || be(d, 45) < 1 || be(d, 45) > kHighestSacn) return false;
+    out = {be(d, 45), d[44], Bytes(d + 22, d + 38)};
+    return true;
+}
+
+bool decode(const Bytes &packet, Sync &sync) { return decode(packet.data(), packet.size(), sync); }
 
 std::string sacnGroup(int universe)
 {

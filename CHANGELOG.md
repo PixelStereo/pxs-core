@@ -5,6 +5,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- `dmx::Sources` follows sACN's universe synchronization: the levels of a source that synchronizes its universes wait for its Sync packet and change together (`synchronize`, `syncUniverses`, `dmx::Sync`). `dmx::decode` refused those levels: the source was not heard at all.
 - `ui::setDecimalSeparator`: the shared widgets write numbers with the mark the host asks for ('.' or ',').
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
 

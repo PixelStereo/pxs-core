@@ -200,7 +200,8 @@ typedef struct pxs_dmx_frame {
 
 /* The packet of a frame (free it); PXS_ERR_ARGUMENT when the universe or the priority is out of range. */
 PXS_API int pxs_dmx_encode(const pxs_dmx_frame *frame, uint8_t **out, size_t *size);
-/* `sacn` says which protocol to expect. PXS_ERR_MALFORMED for anything that is not DMX of that protocol. */
+/* `sacn` says which protocol to expect. PXS_ERR_MALFORMED for anything that is not DMX of that protocol. The levels of an sACN source
+   that synchronizes its universes are given as any other: this interface does not say what they wait for. */
 PXS_API int pxs_dmx_decode(const uint8_t *data, size_t size, int sacn, pxs_dmx_frame *frame);
 
 /* ---- MIDI channel messages ---------------------------------------------------------------------------------------------------- */
