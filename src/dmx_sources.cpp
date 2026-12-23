@@ -50,7 +50,7 @@ Sources::Result Sources::ingest(const Frame &f, const std::string &from, std::ui
     if (s.packets && now - s.seen < kStaleMs) {
         if (f.sacn) {
             // On 8 signed bits, as OLA and libe131 do: 254 after 0 is two packets late, not 254 ahead
-            const int diff = static_cast<std::int8_t>(f.sequence - s.frame.sequence);
+            const int ahead = (int(f.sequence) - int(s.frame.sequence) + 256) % 256, diff = ahead < 128 ? ahead : ahead - 256;
             if (diff <= 0 && diff > -20) {
                 ++m_reordered;
                 result.outcome = Outcome::Reordered;
