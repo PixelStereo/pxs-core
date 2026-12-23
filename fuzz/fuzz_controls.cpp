@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -204,7 +205,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
     }
     for (const Control &c : backend.list) { // what is saved reads back the same
         const std::string saved = c.toJson();
-        if (Control::fromJson(saved).toJson() != saved) std::abort();
+        if (const std::string again = Control::fromJson(saved).toJson(); again != saved) {
+            std::fprintf(stderr, "saved  %s\nreread %s\n", saved.c_str(), again.c_str());
+            std::abort();
+        }
     }
     return 0;
 }

@@ -22,6 +22,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- Controls: a minimum typed above the maximum no longer leaves a step wider than the range made of it (a slider that could only be at its two ends until the project was opened again)
 - Controls hub: when a phone sends more than the hub takes in a second, each finger's last word on a pad of several points is kept, not only the last finger's
 - `dmx::encode` (sACN): a source name longer than 63 bytes is cut between two characters. Dart `Osc.decode` reads an address that is not UTF-8 (the network may send anything); it threw another error than its own.
 - `net::Discovery` marks what this very program announces (`mdns::Device::own`), whatever name it was left with: an application that listed the devices of the network knew itself by a name that may now be another's.

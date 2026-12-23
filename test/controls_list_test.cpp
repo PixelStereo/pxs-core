@@ -76,6 +76,18 @@ void listEdits()
     CHECK(a == 1 && b == 2);
     CHECK(list[0].key == "gain" && list[1].key == "gain_2");
     CHECK(list[0].value == 10); // a new value is clamped
+    { // a minimum typed above the maximum: the range made of it, and a step that fits in it, as when it is read back from a file
+        std::vector<Control> one;
+        std::uint64_t first = 1;
+        Control c;
+        c.step = 0.5;
+        const auto id = add(one, first, c, keyOf);
+        c = one[0];
+        c.applyProps(R"({"min":6,"step":4})");
+        CHECK(update(one, id, c, keyOf).found);
+        CHECK(one[0].min == 6 && one[0].max == 7 && one[0].step == 1);
+        CHECK(Control::fromJson(one[0].toJson()).toJson() == one[0].toJson());
+    }
     {                           // a range without width, a default outside it: the same as a change would make of them
         Control flat;
         flat.name = "Flat";

@@ -118,13 +118,20 @@ void tidyGroups(std::vector<Control> &list)
     }
 }
 
+// A range that has a width, a step that fits in it, a default inside it
+static void tidyRange(Control &c)
+{
+    if (!(c.max > c.min)) c.max = c.min + 1;
+    c.step = std::clamp(c.step, 1e-6, std::max(1e-6, c.max - c.min));
+    c.def = std::clamp(c.def, c.min, c.max);
+}
+
 // The points and the bars: their count, and each within the range
 static void tidyArrays(Control &c)
 {
     if (c.kind == Kind::Points) {
         c.count = std::clamp(c.count, 1, Control::kPointsMax);
-        if (!(c.max > c.min)) c.max = c.min + 1;
-        c.def = std::clamp(c.def, c.min, c.max);
+        tidyRange(c);
         if (!c.balls.empty()) {
             const std::size_t had = c.balls.size();
             c.balls.resize(static_cast<std::size_t>(c.count), c.balls.back());
@@ -140,8 +147,7 @@ static void tidyArrays(Control &c)
     }
     if (c.kind == Kind::Multi) {
         c.count = std::clamp(c.count, 2, Control::kMultiMax);
-        if (!(c.max > c.min)) c.max = c.min + 1;
-        c.def = std::clamp(c.def, c.min, c.max);
+        tidyRange(c);
         c.multi.resize(static_cast<std::size_t>(c.count), c.def);
         for (double &v : c.multi) v = std::clamp(v, c.min, c.max);
     }
@@ -150,10 +156,7 @@ static void tidyArrays(Control &c)
 void sanitizeNew(Control &c)
 {
     if (text::trimmed(c.name).empty()) c.name = Control::kindName(c.kind);
-    if (c.kind == Kind::Slider || c.kind == Kind::Pad) { // as a change does: a range that has a width, a default inside it
-        if (!(c.max > c.min)) c.max = c.min + 1;
-        c.def = std::clamp(c.def, c.min, c.max);
-    }
+    if (c.kind == Kind::Slider || c.kind == Kind::Pad) tidyRange(c);
     c.value = c.kind == Kind::Slider ? std::clamp(c.value, std::min(c.min, c.max), std::max(c.min, c.max)) : c.clamped(c.value);
     if (c.kind == Kind::Pad) c.value2 = c.clamped(c.value2);
     if (c.kind == Kind::Choice && c.choices.empty()) c.choices = {"A", "B"};
@@ -166,10 +169,7 @@ void sanitizeNew(Control &c)
 
 void sanitizeChange(Control &c, const Control &old)
 {
-    if (c.kind == Kind::Slider || c.kind == Kind::Pad) {
-        if (!(c.max > c.min)) c.max = c.min + 1;
-        c.def = std::clamp(c.def, c.min, c.max);
-    }
+    if (c.kind == Kind::Slider || c.kind == Kind::Pad) tidyRange(c);
     if (c.kind == Kind::Choice && c.choices.empty()) c.choices = old.choices;
     c.value = c.kind == old.kind ? c.clamped(c.value) : (c.kind == Kind::Slider || c.kind == Kind::Pad ? c.def : 0.0);
     c.value2 = c.kind == Kind::Pad ? (c.kind == old.kind ? c.clamped(c.value2) : c.def) : 0.0;
