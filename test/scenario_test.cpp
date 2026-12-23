@@ -146,6 +146,12 @@ int main()
     graph.input(rule.source, 1, 8, 9, gated, send);
     graph.setRules({rule});
     if (!graph.waiting(0)) return 4;
+    Rule added = rule; // one put before it, then taken away: it keeps waiting
+    added.source = {1, "/other"};
+    graph.setRules({added, rule});
+    if (graph.waiting(0) || !graph.waiting(1)) return 13;
+    graph.setRules({rule});
+    if (!graph.waiting(0)) return 14;
     target = gate = State::Stopped;
     Id blocked = 0;
     graph.advance(gated, [&](const Decision &d) {
