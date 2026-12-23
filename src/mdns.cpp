@@ -316,10 +316,10 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
         return names.size() >= kMaxInstances && !names.count(key);
     };
     // An address a host no longer says is forgotten with its TTL (a new DHCP lease), which also gives its place back
-    std::erase_if(m_hosts, [nowMs](auto &host) {
-        std::erase_if(host.second, [nowMs](const Address &a) { return nowMs >= a.until; });
-        return host.second.empty();
-    });
+    for (auto host = m_hosts.begin(); host != m_hosts.end();) { // not std::erase_if: the one of GCC 12 shows the hosts as const
+        std::erase_if(host->second, [nowMs](const Address &a) { return nowMs >= a.until; });
+        host = host->second.empty() ? m_hosts.erase(host) : std::next(host);
+    }
     for (const Record &r : parseResponse(packet, size)) {
         if (r.type == TypePTR && detail::asciiLower(r.name) == m_type) {
             const std::string key = detail::asciiLower(r.target);
