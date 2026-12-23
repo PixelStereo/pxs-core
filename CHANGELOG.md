@@ -20,6 +20,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `sequence::Sequencer`: the actions of a group go in the order of their waits when time comes late (one long frame) or a jump plays them; the later ones could go first, and the state left was the wrong one. The post-wait of a group counts from the end of its timeline, not from its last action. Deleting the step last played keeps the playhead where it was: GO went back to the first cue.
 - `mdns::Browser` builds with GCC 12 again (Debian 12). A CI job builds with it.
 - `TimecodeRouter`: a sound card unplugged is let go, said missing, and opened again when it is back; LTC went on into nothing. `audio::Stream::connected`, `TimecodeRouter::AudioDevice::connected`.
 - `timecode::TimecodeRouter`: a MIDI port unplugged during a show is told, and opened again once it is plugged in; it stayed "Sending MTC" and silent. `TimecodeRouter::MidiPort::connected`, `midi::Output::connected`.

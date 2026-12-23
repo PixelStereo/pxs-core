@@ -269,6 +269,47 @@ void groupedDeadlines()
     CHECK_EQ(host.recalled.size(), std::size_t(1));
 }
 
+// A group's actions go in the order of their deadlines, whatever their order in the group and however late the call is
+void groupOrder()
+{
+    TestHost host;
+    Sequencer seq(host);
+    Step group;
+    group.actions = {snapshotStep(10, 5), snapshotStep(11, 2), snapshotStep(12)};
+    Sequence s;
+    s.steps = {snapshotStep(10), group, timelineStep(5, Action::Stop), timelineStep(6, Action::Stop)};
+    seq.add(s);
+    seq.setPosition(0);
+    seq.go();
+    host.pass(seq, 10); // one late call: both deadlines are behind
+    CHECK(host.recalled == Ids({12, 11, 10}));
+    // A jump past the group leaves what it would have left
+    host.recalled.clear();
+    seq.setPosition(-1);
+    CHECK(seq.goTo(3));
+    CHECK(host.recalled == Ids({10, 12, 11, 10}));
+}
+
+// The post-wait of a timeline counts from its end, not from the last action of its group
+void groupPostWait()
+{
+    TestHost host;
+    host.snapshotSeconds = 1;
+    Sequencer seq(host);
+    Step group;
+    group.next = Continue::AutoFollow;
+    group.actions = {timelineStep(5, Action::Play), snapshotStep(10, 10)}; // plays 2 s, then waits 3
+    group.actions[0].postWait = 3;
+    Sequence s;
+    s.steps = {group, snapshotStep(11)};
+    seq.add(s);
+    seq.go();
+    for (int i = 0; i < 108; ++i) host.pass(seq, 0.1);
+    CHECK(host.recalled == Ids{10});
+    for (int i = 0; i < 4; ++i) host.pass(seq, 0.1);
+    CHECK(host.recalled == Ids({10, 11}));
+}
+
 void timelines()
 {
     // A step that plays a timeline lasts as long as the timeline does: the follow waits for its end, speed and loop edits included
@@ -467,11 +508,11 @@ void edits()
     seq.setSequence(0, edited);
     CHECK_EQ(seq.position(), 2);
     CHECK_EQ(seq.sequence(0).steps.size(), 4u);
-    // Its step deleted: no playhead on it
+    // Its step deleted: GO goes on with the one that followed it, not with the first
     edited = seq.sequence(0);
     edited.steps.erase(edited.steps.begin() + 2);
     seq.setSequence(0, edited);
-    CHECK(seq.position() < int(seq.sequence(0).steps.size()));
+    CHECK(seq.position() == 1 && seq.next() == 2);
     // A step on its way that is deleted: its run goes with it
     Sequence waiting;
     waiting.steps = {snapshotStep(10, 5), snapshotStep(11)};
@@ -788,6 +829,8 @@ int main()
     loops();
     groups();
     groupedDeadlines();
+    groupOrder();
+    groupPostWait();
     timelines();
     tracking();
     loadedNext();
