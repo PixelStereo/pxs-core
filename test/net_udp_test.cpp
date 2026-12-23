@@ -119,7 +119,9 @@ void service(Loop &loop)
         return true;
     };
     OscService app(loop, tree, "IPv6");
-    CHECK(app.start({.announce = false}));
+    ServiceOptions options;
+    options.announce = false;
+    CHECK(app.start(options));
     CHECK(app.addTarget("::1", 9) && !app.addTarget("localhost", 9));
     app.clearTargets();
     Peer remote(loop);

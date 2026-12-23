@@ -32,7 +32,7 @@ struct Address {
 class UdpSocket {
 public:
     struct Options {
-        std::string interfaceAddress; // the local address (a network card), whose family is then the socket's; empty: every one
+        std::string interfaceAddress{}; // the local address (a network card), whose family is then the socket's; empty: every one
         std::uint16_t port = 0;       // 0: any free one
         bool ipv6 = true;             // on every card: IPv6 too, on the same port, when this machine has it. False: IPv4 alone
         bool shared = false;          // other programs may listen on the port too (the DMX ports); else it is ours alone
