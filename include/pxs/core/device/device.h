@@ -193,9 +193,6 @@ struct DmxOverlap {
 class Registry
 {
 public:
-    // The id kept for this key (a new one the first time)
-    std::uint64_t idFor(const std::string &key);
-
     // Adds a device or an endpoint, or replaces the one of its id. Without an id it takes the one of its key. Its id
     std::uint64_t put(Device d);
     std::uint64_t put(Endpoint e);
@@ -230,6 +227,7 @@ private:
     void bind(const std::string &key, std::uint64_t id);
     void forget(const std::string &key);
     void keepOnly(std::uint64_t id, const std::string &key); // its other keys let go
+    std::uint64_t idFor(const std::string &key);             // the id kept for this key (a new one the first time)
 
     std::map<std::uint64_t, Device> m_devices;
     std::map<std::uint64_t, Endpoint> m_endpoints;

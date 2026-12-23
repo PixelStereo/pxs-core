@@ -22,6 +22,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `device::Registry`: a device that has the name of the endpoint it is on (a MIDI device called as its port, whatever is found on the network) no longer gets that endpoint's id: removing one took the other's place, and a project saved with both was refused when it was opened. `idFor` is no longer public
 - Controls: a minimum typed above the maximum no longer leaves a step wider than the range made of it (a slider that could only be at its two ends until the project was opened again)
 - Controls hub: when a phone sends more than the hub takes in a second, each finger's last word on a pad of several points is kept, not only the last finger's
 - `dmx::encode` (sACN): a source name longer than 63 bytes is cut between two characters. Dart `Osc.decode` reads an address that is not UTF-8 (the network may send anything); it threw another error than its own.

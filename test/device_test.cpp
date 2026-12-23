@@ -512,6 +512,31 @@ void anIdIsOneThings()
     const auto did = r.put(d);
     CHECK(did != eid && r.findEndpoint(eid) && r.findDevice(did));
     CHECK(r.remove(did) && r.findEndpoint(eid));
+    // One called as the endpoint it is on is another thing too: a MIDI device named after its port, a server found on the network and its device
+    for (const Kind kind : {Kind::Midi, Kind::OscQuery}) {
+        Registry same;
+        Endpoint port;
+        port.kind = kind;
+        port.name = port.midiPort = "Launchpad";
+        port.host = "10.0.0.2", port.port = 9000;
+        port.manual = kind == Kind::Midi;
+        Device on;
+        on.kind = kind;
+        on.name = "Launchpad";
+        on.manual = port.manual;
+        const auto portId = same.put(port), deviceId = same.put(on);
+        CHECK(portId != deviceId);
+        CHECK(same.remove(deviceId) && same.findEndpoint(portId) && !same.findDevice(deviceId));
+        CHECK(same.put(on) == deviceId && same.put(port) == portId); // each finds its own again
+        if (port.manual) {
+            Registry read;
+            CHECK(read.fromJson(same.toJson()) && read.findEndpoint(portId) && read.findDevice(deviceId));
+        }
+        Device renamed = on; // a device that takes the name of its port leaves the port its own
+        renamed.id = deviceId;
+        same.put(renamed);
+        CHECK(same.remove(portId) && same.put(port) == portId);
+    }
 }
 
 // A text that is not a good registry changes nothing
