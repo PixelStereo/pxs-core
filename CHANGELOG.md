@@ -20,6 +20,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `net::Discovery` marks what this very program announces (`mdns::Device::own`), whatever name it was left with: an application that listed the devices of the network knew itself by a name that may now be another's.
 - C interface: `pxs_tree_add_node` for an address already declared replaces what was there. Its ranges were added to the old ones, and what the new declaration left out (a default, the function that writes it) stayed the old one's. C++ `tree::Tree::declare`.
 - `interaction::Runner::setGraph`: a node moved on the graph's page, or edited elsewhere, no longer writes every destination again over what moved its target since. A document loaded still does.
 - `interaction::Runner`: groups that hold each other in a loop go to the top level, as one that would hold itself did; a number far past the last choice of a target is its last choice, not its first.

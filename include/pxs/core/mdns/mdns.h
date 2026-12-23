@@ -107,6 +107,7 @@ struct Device {
     std::string host;          // its host name ("studio-mac.local")
     std::uint32_t address = 0; // where to reach it
     std::uint16_t port = 0;
+    bool own = false; // announced by this very program, whatever name it was left with: net::Discovery knows it, a Browser does not
     bool operator==(const Device &o) const { return name == o.name && address == o.address && port == o.port; }
 };
 

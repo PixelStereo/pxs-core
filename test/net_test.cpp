@@ -9,6 +9,7 @@
 
 #include "check.h"
 #include "net/interfaces.h"
+#include "net/socket.h"
 
 #include <atomic>
 #include <barrier>
@@ -195,6 +196,30 @@ static void twoOfOneName()
     CHECK_EQ(told, 2);
     CHECK_EQ(ports.count(name), 1u);
     CHECK(ports.size() == 2 && ports.begin()->second != ports.rbegin()->second);
+}
+
+// A program knows what it announces itself, under the name it was left with; the same name and port of another machine are not its own
+static void oneKnowsItself()
+{
+    net::Loop loop;
+    const std::string name = "pxs-self-" + std::to_string(std::random_device{}());
+    std::map<std::string, bool> own;
+    net::Discovery discovery(loop);
+    discovery.found = [&](const mdns::Device &d) {
+        if (d.name.rfind(name, 0) == 0) own[d.name] = d.own;
+    };
+    CHECK(discovery.start());
+    net::Announcer announcer(loop);
+    CHECK(announcer.start(name, {{"_oscjson._tcp", 4321}}));
+    // A machine that has the name already, at 192.0.2.1, says so to the group
+    const net::Fd other = net::makeSocket(AF_INET, SOCK_DGRAM);
+    const auto packet = mdns::buildResponse(name, "pxs-elsewhere", {{"_oscjson._tcp", 4321}}, {0xC0000201}, 120);
+    CHECK(net::sendDatagram(other.get(), packet.data(), packet.size(), net::ipv4(0xE00000FB, mdns::kPort)));
+    CHECK(loop.runUntil([&] { return own.size() == 2; }, 10000));
+    CHECK(own.size() == 2 && !own[name]);
+    for (const auto &[found, isOwn] : own) CHECK_EQ(isOwn, found != name);
+    for (const mdns::Device &d : discovery.devices())
+        if (d.name.rfind(name, 0) == 0) CHECK_EQ(d.own, d.name != name);
 }
 
 // Started before the network is there: announced and found once it is
@@ -737,6 +762,7 @@ int main(int argc, char **argv)
     serveAndConsume();
     announceAndDiscover();
     twoOfOneName();
+    oneKnowsItself();
     aNetworkThatComesLater();
     return pxs_test::finish("net");
 }

@@ -11,6 +11,8 @@
 #endif
 
 #include <algorithm>
+#include <map>
+#include <mutex>
 #include <random>
 
 namespace pxs::core::net {
@@ -170,6 +172,34 @@ private:
     std::vector<std::uint32_t> m_joined;      // the cards it hears and sends on
 };
 
+// What the Announcers of this program announce, for its Discoveries to know their own
+class OwnServices {
+public:
+    static OwnServices &get()
+    {
+        static OwnServices all;
+        return all;
+    }
+    void set(const void *announcer, std::vector<mdns::Service> services)
+    {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        if (services.empty()) m_services.erase(announcer);
+        else m_services[announcer] = std::move(services);
+    }
+    bool has(const std::string &type, std::uint16_t port) const
+    {
+        const std::lock_guard<std::mutex> lock(m_mutex);
+        for (const auto &[announcer, services] : m_services)
+            for (const mdns::Service &s : services)
+                if (s.port == port && s.type == type) return true;
+        return false;
+    }
+
+private:
+    mutable std::mutex m_mutex;
+    std::map<const void *, std::vector<mdns::Service>> m_services;
+};
+
 template <class Each> void readDatagrams(Handle fd, Each each)
 {
     std::uint8_t data[9000];
@@ -290,6 +320,7 @@ bool Announcer::start(const std::string &instance, const std::vector<mdns::Servi
         if (log) log("OSCQuery: cannot announce on the network (mDNS): " + error);
         return false;
     }
+    OwnServices::get().set(this, services);
     s.look = s.loop.every(Group::kLookMs, [&s] { s.lookAtTheCards(); });
     s.ask(State::soon());
     return true;
@@ -305,6 +336,7 @@ void Announcer::stop()
     if (s.announced) s.group.send(s.responder.announcement(s.group.addresses(), 0), log); // goodbye: dropped from the caches
     s.announced = false;
     s.group.close();
+    OwnServices::get().set(this, {});
 }
 
 // ---------------------------------------------------------------------------
@@ -340,12 +372,23 @@ struct Discovery::State {
         });
         tell(events);
     }
+    // A port of this program's, on this machine: no other program has it
+    mdns::Device marked(mdns::Device d) const
+    {
+        const auto here = [&] {
+            if (!d.address) return d.host == mdns::hostLabel(localHostName()) + ".local";
+            const auto own = group.addresses();
+            return mdns::isLoopback(d.address) || std::find(own.begin(), own.end(), d.address) != own.end();
+        };
+        d.own = OwnServices::get().has(type, d.port) && here();
+        return d;
+    }
     void tell(const std::vector<mdns::Browser::Event> &events)
     {
         const std::weak_ptr<int> running = run;
         for (const auto &e : events) {
             const auto &callback = e.found ? self.found : self.lost;
-            if (callback) callback(e.device);
+            if (callback) callback(marked(e.device));
             if (running.expired()) return;
         }
     }
@@ -353,7 +396,12 @@ struct Discovery::State {
 
 Discovery::Discovery(Loop &loop) : m_state(std::make_unique<State>(*this, loop)) {}
 Discovery::~Discovery() { stop(); }
-std::vector<mdns::Device> Discovery::devices() const { return m_state->browser.devices(); }
+std::vector<mdns::Device> Discovery::devices() const
+{
+    auto all = m_state->browser.devices();
+    for (mdns::Device &d : all) d = m_state->marked(std::move(d));
+    return all;
+}
 
 bool Discovery::start(const std::string &serviceType)
 {

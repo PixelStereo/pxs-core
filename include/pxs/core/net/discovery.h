@@ -34,7 +34,8 @@ private:
     std::unique_ptr<State> m_state;
 };
 
-// Asks again at once when a network card comes or goes
+// Asks again at once when a network card comes or goes. What an Announcer of this program announces is found too, marked `own`: an
+// application that lists the devices of the network leaves itself out by it, not by its name, which may have become another
 class Discovery {
 public:
     explicit Discovery(Loop &loop);
