@@ -222,7 +222,7 @@ jobs:
       - run: >
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=clang++
           -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
-      - run: cmake --build build --target change_feed_test net_test --parallel
+      - run: cmake --build build --target change_feed_test net_test net_udp_test --parallel
       - run: ctest --test-dir build --parallel 4 -R '^(change_feed|net.*)$' --output-on-failure
 
   fuzz:
