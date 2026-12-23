@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <set>
+#include <utility>
 
 namespace pxs::core::tree {
 namespace {
@@ -139,6 +140,7 @@ bool Tree::fire(const std::string &path, const ValueList &args) const
     const Node *node = find(path);
     if (!node || node->m_kind != Kind::Signal || node->isContainer()) return false;
     if (node->type != "N") node->m_lastSignal = args;
+    const Hold hold(*this);
     if (m_output) m_output(*node, args);
     notify(*node, args);
     return true;
@@ -148,6 +150,7 @@ bool Tree::changed(const std::string &path) const
 {
     const Node *node = find(path);
     if (!node || node->kind() != Kind::Parameter) return false;
+    const Hold hold(*this);
     if (m_output) m_output(*node, {});
     notify(*node);
     return true;
@@ -189,12 +192,19 @@ Node *Tree::find(const std::string &path) const
 void Tree::retire(std::unique_ptr<Node> node)
 {
     node->m_parent = nullptr; // no longer in the tree: attached() says so
-    if (m_applying) m_graveyard.push_back(std::move(node));
+    if (m_holds) m_graveyard.push_back(std::move(node));
 }
 
 void Tree::retireHandler(Node &node)
 {
-    if (m_applying && (node.set || node.m_owner)) m_replaced.push_back({std::move(node.m_owner), std::move(node.set)});
+    if (m_holds && (node.set || node.m_owner)) m_replaced.push_back({std::move(node.m_owner), std::move(node.set)});
+}
+
+Tree::Hold::~Hold()
+{
+    if (--tree.m_holds) return;
+    const auto nodes = std::exchange(tree.m_graveyard, {}); // what goes with them may come back to the tree
+    const auto handlers = std::exchange(tree.m_replaced, {});
 }
 
 bool Tree::attached(const Node &node) const
@@ -240,17 +250,29 @@ WriteResult Tree::write(const std::string &path, const ValueList &args) const
 template<class Setter>
 WriteResult Tree::invoke(const Node &target, Setter setter) const
 {
+    const Hold hold(*this);
     const auto *node = &target;
     const auto before = node->m_compareWrites ? node->get() : ValueList{};
     // A write may cause another one (a mapping that drives a second node): each keeps its own state
     const Node *outer = m_applying;
     const bool outerNotified = m_applyNotified;
-    m_applying = node;
-    m_applyNotified = false;
-    const bool ok = setter();
-    const bool told = m_applyNotified;
-    m_applying = outer;
-    m_applyNotified = outerNotified;
+    bool ok = false, told = false;
+    {
+        struct Restore { // the handler may throw
+            const Tree &tree;
+            const Node *applying;
+            bool notified;
+            ~Restore()
+            {
+                tree.m_applying = applying;
+                tree.m_applyNotified = notified;
+            }
+        } restore{*this, outer, outerNotified};
+        m_applying = node;
+        m_applyNotified = false;
+        ok = setter();
+        told = m_applyNotified;
+    }
     WriteResult result = WriteResult::Rejected;
     if (ok) {
         if (!m_graveyard.empty() && !attached(*node)) result = WriteResult::Changed; // removed by its own handler: nothing to compare or tell
@@ -259,10 +281,6 @@ WriteResult Tree::invoke(const Node &target, Setter setter) const
             if (!told) notify(*node);
             result = WriteResult::Changed;
         }
-    }
-    if (!outer) {
-        m_graveyard.clear();
-        m_replaced.clear();
     }
     return result;
 }
@@ -286,9 +304,12 @@ void Tree::notify(const Node &node, const ValueList &args) const
     if (&node == m_applying) m_applyNotified = true;
     const auto observers = m_observers.entries;
     if (!observers || observers->empty()) return;
+    const Hold hold(*this);
     const ValueList value = args.empty() && node.get && node.kind() == Kind::Parameter ? node.get() : args;
-    for (const auto &[id, observer] : *observers)
+    for (const auto &[id, observer] : *observers) {
+        if (!m_graveyard.empty() && !attached(node)) return; // removed by the one before: it has no path any more
         if (*observer) (*observer)(node, value);
+    }
 }
 
 bool Tree::setLocked(const std::string &path, bool locked)
@@ -336,7 +357,8 @@ void Tree::setLockedPaths(const std::vector<std::string> &paths)
         for (auto &entry : node.children()) self(self, *entry.second);
     };
     restore(restore, m_root);
-    for (const auto *node : changed) notify(*node);
+    const Hold hold(*this);
+    for (const auto *node : changed) notify(*node); // one that an observer removed is kept, and not told
 }
 
 bool Tree::reset(const std::string &path) const
