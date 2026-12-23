@@ -180,9 +180,19 @@ void whatAServerSaysIsWhatAClientReads()
 
 } // namespace
 
+// A value shared by every argument is not copied once per character of a TYPE as long as a device likes
+static void sharedByAnyNumberOfArguments()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"CONTENTS":{"a":{"TYPE":")" + std::string(100000, 'f') + R"(","CLIPMODE":"both","RANGE":{"VALS":["x","y"]}}}})"));
+    const RemoteNode *n = t.find("/a");
+    CHECK(n && n->clip.size() == 64 && n->range.size() == 64);
+}
+
 int main()
 {
     accessOfAnySize();
+    sharedByAnyNumberOfArguments();
     Tree live;
     auto &gain = live.add("/gain");
     gain.type = "f";
@@ -227,7 +237,8 @@ int main()
     CHECK(wide.load(json + "}}"));
     CHECK(wide.leaves().size() == 20000);
     const auto structure = wide.signature();
-    for (int i = 0; i < 20000; ++i) CHECK(wide.setValue("/" + std::to_string(i), {Value(1.0)}));
+    const std::vector<Value> one(1, Value(1.0)); // not a braced list in the loop: GCC 15 calls it uninitialized
+    for (int i = 0; i < 20000; ++i) CHECK(wide.setValue("/" + std::to_string(i), one));
     CHECK(wide.signature() == structure);
     CHECK(wide.load(R"({"FULL_PATH":"/"})"));
     CHECK(!wide.find("/19999"));

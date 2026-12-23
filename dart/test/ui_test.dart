@@ -29,6 +29,11 @@ void main() {
     expect(ui.values(knob).first, greaterThan(0.5));
     expect(ui.paint().keys, [knob]);
 
+    // a right click puts it back to its default
+    expect(ui.secondary(45, 40), isTrue);
+    expect(ui.values(knob).first, 0);
+    expect(ui.secondary(95, 40), isFalse);
+
     ui.remove(knob);
     expect(() => ui.values(knob), throwsA(isA<PxsException>()));
     ui.dispose();
