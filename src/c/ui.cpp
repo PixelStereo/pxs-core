@@ -450,9 +450,7 @@ char *pxs_ui_text(const pxs_ui *u, int control)
             s = n->text();
         else
             return nullptr;
-        char *out = static_cast<char *>(std::malloc(s.size() + 1));
-        if (out) std::memcpy(out, s.c_str(), s.size() + 1);
-        return out;
+        return duplicate(s);
     })
 }
 

@@ -180,9 +180,19 @@ void whatAServerSaysIsWhatAClientReads()
 
 } // namespace
 
+// A value shared by every argument is not copied once per character of a TYPE as long as a device likes
+static void sharedByAnyNumberOfArguments()
+{
+    RemoteTree t;
+    CHECK(t.load(R"({"CONTENTS":{"a":{"TYPE":")" + std::string(100000, 'f') + R"(","CLIPMODE":"both","RANGE":{"VALS":["x","y"]}}}})"));
+    const RemoteNode *n = t.find("/a");
+    CHECK(n && n->clip.size() == 64 && n->range.size() == 64);
+}
+
 int main()
 {
     accessOfAnySize();
+    sharedByAnyNumberOfArguments();
     Tree live;
     auto &gain = live.add("/gain");
     gain.type = "f";
