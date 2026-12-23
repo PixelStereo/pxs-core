@@ -34,6 +34,9 @@ public:
     virtual ~Stream() = default;
     virtual std::string deviceName() const = 0;
     virtual int channels() const = 0;  // what the callback gets
+    // Asks the system: false once the device named in the options is gone (unplugged). The stream does not come back with it: open
+    // another one. Always true for the system's default, which the system replaces itself.
+    virtual bool connected() = 0;
 };
 using InputCallback = std::function<void(const float *samples, int frames, int channels)>;
 using OutputCallback = std::function<void(float *samples, int frames, int channels)>;  // `samples` arrives silent
