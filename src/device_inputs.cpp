@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
@@ -26,7 +27,7 @@ std::optional<double> number(const osc::Message &message)
     const double value = std::visit(
         [](const auto &arg) -> double {
             if constexpr (std::is_arithmetic_v<std::decay_t<decltype(arg)>>) return double(arg);
-            return 0;
+            else return 0;
         },
         message.args.front());
     return std::isfinite(value) ? std::optional(value) : std::nullopt;
@@ -68,7 +69,7 @@ void Inputs::receiveMidi(std::uint64_t endpoint, const midi::Message &message)
             double value;
             if (a.message == midi::Kind::ControlChange && a.fine && a.number >= 0 && a.number < 32) {
                 if (message.number != a.number && message.number != a.number + 32) continue;
-                value = (controls[std::size_t(a.number)] << 7) | controls[std::size_t(a.number + 32)];
+                value = (controls[std::size_t(a.number)] << 7) | controls[std::size_t(a.number) + 32];
             } else {
                 if (a.message != midi::Kind::PitchBend && a.number != message.number) continue;
                 value = std::round(message.value * nativeMaximum(Kind::Midi, a));
@@ -89,7 +90,7 @@ void Inputs::receiveDmx(int universe, const std::uint8_t *levels, std::size_t si
             if (p.direction != Direction::In || p.universe != universe || !heard(p)) continue;
             for (const Address &a : d->addresses) {
                 const auto [first, width] = dmxChannels(*d, p, a);
-                if (first < 1 || std::size_t(first - 1 + width) > size) continue;
+                if (first < 1 || std::size_t(first) - 1 + std::size_t(width) > size) continue;
                 const int coarse = levels[first - 1];
                 const int level = width == 2 ? (coarse << 8) | levels[first] : coarse;
                 const auto before = m_values.find({d->id, a.path});
