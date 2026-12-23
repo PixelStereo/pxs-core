@@ -20,6 +20,7 @@ namespace {
 constexpr int kRequestMs = 5000;
 constexpr int kLookupMs = 4000;
 constexpr std::size_t kMaxBacklog = 1 << 20;
+constexpr std::size_t kMaxRequests = 8; // connections at once: a device refuses those past its own limit, and other clients want some
 
 // A discovery burst must not create one parser thread per server. The queue holds
 // weak references so closing a client also releases its queued HTTP response.
@@ -141,7 +142,13 @@ struct OscQueryClient::Impl {
     std::uint32_t address = 0;
     bool pushes = false, refreshing = false;
     std::shared_ptr<int> open; // reset by close(): answers of an earlier open() are dropped
+    struct Wanted {
+        std::string path, query;
+        std::function<void(const std::string &)> done;
+        std::function<void()> missing;
+    };
     std::map<int, std::unique_ptr<Request>> requests;
+    std::deque<Wanted> waiting; // for one of the requests to end
     std::set<std::string> polling; // the values a poll is waiting for: not asked again until it has answered (or the client failed)
     int nextRequest = 1;
     std::unique_ptr<Socket> socket;
@@ -156,6 +163,7 @@ struct OscQueryClient::Impl {
         loop.cancel(poll);
         loop.cancel(lookup);
         poll = lookup = 0;
+        waiting.clear();
         while (!requests.empty()) endRequest(requests.begin()->first);
         polling.clear();
         closeSocket();
@@ -188,6 +196,10 @@ struct OscQueryClient::Impl {
     void get(const std::string &path, const std::string &query, std::function<void(const std::string &)> done,
              std::function<void()> missing = {})
     {
+        if (requests.size() >= kMaxRequests) {
+            waiting.push_back({path, query, std::move(done), std::move(missing)});
+            return;
+        }
         auto r = std::make_unique<Request>();
         r->fd = connectTo(address, httpPort);
         if (!r->fd) {
@@ -237,6 +249,11 @@ struct OscQueryClient::Impl {
         loop.unwatch(r->fd.get());
         requests.erase(it);
         if (!error.empty()) return fail(error);
+        if (!waiting.empty()) { // before the answer is told: the client may be closed by it
+            Wanted next = std::move(waiting.front());
+            waiting.pop_front();
+            get(next.path, next.query, std::move(next.done), std::move(next.missing));
+        }
         const int status = r->response.status();
         if (status != 200) {
             if (r->missing) return r->missing();
