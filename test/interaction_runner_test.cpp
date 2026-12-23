@@ -567,6 +567,67 @@ void needsFramesOnlyWhileItMoves()
     CHECK(runner.addInteraction(it) == 0 && runner.interactions().size() == kMaxInteractions);
 }
 
+// A node moved on the graph's page is no news for the targets
+void aGraphEditedElsewhere()
+{
+    FakeHost host;
+    host.add(0, track).number = 0.25;
+    host.add(1, "a");
+    host.add(1, "b");
+    Runner runner(host);
+    Graph graph;
+    Graph::Node source{10, Graph::Kind::Source, Interaction::made(Source::Internal)};
+    source.settings.sourcePath = track;
+    Interaction toA = Interaction::made(Source::Internal);
+    toA.holder = 1;
+    toA.path = "a";
+    graph.nodes = {source, {11, Graph::Kind::Destination, toA}};
+    CHECK(graph.connect(10, 11) && runner.setGraph(graph));
+    runner.step(dt);
+    CHECK(near(host.at(1, "a").number, 0.25));
+    host.at(1, "a").number = 0.8; // by hand
+    graph.nodes[1].x = 120;
+    CHECK(runner.setGraph(graph));
+    runner.step(dt);
+    CHECK(near(host.at(1, "a").number, 0.8));
+    graph.nodes[1].settings.path = "b"; // another target: written at once
+    CHECK(runner.setGraph(graph));
+    runner.step(dt);
+    CHECK(near(host.at(1, "b").number, 0.25) && near(host.at(1, "a").number, 0.8));
+    CHECK(runner.load(runner.toJson())); // another document
+    host.at(1, "b").number = 0.8;
+    runner.step(dt);
+    CHECK(near(host.at(1, "b").number, 0.25));
+}
+
+void groupsInALoop()
+{
+    FakeHost host;
+    Runner runner(host);
+    runner.setInteractions({}, {Group{1, "A", 2}, Group{2, "B", 3}, Group{3, "C", 1}, Group{4, "Under", 1}, Group{5, "Itself", 5}});
+    for (const Group &g : runner.groups()) { // each one is under the top level
+        std::uint64_t up = g.parent;
+        for (int k = 0; up && k < 10; ++k)
+            for (const Group &x : runner.groups())
+                if (x.id == up) {
+                    up = x.parent;
+                    break;
+                }
+        CHECK_EQ(up, std::uint64_t(0));
+    }
+    CHECK_EQ(runner.groups()[3].parent, std::uint64_t(1));
+}
+
+void aChoiceByNumber()
+{
+    Info info;
+    info.choices = {"a", "b", "c"};
+    CHECK_EQ(info.choiceAt(-4), std::size_t(0));
+    CHECK_EQ(info.choiceAt(0.6), std::size_t(1));
+    CHECK_EQ(info.choiceAt(3e9), std::size_t(2)); // more than an int holds
+    CHECK_EQ(info.choiceAt(std::nan("")), std::size_t(0));
+}
+
 } // namespace
 
 int main()
@@ -585,5 +646,8 @@ int main()
     queueAndLearning();
     document();
     needsFramesOnlyWhileItMoves();
+    aGraphEditedElsewhere();
+    groupsInALoop();
+    aChoiceByNumber();
     return pxs_test::finish("interaction_runner");
 }

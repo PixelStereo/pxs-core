@@ -131,7 +131,13 @@ void Runner::assign(const std::vector<Interaction> &list)
     // Groups whose parent is gone (or that would hold themselves) go to the top level; so do interactions of a gone group
     for (Group &g : m_groups) {
         const auto parent = std::find_if(m_groups.begin(), m_groups.end(), [&](const Group &x) { return x.id == g.parent; });
-        if (parent == m_groups.end() || g.parent == g.id) g.parent = 0;
+        if (parent == m_groups.end()) g.parent = 0;
+    }
+    for (Group &g : m_groups) {
+        std::uint64_t up = g.parent;
+        for (std::size_t k = 0; up && up != g.id && k < m_groups.size(); ++k) // (a loop further up is cut at one of its own)
+            up = std::find_if(m_groups.begin(), m_groups.end(), [&](const Group &x) { return x.id == up; })->parent;
+        if (up == g.id) g.parent = 0;
     }
     for (Interaction &it : m_interactions)
         if (it.group && std::none_of(m_groups.begin(), m_groups.end(), [&](const Group &g) { return g.id == it.group; })) it.group = 0;
@@ -302,6 +308,7 @@ bool Runner::load(std::string_view text, std::string *error)
     // Everything read: a graph that does not compile is the one thing that can still refuse, found out before anything is changed
     if (!setGraph(graph, error)) return false;
     setInteractions(interactions, groups);
+    m_deferred.later([this] { m_graphLastOutputs.clear(); }); // another document: every destination is written again
     return true;
 }
 

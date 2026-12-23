@@ -305,8 +305,7 @@ void Runner::writeTarget(const Interaction &it, Run &run, const Info &target, do
     }
     case Info::Type::Choice: {
         if (target.choices.empty()) break;
-        const int n = int(target.choices.size());
-        const int k = std::clamp(int(std::lround(out)), 0, n - 1); // the one of that index
+        const int k = int(target.choiceAt(out));
         if (!run.choiceSet || k != run.lastChoice) {
             run.choiceSet = true;
             run.lastChoice = k;

@@ -28,7 +28,7 @@ Value eventValue(const Info &declared, double v)
     case Info::Type::Bool: return Value(v >= 0.5);
     case Info::Type::Choice:
         if (declared.choices.empty()) return Value(std::string());
-        return Value(declared.choices[std::size_t(std::clamp(int(std::lround(v)), 0, int(declared.choices.size()) - 1))]);
+        return Value(declared.choices[declared.choiceAt(v)]);
     default: return declared.isNumber() ? Value(v) : Value();
     }
 }
