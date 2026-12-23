@@ -793,6 +793,23 @@ void widgets()
     CHECK(now[0] > 50 && now[1] == 0.25);
     CHECK_EQ(pxs_ui_paint(u, 0)->drawing_count, 1U);
 
+    // a right click: back to the default, as one edit; nothing while the control is held, or where there is none
+    CHECK_EQ(pxs_ui_down(u, 45, 40, 1.4, PXS_UI_MOUSE, 0, 0), 1);
+    CHECK_EQ(pxs_ui_secondary(u, 45, 40), 0);
+    CHECK_EQ(pxs_ui_cancel(u, 0), PXS_OK);
+    while (pxs_ui_poll(u, &event) == 1) {}
+    CHECK_EQ(pxs_ui_secondary(u, 45, 40), 1);
+    CHECK_EQ(pxs_ui_get_values(u, knob, now, 1), 2);
+    CHECK(now[0] == 50);
+    phases.clear();
+    while (pxs_ui_poll(u, &event) == 1)
+        if (event.kind == PXS_UI_EVENT_EDIT && event.control == static_cast<uint32_t>(knob)) phases.push_back(event.value);
+    CHECK((phases == std::vector<int>{0, 2})); // begin, end: the value is read then, as for a choice
+    CHECK_EQ(pxs_ui_paint(u, 0)->drawing_count, 1U);
+    CHECK_EQ(pxs_ui_secondary(u, 95, 40), 0);
+    CHECK_EQ(pxs_ui_secondary(u, NAN, 40), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_ui_secondary(nullptr, 45, 40), PXS_ERR_ARGUMENT);
+
     const char *const choices[2] = {"Time", "Ratio"};
     CHECK_EQ(pxs_ui_set_choices(u, menu, choices, 2), PXS_OK);
     CHECK_EQ(pxs_ui_choose(u, menu, 1), 1);

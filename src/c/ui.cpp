@@ -639,6 +639,12 @@ int pxs_ui_down(pxs_ui *u, double x, double y, double seconds, int device, int p
     })
 }
 
+int pxs_ui_secondary(pxs_ui *u, double x, double y)
+{
+    if (!u || !finite(x, y)) return PXS_ERR_ARGUMENT;
+    PXS_TRY(PXS_ERR_INTERNAL, { return u->surface.secondary({x, y}) ? 1 : 0; })
+}
+
 int pxs_ui_move(pxs_ui *u, double x, double y, int pointer, int mask)
 {
     if (!u || !finite(x, y)) return PXS_ERR_ARGUMENT;

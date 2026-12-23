@@ -1989,6 +1989,19 @@ class PxsBindings {
   late final _pxs_ui_remove = _pxs_ui_removePtr
       .asFunction<int Function(ffi.Pointer<pxs_ui>, int)>();
 
+  int pxs_ui_secondary(ffi.Pointer<pxs_ui> ui, double x, double y) {
+    return _pxs_ui_secondary(ui, x, y);
+  }
+
+  late final _pxs_ui_secondaryPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Double, ffi.Double)
+        >
+      >('pxs_ui_secondary');
+  late final _pxs_ui_secondary = _pxs_ui_secondaryPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, double, double)>();
+
   int pxs_ui_set_accent(ffi.Pointer<pxs_ui> ui, int control, int color) {
     return _pxs_ui_set_accent(ui, control, color);
   }

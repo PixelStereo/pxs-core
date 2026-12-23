@@ -545,6 +545,7 @@ PXS_API int pxs_ui_text_rect(const pxs_ui *ui, int control, double out[4]); /* x
 /* Input, as pxs/ui/surface.h: `seconds` is any steady clock, `pointer` tells fingers and buttons apart, `modifiers` is a mask of
  * pxs_ui_modifier. 1 when a control used it, 0 when none did, or a status. */
 PXS_API int pxs_ui_down(pxs_ui *ui, double x, double y, double seconds, int device, int pointer, int modifiers);
+PXS_API int pxs_ui_secondary(pxs_ui *ui, double x, double y); /* a right click: the control under it goes back to its default */
 PXS_API int pxs_ui_move(pxs_ui *ui, double x, double y, int pointer, int modifiers);
 PXS_API int pxs_ui_up(pxs_ui *ui, double x, double y, double seconds, int pointer, int modifiers);
 PXS_API int pxs_ui_cancel(pxs_ui *ui, int pointer); /* a lost pointer; -1: all of them */
