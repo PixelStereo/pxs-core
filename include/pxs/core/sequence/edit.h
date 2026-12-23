@@ -62,7 +62,7 @@ inline bool groupTogether(Sequence &sequence, int first, int last, bool leaveFol
             auto &front = group.actions[start];
             if (row != first) front.preWait += step.preWait;
             if (row != last) group.actions.back().postWait += step.postWait;
-            if (!step.description.empty()) front.description = step.description;
+            if (row != first && !step.description.empty()) front.description = step.description;
         }
         if (group.actions.size() > 64) return false;
     }
@@ -72,9 +72,12 @@ inline bool groupTogether(Sequence &sequence, int first, int last, bool leaveFol
         action.at = -1;
         action.folder = 0;
     }
-    group.actions.front().preWait = 0;
-    group.actions.front().description.clear();
-    group.actions.back().postWait = 0;
+    // The ends' own waits and name are the group's now; a group taken in keeps those of its actions
+    if (sequence.steps[std::size_t(first)].actions.empty()) {
+        group.actions.front().preWait = 0;
+        group.actions.front().description.clear();
+    }
+    if (sequence.steps[std::size_t(last)].actions.empty()) group.actions.back().postWait = 0;
     group.postWait = sequence.steps[std::size_t(last)].postWait;
     group.next = sequence.steps[std::size_t(last)].next;
     sequence.steps.erase(sequence.steps.begin() + first, sequence.steps.begin() + last + 1);
