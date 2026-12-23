@@ -20,6 +20,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- MIDI ports of the same name (two controllers of one model on macOS) are told apart: the second is "name 2". Each message of the first was heard twice and the second one was never heard, nor sent to.
 - `scenario::Graph::setRules`: a rule that an edit moved (one added or removed before it) keeps its launch that waits and its minimum interval; only a rule at the same place did.
 - `ui::Surface::tick`: a host that removes a control from its `onEdit` while a ball moves read freed memory.
 - `App::save` said true and wrote a file without its presets (or its interactions) when they were past 16 MB. They are written whatever their size, up to `App::kMaxProjectBytes` (256 MB) for the whole file; past it `save` answers false and leaves the file as it was. A project without "interactions" has none: those that were there stayed.

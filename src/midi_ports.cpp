@@ -136,15 +136,29 @@ template <class Port> std::unique_ptr<Port> makePort()
     return p;
 }
 
+// The name of each port, told apart from the others: macOS names two controllers of one model alike, the second is "name 2"
+template <class Port> std::vector<std::string> distinctNames(Port &p)
+{
+    std::vector<std::string> out;
+    const unsigned n = p.getPortCount();
+    for (unsigned i = 0; i < n; ++i) {
+        const std::string name = p.getPortName(i);
+        std::string own = name;
+        for (int k = 2; !name.empty() && std::find(out.begin(), out.end(), own) != out.end(); ++k) own = name + ' ' + std::to_string(k);
+        out.push_back(std::move(own));
+    }
+    return out;
+}
+
 template <class Port> std::vector<std::string> portNames()
 {
     std::vector<std::string> out;
     try {
         auto p = makePort<Port>();
-        const unsigned n = p->getPortCount();
-        for (unsigned i = 0; i < n; ++i) {
-            std::string name = p->getPortName(i);
-            if (!name.empty() && name.rfind(clientName() + ':', 0) != 0 && !isOwnPort(name)) out.push_back(std::move(name)); // not ours
+        const std::vector<std::string> names = distinctNames(*p);
+        for (unsigned i = 0; i < names.size(); ++i) {
+            const std::string system = p->getPortName(i);
+            if (!system.empty() && system.rfind(clientName() + ':', 0) != 0 && !isOwnPort(system)) out.push_back(names[i]); // not ours
         }
     } catch (const RtMidiError &) {
     }
@@ -163,15 +177,14 @@ std::string withoutRank(const std::string &port)
 }
 
 // The port of that name (empty: the first one; else the same name but its numbers), -1 when there is none
-template <class Port> int portIndex(Port &p, const std::string &name)
+int portIndex(const std::vector<std::string> &names, const std::string &name)
 {
-    const unsigned n = p.getPortCount();
-    if (n == 0) return -1;
+    if (names.empty()) return -1;
     if (name.empty()) return 0;
-    for (unsigned i = 0; i < n; ++i)
-        if (p.getPortName(i) == name) return static_cast<int>(i);
-    for (unsigned i = 0; i < n; ++i)
-        if (withoutRank(baseName(p.getPortName(i))) == withoutRank(baseName(name))) return static_cast<int>(i);
+    for (std::size_t i = 0; i < names.size(); ++i)
+        if (names[i] == name) return static_cast<int>(i);
+    for (std::size_t i = 0; i < names.size(); ++i)
+        if (withoutRank(baseName(names[i])) == withoutRank(baseName(name))) return static_cast<int>(i);
     return -1;
 }
 
@@ -213,6 +226,7 @@ struct Output::Impl {
     std::mutex sending; // the devices and the timecode's MTC may send on one virtual port from two threads
     std::unique_ptr<RtMidiOut> port;
     std::string name;
+    std::string system; // its name as the system says it, which another port may have too
     bool own = false;  // a virtual port: its name is ours
     bool gone = false; // unplugged: plugged in again, it is another port
     ~Impl()
@@ -230,13 +244,15 @@ bool Output::open(const std::string &name, std::string *error)
 {
     try {
         d->port = makePort<RtMidiOut>();
-        const int i = portIndex(*d->port, name);
+        const std::vector<std::string> names = distinctNames(*d->port);
+        const int i = portIndex(names, name);
         if (i < 0) {
             if (error) *error = name.empty() ? "no MIDI output" : "MIDI output \"" + name + "\" not found";
             d->port.reset();
             return false;
         }
-        d->name = d->port->getPortName(static_cast<unsigned>(i));
+        d->name = names[static_cast<std::size_t>(i)];
+        d->system = d->port->getPortName(static_cast<unsigned>(i));
         d->gone = false;
         d->port->openPort(static_cast<unsigned>(i), clientName());
         if (!d->port->isPortOpen()) {
@@ -300,7 +316,7 @@ bool Output::connected()
     try {
         const unsigned n = d->port->getPortCount();
         for (unsigned i = 0; i < n; ++i)
-            if (withoutRank(d->port->getPortName(i)) == withoutRank(d->name)) return true; // ALSA's numbers count: new ones, a new port
+            if (withoutRank(d->port->getPortName(i)) == withoutRank(d->system)) return true; // ALSA's numbers count: new ones, a new port
     } catch (const RtMidiError &) {
         return true; // the list cannot be read: that says nothing of the port
     }
@@ -344,7 +360,8 @@ bool Input::open(const std::string &name, Callback cb, std::string *error)
 {
     try {
         d->port = makePort<RtMidiIn>();
-        const int i = portIndex(*d->port, name);
+        const std::vector<std::string> names = distinctNames(*d->port);
+        const int i = portIndex(names, name);
         if (i < 0) {
             if (error) *error = name.empty() ? "no MIDI input" : "MIDI input \"" + name + "\" not found";
             d->port.reset();
@@ -354,7 +371,7 @@ bool Input::open(const std::string &name, Callback cb, std::string *error)
         d->port->openPort(static_cast<unsigned>(i), clientName());
         d->port->ignoreTypes(false, false, true); // SysEx (MTC full frames) and time code kept, active sensing not
         d->port->setCallback(&Impl::received, d.get());
-        d->name = d->port->getPortName(static_cast<unsigned>(i));
+        d->name = names[static_cast<std::size_t>(i)];
         return true;
     } catch (const RtMidiError &e) {
         if (error) *error = message(e);
