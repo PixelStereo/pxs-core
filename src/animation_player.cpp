@@ -34,13 +34,12 @@ void Player::control(Animation &a, timeline::Action action, double time, timelin
         clearHistory(0, a.id);
     // What the action does to the transport is timeline.h's; around it, what the applications share: the capture, the values set at
     // once, the keys at the start
+    const bool placed = a.placed;
     const bool fresh = a.control(action, time, loop, repeat);
     switch (action) {
     case Action::Play:
-        if (fresh) {
-            capture(a, sink);
-            fireKeys(a, 0, 0, true, sink); // the keys at the start
-        }
+        if (fresh) capture(a, sink);
+        if (fresh || placed) fireKeys(a, a.clock, a.clock, true, sink); // the keys where it starts
         apply(a, 0, sink, values); // its first values now, not a frame later
         break;
     case Action::Rewind:

@@ -410,6 +410,51 @@ void keyAtTheStart()
     CHECK(sink.events.size() == 1); // a Play from the start applies the key at 0
 }
 
+// Put somewhere while it does not play, what is there comes with the Play that follows, once
+void keysWhereItIsPut()
+{
+    using timeline::Action;
+    Track t;
+    t.path = "x";
+    t.mode = Mode::Events;
+    t.keys = {key(0, 1), key(1, 2)};
+    Animation a = oneTrack(t);
+    Recorder sink;
+    Player player;
+    const auto control = [&](Action action, double time = 0) { player.control(a, action, time, timeline::Loop::Loop, 0, sink); };
+    const auto fired = [&] {
+        std::vector<double> values;
+        for (const auto &event : sink.events) values.push_back(event.v);
+        sink.clear();
+        return values;
+    };
+    control(Action::Play);
+    player.advance(a, 0.5, sink);
+    control(Action::Pause);
+    CHECK(fired() == std::vector<double>{1});
+    control(Action::Play);
+    CHECK(fired().empty()); // a pause goes on from where it was
+    control(Action::Pause);
+    control(Action::Rewind);
+    CHECK(fired().empty()); // not yet
+    control(Action::Play);
+    player.advance(a, 0.5, sink);
+    CHECK(fired() == std::vector<double>{1});
+    control(Action::Pause);
+    control(Action::Play);
+    CHECK(fired().empty()); // once
+    control(Action::Stop);
+    control(Action::Seek, 1);
+    control(Action::Play);
+    player.advance(a, 0.5, sink);
+    CHECK(fired() == std::vector<double>{2});
+    control(Action::Pause);
+    control(Action::Seek, 0);
+    control(Action::Stop);
+    control(Action::Play);
+    CHECK(fired() == std::vector<double>{1}); // from the start, not twice
+}
+
 void currentValue()
 {
     Track t = curve();
@@ -502,6 +547,7 @@ int main()
     eventsOfEveryKind();
     holders();
     keyAtTheStart();
+    keysWhereItIsPut();
     currentValue();
     filtered();
     colorsAndPoints();

@@ -21,6 +21,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 ### Fixed
 
 - `filter`: a Damper with a short response or a strong damping went off to infinity; every setting its editor gives settles now. Hold lets a fade through as a fade, `a` seconds later, not as steps. An Envelope struck again more softly goes on from where it is. A stage switched off then on starts from the value of then, not from what it held (a Toggle keeps its side).
+- `animation::Player`: the keys at the place a Rewind or a Seek put a paused or stopped animation are played by the Play that follows (`timeline::Transport::placed`); they were skipped.
 - `tree::PresetLibrary::updateFromLive` with an `AnimationStore`: an address that is no longer animated loses the animation the preset had for it; the next recall started it again.
 - MIDI ports of the same name (two controllers of one model on macOS) are told apart: the second is "name 2". Each message of the first was heard twice and the second one was never heard, nor sent to.
 - `scenario::Graph::setRules`: a rule that an edit moved (one added or removed before it) keeps its launch that waits and its minimum interval; only a rule at the same place did.
