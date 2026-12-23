@@ -34,6 +34,7 @@ jobs:
         run: |
           args=(-DCMAKE_BUILD_TYPE=Release -DPXS_CORE_WARNINGS_AS_ERRORS=ON)
           [ -n "${{ matrix.cxx }}" ] && args+=(-DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
+          [ "${{ matrix.cxx }}" = g++-12 ] && args+=(-DPXS_CORE_WARNINGS_AS_ERRORS=OFF) # it warns of an overflow in its own <vector>
           cmake -S . -B build "${args[@]}"
       - name: Build
         run: cmake --build build --config Release --parallel
