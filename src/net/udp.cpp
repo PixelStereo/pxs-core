@@ -26,10 +26,18 @@ struct UdpSocket::State {
     explicit State(Loop &l) : loop(l) {}
 };
 
-UdpSocket::UdpSocket(Loop &loop) : m(std::make_shared<State>(loop)) {}
-UdpSocket::~UdpSocket() { close(); }
+UdpSocket::UdpSocket(Loop &loop) : m(std::make_shared<State>(loop))
+{
+}
+UdpSocket::~UdpSocket()
+{
+    close();
+}
 
-bool UdpSocket::isOpen() const { return bool(m->fd); }
+bool UdpSocket::isOpen() const
+{
+    return bool(m->fd);
+}
 
 void UdpSocket::close()
 {
@@ -83,7 +91,10 @@ bool UdpSocket::open(const Options &options, std::string *error)
     return true;
 }
 
-Address UdpSocket::local() const { return isOpen() ? Address{m->interfaceIp, boundPort(m->fd.get())} : Address{}; }
+Address UdpSocket::local() const
+{
+    return isOpen() ? Address{m->interfaceIp, boundPort(m->fd.get())} : Address{};
+}
 
 namespace {
 bool membership(Handle fd, int option, const std::string &group, std::uint32_t card)
@@ -104,7 +115,10 @@ bool UdpSocket::join(const std::string &group, std::string *error)
     return false;
 }
 
-bool UdpSocket::leave(const std::string &group) { return isOpen() && membership(m->fd.get(), IP_DROP_MEMBERSHIP, group, m->interfaceIp); }
+bool UdpSocket::leave(const std::string &group)
+{
+    return isOpen() && membership(m->fd.get(), IP_DROP_MEMBERSHIP, group, m->interfaceIp);
+}
 
 bool UdpSocket::send(const std::uint8_t *data, std::size_t size, const Address &to, std::string *error)
 {

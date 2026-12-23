@@ -307,7 +307,12 @@ void interactsWithAnotherApp()
     from.service().received = [&](const osc::Message &, int accepted) { received += accepted == 0; };
     Remote remote(from);
     remote.send("/anything", "f", {osc::Value(0.75f)});
-    CHECK(from.loop().runUntil([&] { to.loop().runOnce(0); return near(heard, 0.75); }, kPatienceMs));
+    CHECK(from.loop().runUntil(
+        [&] {
+            to.loop().runOnce(0);
+            return near(heard, 0.75);
+        },
+        kPatienceMs));
     CHECK_EQ(received, 1);
 
     // A destination that is not one is said, not sent
@@ -317,7 +322,8 @@ void interactsWithAnotherApp()
     says.id = from.interactions().interactions()[1].id;
     from.interactions().setInteraction(says);
     remote.send("/anything", "f", {osc::Value(0.1f)});
-    CHECK(from.loop().runUntil([&] { return from.interactions().lastOutput(from.interactions().interactions()[0].id).value_or(1) < 0.2; }, kPatienceMs));
+    CHECK(from.loop().runUntil([&] { return from.interactions().lastOutput(from.interactions().interactions()[0].id).value_or(1) < 0.2; },
+                               kPatienceMs));
     remote.send("/anything", "f", {osc::Value(0.9f)});
     CHECK(from.loop().runUntil([&] { return said.find("nowhere") != std::string::npos; }, kPatienceMs));
 

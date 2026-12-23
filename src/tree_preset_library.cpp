@@ -183,8 +183,11 @@ std::string PresetLibrary::toJson() const
     }
     Json scopes = Json::array();
     for (const auto &scope : m_scopes) scopes.push_back(Json{{"id", scope.id}, {"name", scope.name}, {"paths", scope.paths}});
-    return jsonbound::dump(Json{{"presets", std::move(presets)}, {"scopes", std::move(scopes)}, {"locked", lockedIds()}, {"allLocked", m_allLocked},
-                {"defaultFade", m_defaultFade}});
+    return jsonbound::dump(Json{{"presets", std::move(presets)},
+                                {"scopes", std::move(scopes)},
+                                {"locked", lockedIds()},
+                                {"allLocked", m_allLocked},
+                                {"defaultFade", m_defaultFade}});
 }
 
 bool PresetLibrary::fromJson(const std::string &json)

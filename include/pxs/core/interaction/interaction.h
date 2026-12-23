@@ -199,7 +199,7 @@ std::optional<Stage> stageFromJson(std::string_view json);
 class Processor
 {
 public:
-    void input(double raw) { m_chain.input(raw); } // a value from the source (in its units)
+    void input(double raw) { m_chain.input(raw); }              // a value from the source (in its units)
     void input(const Interaction &, double raw) { input(raw); } // as it was asked before: the settings are not used
     // One frame of dt seconds: the result after the filters and the master (none: nothing came in yet)
     std::optional<double> step(const Interaction &it, double dt) { return step(it.filters, it.master, dt); }

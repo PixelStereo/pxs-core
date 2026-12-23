@@ -14,7 +14,10 @@ constexpr std::int64_t kPriorityMs = 1000;
 constexpr int kSacnTtl = 4;
 
 // The levels of an output in a map keyed by (output, universe): its first entry
-template <class Map> auto firstOf(Map &map, std::uint64_t output) { return map.lower_bound({output, 0}); }
+template <class Map> auto firstOf(Map &map, std::uint64_t output)
+{
+    return map.lower_bound({output, 0});
+}
 
 } // namespace
 
@@ -39,7 +42,10 @@ DmxSender::DmxSender(Loop &loop) : m_loop(loop)
     m_cid[8] = std::uint8_t((m_cid[8] & 0x3f) | 0x80);
 }
 
-DmxSender::~DmxSender() { stop(); }
+DmxSender::~DmxSender()
+{
+    stop();
+}
 
 void DmxSender::setOutputs(const std::vector<dmx::Output> &outputs)
 {
@@ -63,7 +69,8 @@ void DmxSender::open(const dmx::Output &o)
     link.error = o.validate();
     if (!link.error.empty()) return;
     const bool artNetGroup = o.delivery == dmx::Delivery::Group && !o.sacn();
-    if (!link.socket.open({.interfaceAddress = o.interfaceAddress, .broadcast = artNetGroup, .multicastTtl = kSacnTtl}, &link.error)) return;
+    if (!link.socket.open({.interfaceAddress = o.interfaceAddress, .broadcast = artNetGroup, .multicastTtl = kSacnTtl}, &link.error))
+        return;
     const auto port = std::uint16_t(o.effectivePort());
     if (o.delivery == dmx::Delivery::Unicast)
         for (const auto &d : o.destinations) Address::parse(d, port, link.to.emplace_back());
@@ -131,7 +138,8 @@ void DmxSender::tick(Link &link)
         const int universe = it++->first;
         if (!m_levels.count({id, universe})) terminate(link, universe);
     }
-    for (auto it = firstOf(m_levels, id); it != m_levels.end() && it->first.first == id; ++it) send(link, it->first.second, it->second, 0, false);
+    for (auto it = firstOf(m_levels, id); it != m_levels.end() && it->first.first == id; ++it)
+        send(link, it->first.second, it->second, 0, false);
 
     if (!link.settings.sacn()) return;
     const auto now = Loop::nowMs();

@@ -5,8 +5,6 @@
 #include <pxs/core/midi/ports.h>
 
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 
 using namespace pxs;
 
@@ -43,8 +41,8 @@ int main(int argc, char **argv)
 
     apps::CuePlayer player(name, options, channels, timecode);
     if (!project.empty() && std::filesystem::exists(project)) {
-        std::ifstream in(project, std::ios::binary);
-        if (!player.load(std::string{std::istreambuf_iterator<char>(in), {}})) { // left as it is: not written over at the end
+        const auto text = core::app::readFile(project);
+        if (!text || !player.load(*text)) { // left as it is: not written over at the end
             std::fprintf(stderr, "%s is not a cue player's project\n", project.c_str());
             return 1;
         }
@@ -56,9 +54,5 @@ int main(int argc, char **argv)
     }
     const int status = apps::runUntilInterrupted(player.app(), seconds);
     if (project.empty()) return status;
-    std::ofstream out(project, std::ios::binary);
-    out << player.toJson();
-    out.close();
-    if (!out) std::fprintf(stderr, "cannot write %s\n", project.c_str());
-    return out ? status : 1;
+    return apps::keep(project, player.toJson()) ? status : 1;
 }

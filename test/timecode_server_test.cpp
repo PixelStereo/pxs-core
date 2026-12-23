@@ -17,7 +17,10 @@ namespace {
 struct Time { // read by the MTC thread too
     std::shared_ptr<std::atomic<std::int64_t>> ns = std::make_shared<std::atomic<std::int64_t>>(0);
     void pass(double seconds) { *ns += std::int64_t(std::llround(seconds * 1e9)); }
-    tc::TcClock::Now now() const { return [ns = ns] { return ns->load(); }; }
+    tc::TcClock::Now now() const
+    {
+        return [ns = ns] { return ns->load(); };
+    }
 };
 
 Timecode::Settings settings(const Time &time, const char *start = "01:00:00:00")

@@ -86,6 +86,9 @@ them without `net`.
 | `pxs-dmx-console` | Art-Net and sACN outputs driven by OSC, OSCQuery and MIDI, through filters and mappings, with a master, a blackout and presets that fade |
 | `pxs-cue-player` | looks recorded in a cue list, played by GO, by their waits and follows, or by a timecode |
 
+`test/programs.py` runs them as a user does: patches and cue lists kept as project files, edited, opened again, and one application driving
+another (a GO, its fade, `pxs-headless link`, the console, the Art-Net packets).
+
 ## Targets
 
 | Target | Header | What it does |

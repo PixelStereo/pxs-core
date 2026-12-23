@@ -17,20 +17,21 @@
 #include <string>
 #include <vector>
 
-namespace pxs::core::midi { class Input; }
+namespace pxs::core::midi {
+class Input;
+}
 
 namespace pxs::apps {
 
 // The timecode of an application: the part that any App can have
-class Timecode
-{
+class Timecode {
 public:
     struct Settings {
         core::timecode::TcRate rate = core::timecode::TcRate::Fps25;
         core::timecode::Timecode start{};
         bool run = false;
-        bool follow = false;        // MTC is the time: mtcIn, or what receive() is given
-        std::string mtcIn, mtcOut;  // MIDI ports by name; empty: none
+        bool follow = false;                            // MTC is the time: mtcIn, or what receive() is given
+        std::string mtcIn, mtcOut;                      // MIDI ports by name; empty: none
         core::timecode::TcClock::Now now{};             // the clock's own time (a test's); none: the machine's
         core::timecode::TimecodeRouter::Sink mtcSink{}; // MTC goes here rather than to a port (a test)
     };
@@ -66,11 +67,12 @@ private:
     std::unique_ptr<core::midi::Input> m_input; // last: its thread stops first
 };
 
-class TimecodeServer
-{
+class TimecodeServer {
 public:
     TimecodeServer(const std::string &name, const core::app::Options &options, const Timecode::Settings &settings)
-        : m_app(name, options), m_timecode(m_app, settings) {}
+        : m_app(name, options), m_timecode(m_app, settings)
+    {
+    }
     core::app::App &app() { return m_app; }
     Timecode &timecode() { return m_timecode; }
 

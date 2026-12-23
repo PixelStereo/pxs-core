@@ -23,11 +23,13 @@ inline pxs::core::app::Options local()
     return options;
 }
 
-inline bool near(double a, double b, double e = 1e-6) { return std::fabs(a - b) <= e; }
+inline bool near(double a, double b, double e = 1e-6)
+{
+    return std::fabs(a - b) <= e;
+}
 
 // An OSCQuery client of that application, on its loop, its tree read
-class Client
-{
+class Client {
 public:
     explicit Client(pxs::core::app::App &app) : m_app(app), m_client(app.loop())
     {
@@ -53,13 +55,13 @@ private:
 };
 
 // Sends OSC to an application as a remote control does: a datagram, no session
-class Remote
-{
+class Remote {
 public:
     explicit Remote(pxs::core::app::App &app) : m_app(app), m_socket(app.loop()) { CHECK(m_socket.open({})); }
     void send(const std::string &address, const std::string &types, std::vector<pxs::core::osc::Value> args)
     {
-        CHECK(m_socket.send(pxs::core::osc::encode(pxs::core::osc::Message{address, types, std::move(args)}), {0x7F000001, m_app.oscPort()}));
+        CHECK(
+            m_socket.send(pxs::core::osc::encode(pxs::core::osc::Message{address, types, std::move(args)}), {0x7F000001, m_app.oscPort()}));
     }
 
 private:

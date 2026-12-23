@@ -53,7 +53,10 @@ CuePlayer::CuePlayer(const std::string &name, const core::app::Options &options,
     };
 }
 
-CuePlayer::~CuePlayer() { m_app.loop().cancel(m_timer); }
+CuePlayer::~CuePlayer()
+{
+    m_app.loop().cancel(m_timer);
+}
 
 // ---- the list
 
@@ -105,7 +108,10 @@ bool CuePlayer::goTo(const std::string &name)
 
 // ---- time
 
-void CuePlayer::advance(double seconds) { m_sequencer.advance(seconds); }
+void CuePlayer::advance(double seconds)
+{
+    m_sequencer.advance(seconds);
+}
 
 // The waits move on only while a cue is on its way
 void CuePlayer::wake()
@@ -147,8 +153,8 @@ double CuePlayer::presetDuration(std::uint64_t id, const seq::StepFade &fade, co
 
 std::string CuePlayer::toJson() const
 {
-    return Json{{"version", 1}, {"app", Json::parse(m_app.toJson())}, {"cues", Json::parse(m_sequencer.toJson())}}.dump(1, ' ', false,
-                                                                                                                      Json::error_handler_t::replace);
+    return Json{{"version", 1}, {"app", Json::parse(m_app.toJson())}, {"cues", Json::parse(m_sequencer.toJson())}}.dump(
+        1, ' ', false, Json::error_handler_t::replace);
 }
 
 bool CuePlayer::load(std::string_view text)

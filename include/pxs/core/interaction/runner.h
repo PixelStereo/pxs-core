@@ -218,7 +218,10 @@ private:
     bool applyGraph(const Graph &graph, std::string *error);
     void forgetOutputs(std::string_view prefix);
 
-    void wake() const { if (m_woken) m_woken(); }
+    void wake() const
+    {
+        if (m_woken) m_woken();
+    }
 
     Host &m_host;
     std::function<void()> m_woken;

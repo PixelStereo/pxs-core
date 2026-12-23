@@ -131,9 +131,15 @@ bool attributeJson(const Tree &tree, const std::string &path, const std::string 
     return true;
 }
 
-std::string valueJson(char tag, const Value &value) { return jsonbound::dump(scalar(tag, value)); }
+std::string valueJson(char tag, const Value &value)
+{
+    return jsonbound::dump(scalar(tag, value));
+}
 
-std::string valuesJson(const std::string &type, const ValueList &values) { return jsonbound::dump(valuesJsonOf(type, values)); }
+std::string valuesJson(const std::string &type, const ValueList &values)
+{
+    return jsonbound::dump(valuesJsonOf(type, values));
+}
 
 const std::vector<Attribute> &attributes()
 {

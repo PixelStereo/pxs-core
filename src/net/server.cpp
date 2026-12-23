@@ -274,7 +274,10 @@ bool OscService::running() const { return bool(m_state->listener); }
 std::uint16_t OscService::oscPort() const { return m_state->oscPort; }
 std::uint16_t OscService::httpPort() const { return m_state->httpPort; }
 std::size_t OscService::webSocketCount() const { return static_cast<std::size_t>(m_state->webSockets.load()); }
-void OscService::addReceiver(std::function<void(const osc::Message &, int)> receiver) { m_state->receivers.push_back(std::move(receiver)); }
+void OscService::addReceiver(std::function<void(const osc::Message &, int)> receiver)
+{
+    m_state->receivers.push_back(std::move(receiver));
+}
 void OscService::setBeforeAnswer(std::function<void()> refresh) { m_state->settings.beforeAnswer = std::move(refresh); }
 
 bool OscService::start(const ServiceOptions &options)

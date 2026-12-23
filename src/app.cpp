@@ -1,16 +1,13 @@
 #include <pxs/core/app/app.h>
+#include <pxs/core/app/file.h>
 
 #include "json_bounded.h"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <optional>
-#include <sstream>
 #include <utility>
 
 namespace pxs::core::app {
@@ -29,7 +26,10 @@ std::optional<Json> parse(std::string_view text)
     return value.is_discarded() ? std::nullopt : std::optional<Json>(std::move(value));
 }
 
-Json objectFrom(const std::string &text) { return parse(text).value_or(Json::object()); }
+Json objectFrom(const std::string &text)
+{
+    return parse(text).value_or(Json::object());
+}
 
 std::string nameOf(const std::string &path)
 {
@@ -86,8 +86,13 @@ template class Handle<std::string>;
 // ---- App
 
 App::App(std::string name, Options options)
-    : m_options(options), m_tree(), m_sink(m_tree, &m_playback), m_host(m_tree, &m_playback), m_interactions(m_host),
-      m_service(m_loop, m_tree, std::move(name)), m_out(m_loop)
+    : m_options(options),
+      m_tree(),
+      m_sink(m_tree, &m_playback),
+      m_host(m_tree, &m_playback),
+      m_interactions(m_host),
+      m_service(m_loop, m_tree, std::move(name)),
+      m_out(m_loop)
 {
     // The frame: the clock the animations and the fades move on. It runs only while something moves (an animation plays, a fade runs), so
     // that an application at rest sleeps until a packet or a timer of its own: nothing wakes it sixty times a second for nothing.
@@ -402,11 +407,9 @@ bool App::load(std::string_view json)
 
 std::unique_ptr<App> App::fromProject(const std::string &file, std::string name, Options options)
 {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return {};
-    std::ostringstream data;
-    data << in.rdbuf();
-    const auto json = parse(data.str());
+    const auto text = readFile(file);
+    if (!text) return {};
+    const auto json = parse(*text);
     if (!json || !json->is_object() || !json->contains("state")) return {};
     const auto &state = json->at("state");
     if (!state.is_object() || !state.contains("values") || !state.at("values").is_object()) return {};
@@ -432,48 +435,19 @@ std::unique_ptr<App> App::fromProject(const std::string &file, std::string name,
         } else return {};
         if (!result->tree().find(path)) return {};
     }
-    if (!result->load(data.str())) return {};
+    if (!result->load(*text)) return {};
     return result;
 }
 
 bool App::save(const std::string &file) const
 {
-    const std::string text = toJson();
-    const auto write = [&text](const std::filesystem::path &to) {
-        std::ofstream out(to, std::ios::binary | std::ios::trunc);
-        out.write(text.data(), std::streamsize(text.size()));
-        out.close(); // what the buffer still held may not fit on the disk
-        return bool(out);
-    };
-    std::error_code error;
-    const std::filesystem::path named(file);
-    std::filesystem::path target = std::filesystem::canonical(named, error); // a link stays a link: what it points to is replaced
-    if (error) target = named;
-    const auto status = std::filesystem::status(target, error);
-    if (std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) return write(target);
-    // Beside it, then in its place: a full disk or a crash leaves the project as it was
-    std::filesystem::path part = target;
-    part += ".part";
-    if (!std::ofstream(part, std::ios::binary)) return write(target); // a folder that takes no new file (a sandbox grants one file)
-    bool saved = write(part);
-    if (saved && std::filesystem::exists(status)) {
-        std::filesystem::permissions(part, status.permissions(), error); // as good as the disk allows
-    }
-    if (saved) {
-        std::filesystem::rename(part, target, error);
-        saved = !error;
-    }
-    if (!saved) std::filesystem::remove(part, error);
-    return saved;
+    return writeFile(file, toJson());
 }
 
 bool App::open(const std::string &file)
 {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return false;
-    std::ostringstream text;
-    text << in.rdbuf();
-    return load(text.str());
+    const auto text = readFile(file);
+    return text && load(*text);
 }
 
 // ---- run

@@ -23,7 +23,10 @@ std::vector<Event> impulse(Event e)
     return {std::move(e), std::move(end)};
 }
 
-bool isWhole(char tag) { return tag == 'i' || tag == 'h'; }
+bool isWhole(char tag)
+{
+    return tag == 'i' || tag == 'h';
+}
 
 } // namespace
 
@@ -165,7 +168,8 @@ void TreeHost::sendOsc(const Consequence &c, double sourceValue)
         m.types += tag;
         m.args.push_back(tree::toOsc(tag, v));
     };
-    if (const auto given = json::parse(c.oscArguments.empty() ? std::string_view("[]") : std::string_view(c.oscArguments)); given && given->is_array())
+    if (const auto given = json::parse(c.oscArguments.empty() ? std::string_view("[]") : std::string_view(c.oscArguments));
+        given && given->is_array())
         for (const auto &v : *given) {
             if (m.args.size() >= kMaxOscArguments) break;
             if (v == "$value") add('f', Value(sourceValue));

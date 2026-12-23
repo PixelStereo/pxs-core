@@ -14,10 +14,11 @@ using Json = nlohmann::json;
 namespace {
 
 // The registry keeps one device, one endpoint, for a name of a kind: a second one of that name is another
-template<class List> std::string freeName(const List &list, const std::string &name)
+template <class List> std::string freeName(const List &list, const std::string &name)
 {
     std::string free = name;
-    for (int n = 2; std::any_of(list.begin(), list.end(), [&](const auto *one) { return one->name == free; }); ++n) free = name + " " + std::to_string(n);
+    for (int n = 2; std::any_of(list.begin(), list.end(), [&](const auto *one) { return one->name == free; }); ++n)
+        free = name + " " + std::to_string(n);
     return free;
 }
 
@@ -77,11 +78,13 @@ DmxConsole::DmxConsole(const std::string &name, const core::app::Options &option
         const std::string base = "/" + device::namespaceSegment(fixture->name);
         std::string at = base;
         for (int n = 2; !names.insert(at).second; ++n) at = base + "-" + std::to_string(n); // "Front L" and "front-l"
-        const bool dimmed = std::any_of(fixture->addresses.begin(), fixture->addresses.end(), [](const auto &a) { return isDimmer(a.path); });
+        const bool dimmed =
+            std::any_of(fixture->addresses.begin(), fixture->addresses.end(), [](const auto &a) { return isDimmer(a.path); });
         for (const device::Address &a : fixture->addresses) {
             auto &level = m_app.number(at + a.path, 0, 0, 1);
             level.onChange([this](double) { touched(); });
-            m_circuits.push_back({fixture->id, a.path, &level, double(device::nativeMaximum(device::Kind::Dmx, a)), !dimmed || isDimmer(a.path)});
+            m_circuits.push_back(
+                {fixture->id, a.path, &level, double(device::nativeMaximum(device::Kind::Dmx, a)), !dimmed || isDimmer(a.path)});
             m_paths.push_back(level.path());
         }
     }
@@ -89,14 +92,20 @@ DmxConsole::DmxConsole(const std::string &name, const core::app::Options &option
     m_blackout = &m_app.toggle("/blackout", false).onChange([this](bool) { touched(); });
     m_fade = &m_app.number("/preset/fade", 0, 0, 60);
     // The levels alone: a preset does not move the master, nor bring the light back
-    m_app.tree().addAction("/preset/store", "s", [this](const core::ValueList &v) { return !v.empty() && !m_paths.empty() && m_app.store(v[0].text(), m_paths); });
-    m_app.tree().addAction("/preset/recall", "s", [this](const core::ValueList &v) { return !v.empty() && m_app.recall(v[0].text(), *m_fade); });
+    m_app.tree().addAction("/preset/store", "s", [this](const core::ValueList &v) {
+        return !v.empty() && !m_paths.empty() && m_app.store(v[0].text(), m_paths);
+    });
+    m_app.tree().addAction("/preset/recall", "s",
+                           [this](const core::ValueList &v) { return !v.empty() && m_app.recall(v[0].text(), *m_fade); });
 
     m_sender.setOutputs(m_patch.outputs);
     send();
 }
 
-DmxConsole::~DmxConsole() { m_app.loop().cancel(m_pending); }
+DmxConsole::~DmxConsole()
+{
+    m_app.loop().cancel(m_pending);
+}
 
 void DmxConsole::touched()
 {
@@ -121,7 +130,8 @@ void DmxConsole::send()
 void DmxConsole::listenToMidi()
 {
     m_midi = std::make_unique<core::midi::Listener>();
-    m_midi->setCallback([this](const std::string &port, const std::uint8_t *message, std::size_t size) { m_app.midi(port, message, size); });
+    m_midi->setCallback(
+        [this](const std::string &port, const std::uint8_t *message, std::size_t size) { m_app.midi(port, message, size); });
     const auto look = [this] {
         m_midi->setWanted(m_app.interactions().wantsMidi());
         m_midi->rescan();
@@ -134,19 +144,23 @@ std::string DmxConsole::toJson() const
 {
     Json outputs = Json::array();
     for (const auto &output : m_patch.outputs) outputs.push_back(Json::parse(dmx::toJson(output)));
-    return Json{{"version", 1}, {"outputs", std::move(outputs)}, {"patch", Json::parse(m_patch.registry.toJson())}, {"app", Json::parse(m_app.toJson())}}
+    return Json{{"version", 1},
+                {"outputs", std::move(outputs)},
+                {"patch", Json::parse(m_patch.registry.toJson())},
+                {"app", Json::parse(m_app.toJson())}}
         .dump(1, ' ', false, Json::error_handler_t::replace);
 }
 
-std::unique_ptr<DmxConsole> DmxConsole::fromJson(std::string_view text, const std::string &name, const core::app::Options &options, std::string *error)
+std::unique_ptr<DmxConsole> DmxConsole::fromJson(std::string_view text, const std::string &name, const core::app::Options &options,
+                                                 std::string *error)
 {
     const auto refuse = [&](const std::string &why) -> std::unique_ptr<DmxConsole> {
         if (error) *error = why;
         return nullptr;
     };
     const Json json = Json::parse(text, nullptr, false);
-    if (!json.is_object() || json.value("version", Json()) != 1 || !json.contains("outputs") || !json["outputs"].is_array() || !json.contains("patch") ||
-        !json.contains("app"))
+    if (!json.is_object() || json.value("version", Json()) != 1 || !json.contains("outputs") || !json["outputs"].is_array() ||
+        !json.contains("patch") || !json.contains("app"))
         return refuse("Not a DMX console project");
     Patch patch;
     if (!patch.registry.fromJson(json["patch"].dump())) return refuse("Its patch cannot be read");
@@ -157,7 +171,8 @@ std::unique_ptr<DmxConsole> DmxConsole::fromJson(std::string_view text, const st
         patch.outputs.push_back(*output);
     }
     for (const auto *fixture : patch.registry.devices())
-        if (auto why = fixture->validate(); !why.empty() || !(why = patch.registry.patchProblem(*fixture)).empty()) return refuse(fixture->name + ": " + why);
+        if (auto why = fixture->validate(); !why.empty() || !(why = patch.registry.patchProblem(*fixture)).empty())
+            return refuse(fixture->name + ": " + why);
     auto console = std::make_unique<DmxConsole>(name, options, std::move(patch));
     if (!console->app().load(json["app"].dump())) return refuse("Its levels, presets or mappings cannot be read");
     return console;

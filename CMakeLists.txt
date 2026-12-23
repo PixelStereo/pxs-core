@@ -330,8 +330,8 @@ if(PXS_CORE_BUILD_NET)
 
     # An application in a few lines: what it declares, animates and keeps, on the network (include/pxs/core/app/app.h)
     pxs_core_module(app
-        SOURCES src/app.cpp
-        HEADERS include/pxs/core/app/app.h include/pxs/core/frame_clock.h)
+        SOURCES src/app.cpp src/app_file.cpp
+        HEADERS include/pxs/core/app/app.h include/pxs/core/app/file.h include/pxs/core/frame_clock.h)
     target_include_directories(pxs_core_app SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     target_link_libraries(pxs_core_app PUBLIC pxs-core::net pxs-core::animation pxs-core::tree pxs-core::timeline pxs-core::feed pxs-core::tree_interaction)
     add_executable(pxs-example-lights examples/lights.cpp)

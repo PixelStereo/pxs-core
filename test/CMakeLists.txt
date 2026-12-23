@@ -137,14 +137,13 @@ if(TARGET pxs_c)
     add_test(NAME c_api_shared COMMAND c_api_shared_test)
 endif()
 
+# The programs together, from their command lines: project files, and one application driving another
 if(TARGET pxs-headless)
-    add_test(NAME headless_cli COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:pxs-headless>
-             -P ${CMAKE_CURRENT_SOURCE_DIR}/headless_cli.cmake)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
-        add_test(NAME headless_roundtrip COMMAND Python3::Interpreter
-                 ${CMAKE_CURRENT_SOURCE_DIR}/headless_roundtrip.py $<TARGET_FILE:pxs-headless>)
-        set_tests_properties(headless_roundtrip PROPERTIES TIMEOUT 25)
+        add_test(NAME programs COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/programs.py
+                 $<TARGET_FILE_DIR:pxs-headless> $<TARGET_FILE_DIR:pxs-dmx-console>)
+        set_tests_properties(programs PROPERTIES TIMEOUT 90)
     endif()
 endif()
 

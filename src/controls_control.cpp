@@ -486,7 +486,7 @@ void Control::applyProps(std::string_view json)
     if (kind == Kind::Multi) {
         double n = count;
         number("count", n);
-        count = std::clamp(static_cast<int>(n), 2, kMultiMax);
+        count = static_cast<int>(std::clamp(n, 2.0, static_cast<double>(kMultiMax)));
     }
     if (const auto it = p.find("balls");
         kind == Kind::Points && it != p.end() && it->is_array()) { // the balls, as the page has them: a new one is a copy of the last
@@ -508,7 +508,7 @@ void Control::applyProps(std::string_view json)
     if (kind == Kind::Points) {
         double n = count;
         number("count", n);
-        count = std::clamp(static_cast<int>(n), 1, kPointsMax);
+        count = static_cast<int>(std::clamp(n, 1.0, static_cast<double>(kPointsMax)));
         number("min", min);
         number("max", max);
         if (!(max > min)) max = min + 1;

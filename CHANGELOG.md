@@ -13,6 +13,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `device::Registry`: an id near the largest one in a file no longer gives the next device or endpoint the id 0.
+- C interface: `pxs_filter_chain_step` of a Curve whose keys were taken away lets the value through (the keys of the frame before stayed); `pxs_interactions_set` answers `PXS_ERR_REFUSED` when no more can be added.
+- `controls::Control::applyProps`: a `count` larger than an int is bounded (its conversion was undefined); the name of a filter is cut between two characters.
+- `dmx::Sources`: an sACN packet that comes late just after the sequence number wrapped (254 after 0) is refused, as OLA and libe131 do; it brought an old level back.
+- `pxs-headless`: ends properly on SIGTERM (and Ctrl-Break on Windows), as it did on Ctrl-C.
 - `animation::Registry::control` before the first frame of an animation just made (Play, Pause, Speed, a loop mode): it starts first. Its keys at the start were not fired and its "current value" was not read.
 - `animation::TreeSink`: a colour, and a point held by one node, start from their current value. They jumped to the placeholder of the key.
 - `interaction::Interaction::movesOverTime`: a Remap does not (it asked for frames for ever).
@@ -28,6 +33,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Added
 
+- `pxs-headless link`: parameters of one application drive those of another, now and at each change.
+- `app::readFile`, `app::writeFile` (`pxs/core/app/file.h`): the safe writing of `App::save`, for an application with a project of its own.
 - `apps/`: `pxs-timecode-server`, `pxs-dmx-console` and `pxs-cue-player`, whole applications on pxs-core alone, and their tests.
 - `App`: interactions (`map`, `interactions()`, `midi()`), kept in the project under `"interactions"`; `store(name, only)`, `recall(Preset)`, `finishFades()`. `pxs-core::app` is installed with the package.
 - `net::UdpSocket` (`pxs/core/net/udp.h`), `OscService::addReceiver`, `net::broadcastAddress`.

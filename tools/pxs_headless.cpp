@@ -9,6 +9,8 @@
 //   pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]
 //   pxs-headless get HOST PORT PATH [--json]
 //   pxs-headless set HOST PORT PATH VALUE
+//   pxs-headless link HOST PORT HOST PORT FROM TO [FROM TO]... [--seconds S]
+//                      (what the first application has at FROM drives the second one's TO)
 #include <pxs/core/app/app.h>
 #include <pxs/core/net/client.h>
 #include <pxs/core/net/discovery.h>
@@ -32,24 +34,28 @@ using pxs::apps::say;
 
 namespace {
 
-net::Loop *gLoop = nullptr;
-void interrupted(int) { gLoop->stop(); } // Loop::stop may be called from a signal handler
-
 int usage()
 {
-    std::fprintf(stderr, "usage: pxs-headless serve %s"
-                         "       pxs-headless project FILE [--name N] [--local] [--osc PORT] [--http PORT] [--seconds S]\n"
-                         "       pxs-headless discover [--seconds S] [--json]\n"
-                         "       pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]\n"
-                         "       pxs-headless get HOST PORT PATH [--json]\n"
-                         "       pxs-headless set HOST PORT PATH VALUE\n", pxs::apps::kTimecodeServerUsage);
+    std::fprintf(stderr,
+                 "usage: pxs-headless serve %s"
+                 "       pxs-headless project FILE [--name N] [--local] [--osc PORT] [--http PORT] [--seconds S]\n"
+                 "       pxs-headless discover [--seconds S] [--json]\n"
+                 "       pxs-headless browse HOST PORT [--listen PATH]... [--set PATH VALUE]... [--seconds S] [--json]\n"
+                 "       pxs-headless get HOST PORT PATH [--json]\n"
+                 "       pxs-headless set HOST PORT PATH VALUE\n"
+                 "       pxs-headless link HOST PORT HOST PORT FROM TO [FROM TO]... [--seconds S]\n",
+                 pxs::apps::kTimecodeServerUsage);
     return 2;
 }
 
 void runFor(net::Loop &loop, double seconds)
 {
+    static net::Loop *running = nullptr;
+    running = &loop;
+    pxs::apps::onInterrupt([](int) { running->stop(); }); // Loop::stop may be called from a signal handler
     if (seconds > 0) loop.after(int(std::ceil(seconds * 1000)), [&loop] { loop.stop(); });
     loop.run();
+    pxs::apps::onInterrupt(SIG_DFL);
 }
 
 bool readPort(const std::string &word, std::uint16_t &port)
@@ -92,8 +98,6 @@ int discover(const std::vector<std::string> &args)
         if (json) return emitJson({{"event", "lost"}, {"name", d.name}});
         say("- " + d.name); };
     if (!discovery.start()) return 1;
-    gLoop = &loop;
-    std::signal(SIGINT, interrupted);
     runFor(loop, seconds);
     return 0;
 }
@@ -203,8 +207,56 @@ int browse(const std::string &command, const std::vector<std::string> &args)
         if (listened.empty()) loop.after(100, [&loop] { loop.stop(); });
     };
     client.open(host, port);
-    gLoop = &loop;
-    std::signal(SIGINT, interrupted);
+    runFor(loop, seconds);
+    return status;
+}
+
+// Two applications, one driving the other: the values of the first are written to the second, now and at each change
+int link(std::vector<std::string> args)
+{
+    double seconds = 0;
+    if (args.size() > 2 && args[args.size() - 2] == "--seconds") {
+        if (!readDuration(args.back(), seconds)) return usage();
+        args.resize(args.size() - 2);
+    }
+    std::uint16_t fromPort = 0, toPort = 0;
+    if (args.size() < 6 || args.size() % 2 || !readPort(args[1], fromPort) || !readPort(args[3], toPort) || !fromPort || !toPort)
+        return usage();
+    std::vector<std::pair<std::string, std::string>> links;
+    for (std::size_t i = 4; i < args.size(); i += 2) links.emplace_back(args[i], args[i + 1]);
+
+    net::Loop loop;
+    net::OscQueryClient from(loop), to(loop);
+    int status = 1; // until both are there
+    const auto fail = [&](const std::string &why) {
+        std::fprintf(stderr, "%s\n", why.c_str());
+        status = 1;
+        loop.stop();
+    };
+    const auto drive = [&](const std::string &path, const ValueList &values) {
+        for (const auto &[source, target] : links)
+            if (source == path && !values.empty() && !to.write(target, values)) return fail("cannot write " + target);
+    };
+    int ready = 0;
+    const auto linked = [&] {
+        if (++ready != 2) return;
+        for (const auto &[source, target] : links) {
+            const auto *node = from.tree().find(source);
+            if (!node || !node->hasValue()) return fail("no value at " + source);
+            if (!to.tree().find(target)) return fail("nothing at " + target);
+        }
+        status = 0;
+        from.valueChanged = drive;
+        for (const auto &[source, target] : links) {
+            drive(source, from.tree().find(source)->value);
+            from.listen(source);
+        }
+        if (status == 0) say("linked " + from.name() + " to " + to.name());
+    };
+    from.ready = to.ready = linked;
+    from.failed = to.failed = fail;
+    from.open(args[0], fromPort);
+    to.open(args[2], toPort);
     runFor(loop, seconds);
     return status;
 }
@@ -237,10 +289,8 @@ int main(int argc, char **argv)
             return 1;
         }
         if (!project->start()) return 1;
-        gLoop = &project->loop();
-        std::signal(SIGINT, interrupted);
         emitJson(Json{{"http", project->httpPort()}, {"osc", project->oscPort()}});
-        runFor(*gLoop, seconds);
+        runFor(project->loop(), seconds);
         project->shutdown();
         return 0;
     }
@@ -248,6 +298,7 @@ int main(int argc, char **argv)
         const int status = pxs::apps::timecodeServer(args);
         return status == 2 ? usage() : status;
     }
+    if (command == "link") return link(args);
     if (command == "discover") return discover(args);
     if (command == "browse" || command == "get" || command == "set") return browse(command, args);
     return usage();

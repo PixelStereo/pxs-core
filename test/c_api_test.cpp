@@ -474,6 +474,10 @@ void filters()
     double v = 0;
     CHECK(pxs_filter_chain_curve_input(chain, &v) == 1 && std::abs(v - 0.4) < 1e-9);
     CHECK(pxs_filter_chain_level(chain, &v) == 1 && v == 0.2);
+    stages[1].curve = nullptr; // its keys are taken away: the value goes through
+    stages[1].curve_count = 0;
+    CHECK_EQ(pxs_filter_chain_step(chain, stages, 2, 0.01, &out), 1);
+    CHECK(std::abs(out - 0.4) < 1e-9);
     stages[0].kind = 99;
     CHECK_EQ(pxs_filter_chain_step(chain, stages, 2, 0.01, &out), PXS_ERR_ARGUMENT);
     pxs_filter_chain_reset(chain);

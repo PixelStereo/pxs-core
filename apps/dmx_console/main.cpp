@@ -5,8 +5,6 @@
 #include "common/command_line.h"
 #include "dmx_console/dmx_console.h"
 
-#include <fstream>
-#include <iterator>
 #include <sstream>
 
 using namespace pxs;
@@ -22,7 +20,7 @@ int usage()
                          "    [--fixture NAME UNIVERSE CHANNEL dimmer,red,pan:16] a fixture (\":16\": two channels)\n"
                          "    [--cc CONTROLLER PATH] [--map OSC_ADDRESS PATH]     a mapping\n"
                          "    [--smooth SECONDS]                                  a filter on the mapping before it\n"
-                         "    [--save FILE]                                       keeps all of it as a project\n");
+                         "    [--save FILE]                                       keeps all of it as a project, now and at the end\n");
     return 2;
 }
 
@@ -99,10 +97,9 @@ int main(int argc, char **argv)
     std::unique_ptr<apps::DmxConsole> console;
     if (project.empty()) console = std::make_unique<apps::DmxConsole>(name, options, std::move(patch));
     else {
-        std::ifstream in(project, std::ios::binary);
-        const std::string text{std::istreambuf_iterator<char>(in), {}};
-        std::string error;
-        console = apps::DmxConsole::fromJson(text, name, options, &error);
+        const auto text = app::readFile(project);
+        std::string error = "cannot be read";
+        if (text) console = apps::DmxConsole::fromJson(*text, name, options, &error);
         if (!console) {
             std::fprintf(stderr, "%s: %s\n", project.c_str(), error.c_str());
             return 1;
@@ -113,15 +110,13 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "nothing at %s\n", path.c_str());
             return 2;
         }
-    if (!save.empty()) {
-        std::ofstream out(save, std::ios::binary);
-        out << console->toJson();
-        out.close();
-        if (!out) {
-            std::fprintf(stderr, "cannot write %s\n", save.c_str());
-            return 1;
-        }
-    }
+    const auto &registry = console->patch().registry;
+    for (const auto &both : registry.dmxOverlaps()) // allowed, but the last one patched has the channel
+        std::fprintf(stderr, "%s and %s are both on channel %d of universe %d\n", registry.findDevice(both.first)->name.c_str(),
+                     registry.findDevice(both.second)->name.c_str(), both.channel, both.universe);
+    // Now, so that what cannot be written is known before the show; and at the end, with the levels and the presets made meanwhile
+    if (!save.empty() && !apps::keep(save, console->toJson())) return 1;
     if (midi::available()) console->listenToMidi();
-    return apps::runUntilInterrupted(console->app(), seconds);
+    const int status = apps::runUntilInterrupted(console->app(), seconds);
+    return save.empty() || apps::keep(save, console->toJson()) ? status : 1;
 }

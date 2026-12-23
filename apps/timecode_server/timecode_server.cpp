@@ -19,10 +19,10 @@ struct Rate {
     tc::TcRate rate;
     const char *key;
 };
-constexpr Rate kRates[] = {{tc::TcRate::Fps24, "24"}, {tc::TcRate::Fps25, "25"}, {tc::TcRate::Fps2997Df, "29.97"}, {tc::TcRate::Fps30, "30"}};
+constexpr Rate kRates[] = {
+    {tc::TcRate::Fps24, "24"}, {tc::TcRate::Fps25, "25"}, {tc::TcRate::Fps2997Df, "29.97"}, {tc::TcRate::Fps30, "30"}};
 
-class MidiPort final : public tc::TimecodeRouter::MidiPort
-{
+class MidiPort final : public tc::TimecodeRouter::MidiPort {
 public:
     core::midi::Output port;
     void send(const std::vector<std::uint8_t> &message) override { port.send(message); }
@@ -62,7 +62,8 @@ Timecode::Timecode(core::app::App &app, const Settings &settings)
     now.get = [this] { return ValueList{Value(text())}; };
 
     // What is written is taken whole or refused, and never while the time is a master's
-    const auto setting = [&](const std::string &path, const char *type, std::function<Value()> get, std::function<bool(const Value &)> set) -> auto & {
+    const auto setting = [&](const std::string &path, const char *type, std::function<Value()> get,
+                             std::function<bool(const Value &)> set) -> auto & {
         auto &node = tree.add(path);
         node.type = type;
         node.access = 3;
@@ -74,24 +75,27 @@ Timecode::Timecode(core::app::App &app, const Settings &settings)
         };
         return node;
     };
-    setting("/timecode/run", "T", [this] { return Value(m_settings.run); },
-            [this](const Value &v) {
-                m_settings.run = v.truthy();
-                return true;
-            });
-    setting("/timecode/start", "s", [this] { return Value(m_settings.start.toString()); },
-            [this](const Value &v) {
-                const auto read = tc::Timecode::parse(v.text(), m_settings.rate);
-                if (read) m_settings.start = *read;
-                return read.has_value();
-            });
-    auto &rate = setting("/timecode/rate", "s", [this] { return Value(rateKey(m_settings.rate)); },
-                         [this](const Value &v) {
-                             if (!rateFrom(v.text(), &m_settings.rate)) return false;
-                             m_settings.start = tc::Timecode::fromSeconds(m_settings.start.toSeconds(), m_settings.rate); // the same moment
-                             m_app.tree().changed("/timecode/start");
-                             return true;
-                         });
+    setting(
+        "/timecode/run", "T", [this] { return Value(m_settings.run); },
+        [this](const Value &v) {
+            m_settings.run = v.truthy();
+            return true;
+        });
+    setting(
+        "/timecode/start", "s", [this] { return Value(m_settings.start.toString()); },
+        [this](const Value &v) {
+            const auto read = tc::Timecode::parse(v.text(), m_settings.rate);
+            if (read) m_settings.start = *read;
+            return read.has_value();
+        });
+    auto &rate = setting(
+        "/timecode/rate", "s", [this] { return Value(rateKey(m_settings.rate)); },
+        [this](const Value &v) {
+            if (!rateFrom(v.text(), &m_settings.rate)) return false;
+            m_settings.start = tc::Timecode::fromSeconds(m_settings.start.toSeconds(), m_settings.rate); // the same moment
+            m_app.tree().changed("/timecode/start");
+            return true;
+        });
     std::vector<std::string> keys;
     for (const Rate &r : kRates) keys.push_back(r.key);
     rate.setChoices(keys);
@@ -118,7 +122,10 @@ Timecode::Timecode(core::app::App &app, const Settings &settings)
     m_timer = m_app.loop().every(kPublishMs, [this] { publish(); });
 }
 
-Timecode::~Timecode() { m_app.loop().cancel(m_timer); }
+Timecode::~Timecode()
+{
+    m_app.loop().cancel(m_timer);
+}
 
 bool Timecode::openPorts(std::string *error)
 {

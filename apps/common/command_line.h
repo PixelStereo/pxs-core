@@ -1,6 +1,7 @@
 #pragma once
 // What the programs of apps/ share: the words of a command line, and running until Ctrl-C.
 #include <pxs/core/app/app.h>
+#include <pxs/core/app/file.h>
 #include <pxs/core/value.h>
 
 #include <charconv>
@@ -15,8 +16,7 @@
 namespace pxs::apps {
 
 // Walks the words. What is missing or is not of its type makes the whole line wrong: ok() is false, and the program says its usage
-class Words
-{
+class Words {
 public:
     explicit Words(std::vector<std::string> words) : m_words(std::move(words)) {}
     Words(int argc, char **argv) : m_words(argv + (argc > 0 ? 1 : 0), argv + argc) {}
@@ -56,7 +56,7 @@ public:
     }
 
 private:
-    template<class T> T whole()
+    template <class T> T whole()
     {
         const std::string word = text();
         T value{};
@@ -76,19 +76,34 @@ inline void say(const std::string &text)
     std::fflush(stdout);
 }
 
+// Writes the project of a program; false: said why
+inline bool keep(const std::string &file, const std::string &text)
+{
+    if (core::app::writeFile(file, text)) return true;
+    std::fprintf(stderr, "cannot write %s\n", file.c_str());
+    return false;
+}
+
+// Ctrl-C, or whoever ends the program properly
+inline void onInterrupt(void (*run)(int))
+{
+    std::signal(SIGINT, run);
+    std::signal(SIGTERM, run);
+#ifdef SIGBREAK
+    std::signal(SIGBREAK, run); // Windows: Ctrl-Break, and what a script can send
+#endif
+}
+
 // Until Ctrl-C, or for that long (0: no limit). The status of the program
 inline int runUntilInterrupted(core::app::App &app, double seconds = 0)
 {
     static core::app::App *running = nullptr;
     running = &app;
-    const auto interrupted = [](int) { running->stop(); }; // stop() may be called from a signal handler
-    std::signal(SIGINT, interrupted);
-    std::signal(SIGTERM, interrupted);
+    onInterrupt([](int) { running->stop(); }); // stop() may be called from a signal handler
     if (seconds > 0) app.loop().after(int(std::ceil(seconds * 1000)), [&app] { app.stop(); });
     app.service().log = say;
     const int status = app.run();
-    std::signal(SIGINT, SIG_DFL);
-    std::signal(SIGTERM, SIG_DFL);
+    onInterrupt(SIG_DFL);
     return status;
 }
 

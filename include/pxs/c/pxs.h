@@ -370,7 +370,8 @@ PXS_API void pxs_interactions_free(pxs_interactions *runner);
  * given, says why: free it). */
 PXS_API int pxs_interactions_load(pxs_interactions *runner, const char *json, char **error);
 PXS_API char *pxs_interactions_save(const pxs_interactions *runner); /* the document (free it) */
-/* One interaction as JSON: replaces the one of its id, or is added (its id given, in `*id` when not NULL). PXS_OK or a status. */
+/* One interaction as JSON: replaces the one of its id, or is added (its id given, in `*id` when not NULL). PXS_OK or a status:
+ * PXS_ERR_REFUSED when a document can hold no more of them. */
 PXS_API int pxs_interactions_set(pxs_interactions *runner, const char *interaction_json, uint64_t *id);
 PXS_API int pxs_interactions_remove(pxs_interactions *runner, uint64_t id); /* PXS_OK or PXS_ERR_NOT_FOUND */
 /* The graph as JSON ({"version": 1, "nodes": […], "edges": […]}): PXS_OK, or PXS_ERR_MALFORMED and `*error` (free it). */

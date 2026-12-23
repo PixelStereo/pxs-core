@@ -385,7 +385,8 @@ bool Runner::needsFrames() const
         if (!m_events.empty() || !m_learned.empty()) return true;
     }
     return std::any_of(m_interactions.begin(), m_interactions.end(), movesAlone) ||
-           std::any_of(m_graph.nodes.begin(), m_graph.nodes.end(), [](const Graph::Node &n) { return n.mapping || movesAlone(n.settings); });
+           std::any_of(m_graph.nodes.begin(), m_graph.nodes.end(),
+                       [](const Graph::Node &n) { return n.mapping || movesAlone(n.settings); });
 }
 
 bool Runner::learning() const

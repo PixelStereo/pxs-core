@@ -15,7 +15,7 @@ struct Address {
     std::uint32_t ip = 0; // host order
     std::uint16_t port = 0;
     static bool parse(const std::string &ipv4, std::uint16_t port, Address &out); // numeric ("192.168.1.20"); false: it is none
-    std::string text() const;                                                    // "192.168.1.20:6454"
+    std::string text() const;                                                     // "192.168.1.20:6454"
     bool operator==(const Address &) const = default;
 };
 
@@ -41,7 +41,10 @@ public:
     bool join(const std::string &group, std::string *error = nullptr); // a multicast group, on the interface it was opened on
     bool leave(const std::string &group);
     bool send(const std::uint8_t *data, std::size_t size, const Address &to, std::string *error = nullptr);
-    bool send(const std::vector<std::uint8_t> &data, const Address &to, std::string *error = nullptr) { return send(data.data(), data.size(), to, error); }
+    bool send(const std::vector<std::uint8_t> &data, const Address &to, std::string *error = nullptr)
+    {
+        return send(data.data(), data.size(), to, error);
+    }
 
     // Each datagram that comes in, on the loop's thread. It may close or destroy the socket
     std::function<void(const std::uint8_t *data, std::size_t size, const Address &from)> received;

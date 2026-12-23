@@ -26,8 +26,7 @@ Interaction fromController(int controller, int channel = 0);
 
 // Holder 0 is the tree; there is no other. An address holds one argument (a colour or a point is one node per component: "/tint/r",
 // "/position/x"). A locked node is not written, and a fade running on an address an interaction writes lets it go.
-class TreeHost : public Host
-{
+class TreeHost : public Host {
 public:
     explicit TreeHost(tree::Tree &tree, tree::PresetPlayback *playback = nullptr) : m_tree(tree), m_playback(playback) {}
     bool info(std::uint64_t holder, const std::string &path, Info *out) const override;

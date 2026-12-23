@@ -23,7 +23,10 @@ bool isIpv4(const std::string &text)
         int n = 0;
         while (at < text.size() && at - from < 3 && text[at] >= '0' && text[at] <= '9') n = n * 10 + (text[at++] - '0');
         if (at == from || n > 255 || (at - from > 1 && text[from] == '0')) return false;
-        if (++parts < 4 && (at >= text.size() || text[at++] != '.')) return false;
+        ++parts;
+        if (parts == 4) break;
+        if (at >= text.size() || text[at] != '.') return false;
+        ++at;
     }
     return at == text.size();
 }
@@ -54,17 +57,17 @@ std::string Output::validate() const
 std::string toJson(const Output &o)
 {
     return jsonbound::dump(Json{{"id", std::to_string(o.id)}, // as text: a 64-bit id does not survive a JSON number everywhere
-                {"name", o.name},
-                {"enabled", o.enabled},
-                {"protocol", o.sacn() ? "sacn" : "artnet"},
-                {"delivery", o.delivery == Delivery::Unicast ? "unicast" : "group"},
-                {"destinations", o.destinations},
-                {"interface", o.interfaceAddress},
-                {"port", o.port},
-                {"rate", o.rate},
-                {"priority", o.priority},
-                {"sourceName", o.sourceName},
-                {"transmission", o.transmission == Transmission::Partial ? "partial" : "full"}});
+                                {"name", o.name},
+                                {"enabled", o.enabled},
+                                {"protocol", o.sacn() ? "sacn" : "artnet"},
+                                {"delivery", o.delivery == Delivery::Unicast ? "unicast" : "group"},
+                                {"destinations", o.destinations},
+                                {"interface", o.interfaceAddress},
+                                {"port", o.port},
+                                {"rate", o.rate},
+                                {"priority", o.priority},
+                                {"sourceName", o.sourceName},
+                                {"transmission", o.transmission == Transmission::Partial ? "partial" : "full"}});
 }
 
 std::optional<Output> outputFromJson(std::string_view text)
@@ -75,7 +78,9 @@ std::optional<Output> outputFromJson(std::string_view text)
     const auto number = [&](const char *key, double def, double low, double high) {
         return std::clamp(read::finite(read::number(j, key, def), def), low, high);
     };
-    const auto string = [&](const char *key, const std::string &def) { return read::member(j, key).is_string() ? read::text(j, key) : def; };
+    const auto string = [&](const char *key, const std::string &def) {
+        return read::member(j, key).is_string() ? read::text(j, key) : def;
+    };
     Output o;
     const std::string id = read::text(j, "id");
     std::from_chars(id.data(), id.data() + id.size(), o.id);

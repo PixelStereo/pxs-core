@@ -25,17 +25,17 @@
 
 namespace pxs::apps {
 
-class DmxConsole
-{
+class DmxConsole {
 public:
     // What is patched: fixed for the life of the console (another patch is another console)
     struct Patch {
-        core::device::Registry registry;       // the fixtures, and an endpoint of kind Dmx for each output
+        core::device::Registry registry;        // the fixtures, and an endpoint of kind Dmx for each output
         std::vector<core::dmx::Output> outputs; // each under its endpoint's id
 
         std::uint64_t addOutput(core::dmx::Output output); // its id
         // A fixture whose circuits follow each other from the channel `start`: "dimmer", "red"… or "pan:16" for two channels
-        std::uint64_t addFixture(const std::string &name, std::uint64_t output, int universe, int start, const std::vector<std::string> &circuits);
+        std::uint64_t addFixture(const std::string &name, std::uint64_t output, int universe, int start,
+                                 const std::vector<std::string> &circuits);
     };
 
     DmxConsole(const std::string &name, const core::app::Options &options, Patch patch);
@@ -47,12 +47,13 @@ public:
     const core::net::DmxSender &sender() const { return m_sender; }
     const Patch &patch() const { return m_patch; }
     const std::vector<std::string> &levels() const { return m_paths; } // the addresses of the circuits
-    core::dmx::Universes universes(); // what is on the stage now, the master and the blackout applied
-    void listenToMidi();              // every MIDI input of the machine, while a mapping wants one
+    core::dmx::Universes universes();                                  // what is on the stage now, the master and the blackout applied
+    void listenToMidi();                                               // every MIDI input of the machine, while a mapping wants one
 
     // The patch, and everything the App keeps (levels, presets, mappings with their filters)
     std::string toJson() const;
-    static std::unique_ptr<DmxConsole> fromJson(std::string_view json, const std::string &name, const core::app::Options &options, std::string *error = nullptr);
+    static std::unique_ptr<DmxConsole> fromJson(std::string_view json, const std::string &name, const core::app::Options &options,
+                                                std::string *error = nullptr);
 
 private:
     struct Circuit {

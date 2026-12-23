@@ -21,14 +21,13 @@
 
 namespace pxs::apps {
 
-class CuePlayer final : private core::sequence::Host
-{
+class CuePlayer final : private core::sequence::Host {
 public:
     struct Cue {
-        std::string name;   // also its look's: the preset recorded for it
-        double fade = 0;    // seconds
-        double wait = 0;    // seconds between its GO and its fade
-        double at = -1;     // the timecode that plays it, in seconds; < 0: only GO does
+        std::string name;    // also its look's: the preset recorded for it
+        double fade = 0;     // seconds
+        double wait = 0;     // seconds between its GO and its fade
+        double at = -1;      // the timecode that plays it, in seconds; < 0: only GO does
         bool follow = false; // the next cue goes by itself when this one is there
     };
 

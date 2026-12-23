@@ -40,7 +40,7 @@ public:
     void stop(); // the streams ended, nothing sent any more; setOutputs() starts again
     State state(std::uint64_t output) const;
     const Cid &cid() const { return m_cid; }
-    void setCid(const Cid &cid) { m_cid = cid; } // kept between two runs, a receiver knows the source again
+    void setCid(const Cid &cid) { m_cid = cid; }                   // kept between two runs, a receiver knows the source again
     bool owns(const dmx::Frame &frame, const Address &from) const; // a frame heard on the network is one of these
 
 private:

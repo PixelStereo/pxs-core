@@ -94,7 +94,7 @@ void Runner::stepAction(const Interaction &it, Run &run, const std::vector<Event
     actionValues(it, run, events, audio, dt, values);
     for (const double x : values) {
         if (!std::isfinite(x)) continue;
-        run.proc.input(x); // shown (In)
+        run.proc.input(x);           // shown (In)
         if (it.conditions.empty()) { // no test: each value the source gives does the "if true" actions
             run.actionMet = true;
             for (const Consequence &c : it.onTrue) m_host.runConsequence(c, x);
@@ -180,9 +180,8 @@ Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::v
     // Stateless trigger mappings keep every edge of a batch. Continuous values and filters still advance once a frame with the full dt
     const bool eventTrigger = !it.movesOverTime() && target && target->type == Info::Type::Trigger;
     // A Toggle counts each press, even several in a frame: the chain takes each value as it comes
-    const bool eachValue = eventTrigger || std::any_of(it.filters.begin(), it.filters.end(), [](const Stage &f) {
-                               return f.enabled && f.kind == filter::Kind::Toggle;
-                           });
+    const bool eachValue = eventTrigger || std::any_of(it.filters.begin(), it.filters.end(),
+                                                       [](const Stage &f) { return f.enabled && f.kind == filter::Kind::Toggle; });
     const auto feedValue = [&](double value) {
         if (const auto common = run.shared.input(it.sharedFilters, value)) run.proc.input(*common);
     };

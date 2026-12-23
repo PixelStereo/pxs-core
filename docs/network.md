@@ -53,9 +53,10 @@ pxs-headless discover --seconds 5 --json
 pxs-headless get 127.0.0.1 <port> /timecode/run --json
 pxs-headless set 127.0.0.1 <port> /timecode/run true
 pxs-headless browse 127.0.0.1 <port> --listen /timecode --set /timecode/run 0
+pxs-headless link 127.0.0.1 <port> 127.0.0.1 <port of another> /channel/1 /front/dimmer   # the first application drives the second
 ```
 
-Use the HTTP port for `get`, `set` and `browse`. With `--json`, discover prints one event per line,
+Use the HTTP port for `get`, `set`, `browse` and `link`. With `--json`, discover prints one event per line,
 browse prints each leaf and subsequent updates, and get prints one node. Exit code 2 signals
 a usage error and 1 a failed request or invalid value. A successful set sends a UDP packet.
 Read the value back with get if you need to verify the result.

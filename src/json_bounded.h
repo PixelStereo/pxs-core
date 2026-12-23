@@ -41,6 +41,9 @@ inline nlohmann::json parseBounded(std::string_view text, std::size_t limit = kJ
 }
 
 // As text. A byte that is not UTF-8 is written as U+FFFD: nlohmann would throw
-inline std::string dump(const nlohmann::json &value) { return value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace); }
+inline std::string dump(const nlohmann::json &value)
+{
+    return value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
 
 } // namespace pxs::core::jsonbound

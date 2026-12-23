@@ -13,8 +13,7 @@ using pxs::apps::DmxConsole;
 namespace {
 
 // A node on the network: what it hears, as a receiver keeps it
-class Receiver
-{
+class Receiver {
 public:
     explicit Receiver(net::Loop &loop) : m_socket(loop)
     {
@@ -37,7 +36,8 @@ public:
     // The last level heard on that channel of that wire universe; -1: none yet
     int level(int universe, int channel) const
     {
-        const auto last = std::find_if(heard.rbegin(), heard.rend(), [&](const dmx::Frame &f) { return f.universe == universe && !f.startCode; });
+        const auto last =
+            std::find_if(heard.rbegin(), heard.rend(), [&](const dmx::Frame &f) { return f.universe == universe && !f.startCode; });
         return last == heard.rend() || channel > int(last->values.size()) ? -1 : last->values[std::size_t(channel - 1)];
     }
     std::vector<dmx::Frame> heard;
@@ -69,7 +69,10 @@ DmxConsole::Patch patch(int port, dmx::Protocol protocol = dmx::Protocol::ArtNet
     return p;
 }
 
-void midi(DmxConsole &console, const midi::Bytes &bytes) { console.app().midi("Desk", bytes.data(), bytes.size()); }
+void midi(DmxConsole &console, const midi::Bytes &bytes)
+{
+    console.app().midi("Desk", bytes.data(), bytes.size());
+}
 
 interaction::Stage smooth(double seconds)
 {
@@ -88,7 +91,12 @@ void isPlayedOverTheNetwork()
     CHECK(app.tree().check().empty());
     CHECK(app.start());
     const auto until = [&](const std::function<bool()> &done) {
-        return app.loop().runUntil([&] { listener.loop().runOnce(0); return done(); }, kPatienceMs);
+        return app.loop().runUntil(
+            [&] {
+                listener.loop().runOnce(0);
+                return done();
+            },
+            kPatienceMs);
     };
     CHECK(until([&] { return node.level(0, 10) == 0 && node.level(1, 1) == 0; })); // streamed from the start, both universes
 
@@ -141,7 +149,7 @@ void isPlayedFromAController()
     midi(console, midi::controlChange(1, 7, 1.0));
     app.step(0.1);
     const double early = level("/front/dimmer");
-    CHECK(early > 0 && early < 0.8); // on its way: the filter's window is a second
+    CHECK(early > 0 && early < 0.8);            // on its way: the filter's window is a second
     for (int i = 0; i < 12; ++i) app.step(0.1); // no other message: the filter goes on by itself
     CHECK(near(level("/front/dimmer"), 0.8, 1e-6) && onStage(1, 10) == 204);
 
@@ -158,7 +166,8 @@ void isPlayedFromAController()
         CHECK(app.map(channel, path) != 0);
     }
     CHECK(app.interactions().oscAddressClaimed("/remote/color"));
-    for (const auto &event : interaction::eventsOf(osc::Message{"/remote/color", "fff", {osc::Value(1.0f), osc::Value(0.4f), osc::Value(0.0f)}}))
+    for (const auto &event :
+         interaction::eventsOf(osc::Message{"/remote/color", "fff", {osc::Value(1.0f), osc::Value(0.4f), osc::Value(0.0f)}}))
         app.interactions().feed(event);
     app.step(0.02);
     CHECK(onStage(1, 11) == 255 && onStage(1, 12) == 102 && onStage(1, 13) == 0);
@@ -255,11 +264,13 @@ void streamsSacn()
     ours[0] = 1;
     sender.submit({{{1, 7}, {200, 10}}, {{1, 8}, {1}}, {{2, 7}, {99}}}, {{{1, 7}, ours}}); // output 2 is not there
     const auto last = [&](int startCode, int universe) {
-        const auto it = std::find_if(node.heard.rbegin(), node.heard.rend(), [&](const auto &f) { return f.startCode == startCode && f.universe == universe; });
+        const auto it = std::find_if(node.heard.rbegin(), node.heard.rend(),
+                                     [&](const auto &f) { return f.startCode == startCode && f.universe == universe; });
         return it == node.heard.rend() ? nullptr : &*it;
     };
     CHECK(loop.runUntil([&] { return last(0, 7) && last(0, 8) && last(0xDD, 7); }, kPatienceMs));
-    if (last(0, 7)) CHECK(last(0, 7)->name == "Desk" && last(0, 7)->priority == 120 && last(0, 7)->values[0] == 200 && node.level(7, 2) == 10);
+    if (last(0, 7))
+        CHECK(last(0, 7)->name == "Desk" && last(0, 7)->priority == 120 && last(0, 7)->values[0] == 200 && node.level(7, 2) == 10);
     if (last(0xDD, 7)) CHECK(last(0xDD, 7)->values[0] == 120 && last(0xDD, 7)->values[1] == 0);
 
     // Levels and priorities of a universe are one sequence, without a gap
@@ -270,7 +281,9 @@ void streamsSacn()
         before = f.sequence;
     }
     // A universe that is no longer given ends, said three times; the other goes on. So does a stop
-    const auto ended = [&](int universe) { return std::count_if(node.heard.begin(), node.heard.end(), [&](const auto &f) { return f.terminated && f.universe == universe; }); };
+    const auto ended = [&](int universe) {
+        return std::count_if(node.heard.begin(), node.heard.end(), [&](const auto &f) { return f.terminated && f.universe == universe; });
+    };
     sender.submit({{{1, 7}, {200}}});
     CHECK(loop.runUntil([&] { return ended(8) == 3; }, kPatienceMs) && ended(7) == 0);
     sender.setOutputs({output}); // the same: not disturbed

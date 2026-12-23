@@ -138,6 +138,7 @@ int pxs_interactions_set(pxs_interactions *runner, const char *interaction_json,
         if (!it) return PXS_ERR_MALFORMED;
         std::uint64_t given = it->id;
         if (!given || !runner->runner.setInteraction(*it)) given = runner->runner.addInteraction(*it);
+        if (!given) return PXS_ERR_REFUSED;
         if (id) *id = given;
         return PXS_OK;
     })
