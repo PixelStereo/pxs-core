@@ -1,5 +1,8 @@
 #include "internal.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace {
 pxs::core::physics::Settings fromC(const pxs_physics &p)
 {
@@ -33,7 +36,9 @@ int pxs_physics_step(double *pos, double *vel, const double *target, size_t coun
                      size_t each_count, double dt)
 {
     if (count && (!pos || !vel || !target)) return PXS_ERR_ARGUMENT;
-    if (!each || each_count == 0) return PXS_ERR_ARGUMENT;
+    if (!each || each_count == 0 || !std::isfinite(dt) || dt < 0) return PXS_ERR_ARGUMENT;
+    for (const double *numbers : {static_cast<const double *>(pos), static_cast<const double *>(vel), target})
+        if (!std::all_of(numbers, numbers + count, [](double v) { return std::isfinite(v); })) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
         pxs::core::physics::Body b;
         b.pos.assign(pos, pos + count);
@@ -42,7 +47,7 @@ int pxs_physics_step(double *pos, double *vel, const double *target, size_t coun
         b.held = held != 0;
         if (hand) b.hand.assign(hand, hand + count);
         std::vector<pxs::core::physics::Settings> settings(each_count);
-        for (size_t i = 0; i < each_count; ++i) settings[i] = fromC(each[i]);
+        for (size_t i = 0; i < each_count; ++i) settings[i] = fromC(each[i]).clamped();
         const bool moving = pxs::core::physics::step(b, settings.data(), settings.size(), dt);
         std::copy(b.pos.begin(), b.pos.end(), pos);
         std::copy(b.vel.begin(), b.vel.end(), vel);

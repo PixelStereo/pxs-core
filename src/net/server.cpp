@@ -5,6 +5,7 @@
 
 #include "socket.h"
 
+#include <deque>
 #include <map>
 
 namespace pxs::core::net {
@@ -72,7 +73,7 @@ struct OscService::State {
     int observer = 0;
     int structureObserver = 0;
     int pathTimer = 0;
-    std::vector<std::function<void(const osc::Message &, int)>> receivers;
+    std::deque<std::function<void(const osc::Message &, int)>> receivers;
     std::shared_ptr<int> alive; // reset by stop(): what was posted before is dropped
     std::atomic<int> webSockets{0}; // read by the thread that writes: nothing is built when nobody listens
 
@@ -170,10 +171,12 @@ struct OscService::State {
                                          static_cast<std::size_t>(webSockets.load()) < oscquery::kMaxWebSockets);
             c.closing = in.close;
             if (in.upgraded) countWebSockets();
-            if (!write(id, in.send)) return;
+            // A closing client is answered last: once its close is written it is gone, with whatever it said before
+            if (!in.close && !write(id, in.send)) return;
             for (const auto &packet : in.packets) {
                 if (!apply(packet.data(), packet.size(), nullptr)) return;
             }
+            if (in.close && !write(id, in.send)) return;
         }
     }
 
@@ -189,8 +192,8 @@ struct OscService::State {
             if (run.expired()) return false;
             if (self.received) self.received(m, accepted);
             if (run.expired()) return false;
-            for (const auto &receiver : receivers) {
-                receiver(m, accepted);
+            for (std::size_t i = 0; i < receivers.size(); ++i) { // one may add another: a deque keeps the one running in place
+                receivers[i](m, accepted);
                 if (run.expired()) return false;
             }
         }

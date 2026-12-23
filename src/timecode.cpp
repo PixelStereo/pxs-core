@@ -265,6 +265,8 @@ void Decoder::edge(double length)
         return;
     }
     if (length > 1.6 * m_period) { // a gap (silence, a cut): the frame starts again
+        // No longer than a bit of the slowest rate: the period may be the wrong one (measured on noise), so it follows
+        if (length < 1.2 * m_rate / (23.0 * 80.0)) m_period += 0.02 * (length - m_period);
         m_half = false;
         m_have = 0;
         return;
