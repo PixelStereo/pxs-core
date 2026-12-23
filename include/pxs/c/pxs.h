@@ -407,7 +407,8 @@ PXS_API void pxs_physics_defaults(pxs_physics *out);
 PXS_API void pxs_physics_clamp(pxs_physics *settings); /* each setting within its range, the mode one of the three */
 /* One step of `dt` seconds of `count` numbers, each in the 0..1 of its range: `pos` and `vel` are moved in place towards `target`. `held`:
  * the hand is on the control; `hand` (NULL: all of them) says which numbers it holds. Number i moves by each[i], by the last one when
- * there are fewer. 1 while something still moves, 0 when all is still, or a status. */
+ * there are fewer, held within its range as pxs_physics_clamp does. 1 while something still moves, 0 when all is still, or a status:
+ * PXS_ERR_ARGUMENT, nothing moved, for a number or a `dt` that is not finite, or a negative `dt`. */
 PXS_API int pxs_physics_step(double *pos, double *vel, const double *target, size_t count, int held, const uint8_t *hand,
                              const pxs_physics *each, size_t each_count, double dt);
 
@@ -544,6 +545,7 @@ PXS_API int pxs_ui_text_rect(const pxs_ui *ui, int control, double out[4]); /* x
 /* Input, as pxs/ui/surface.h: `seconds` is any steady clock, `pointer` tells fingers and buttons apart, `modifiers` is a mask of
  * pxs_ui_modifier. 1 when a control used it, 0 when none did, or a status. */
 PXS_API int pxs_ui_down(pxs_ui *ui, double x, double y, double seconds, int device, int pointer, int modifiers);
+PXS_API int pxs_ui_secondary(pxs_ui *ui, double x, double y); /* a right click: the control under it goes back to its default */
 PXS_API int pxs_ui_move(pxs_ui *ui, double x, double y, int pointer, int modifiers);
 PXS_API int pxs_ui_up(pxs_ui *ui, double x, double y, double seconds, int pointer, int modifiers);
 PXS_API int pxs_ui_cancel(pxs_ui *ui, int pointer); /* a lost pointer; -1: all of them */

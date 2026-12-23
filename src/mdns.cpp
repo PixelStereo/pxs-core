@@ -330,7 +330,9 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
             if (!endsWith(key, suffix) || full(m_names, key)) continue;
             m_names[key] = r.target;
             const auto srv = m_srv.find(key);
-            if (srv != m_srv.end()) m_expirations[key] = nowMs + std::int64_t(std::min(r.ttl, srv->second.ttl)) * 1000;
+            // A name whose service record never comes is forgotten with the pointer, which gives its place back
+            const std::uint32_t ttl = srv == m_srv.end() ? r.ttl : std::min(r.ttl, srv->second.ttl);
+            m_expirations[key] = nowMs + std::int64_t(ttl) * 1000;
         } else if (r.type == TypeSRV && endsWith(detail::asciiLower(r.name), suffix)) {
             const std::string key = detail::asciiLower(r.name);
             if (r.ttl == 0) {
