@@ -13,11 +13,6 @@ namespace {
 using jsonread::Json;
 namespace filter = pxs::core::filter;
 
-std::string dumpText(const Json &j)
-{
-    return jsonbound::dump(j);
-}
-
 // The filters as the editor lists them, by group (their group and what they do are the filter module's)
 const filter::Kind kOrder[] = {
     filter::Kind::Average, filter::Kind::WeightedAverage, filter::Kind::AttackRelease, filter::Kind::Damper,
@@ -43,7 +38,7 @@ std::vector<interaction::Stage> filtersFromJson(std::string_view json)
     if (!v.is_array()) return out;
     for (const Json &s : v) {
         if (!s.is_object() || out.size() >= static_cast<std::size_t>(kFiltersMax)) continue;
-        if (auto stage = interaction::stageFromJson(dumpText(s))) out.push_back(std::move(*stage));
+        if (auto stage = interaction::stageFromJson(jsonbound::dump(s))) out.push_back(std::move(*stage));
     }
     return out;
 }
@@ -52,7 +47,7 @@ std::string filtersToJson(const std::vector<interaction::Stage> &stages)
 {
     Json list = Json::array();
     for (const interaction::Stage &s : stages) list.push_back(jsonbound::parseBounded(interaction::toJson(s)));
-    return dumpText(list);
+    return jsonbound::dump(list);
 }
 
 std::vector<interaction::Stage> cleanFilters(const std::vector<interaction::Stage> &stages)
@@ -122,7 +117,7 @@ std::string filterCatalog()
         const Json stage = jsonbound::parseBounded(interaction::toJson(s));
         curves.push_back(Json{{"name", p.name}, {"curve", jsonread::member(stage, "curve")}});
     }
-    return dumpText(Json{{"filters", list}, {"ops", ops}, {"curves", curves}, {"max", kFiltersMax}});
+    return jsonbound::dump(Json{{"filters", list}, {"ops", ops}, {"curves", curves}, {"max", kFiltersMax}});
 }
 
 // ---- the runner
