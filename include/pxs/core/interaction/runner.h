@@ -115,7 +115,7 @@ public:
     // let go by an edit), unless what drives them changed. With the groups: those of an unknown parent go to the top level
     void setInteractions(const std::vector<Interaction> &list);
     void setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups);
-    std::uint64_t addInteraction(const Interaction &it); // its id, 0 when refused
+    std::uint64_t addInteraction(const Interaction &it); // its id, 0 when refused (kMaxInteractions are there)
     bool setInteraction(const Interaction &it);          // by its id
     bool removeInteraction(std::uint64_t id);
     // Where a target is set: a point (path/x, path/y) gets its Y input, made from the X one
@@ -141,6 +141,13 @@ public:
 
     // An Internal Action follows an application's control address ("control/…" of holder 0): each value, as an event (even the same)
     void feedControlAction(const std::string &path, double value);
+
+    // Does a frame have something to do? False: until a value is fed or something is edited, every step would do nothing (no event waits, no
+    // source is read each frame, no filter moves on its own). A host that steps only while something moves asks this after each step
+    bool needsFrames() const;
+    // Told when that may have become true: from the thread that fed or edited, after the runner's own lock was let go. Set before anything
+    // is fed
+    void onActivity(std::function<void()> woken) { m_woken = std::move(woken); }
 
     // ---- each frame: the chains step by dt seconds and their targets are written
     void step(double dt);
@@ -201,7 +208,8 @@ private:
     void writeColor(const Interaction &it, Run &run, const std::optional<double> &out);
     void writeTarget(const Interaction &it, Run &run, const Info &target, double out, unsigned rises);
     void stepGraph(double dt, const std::vector<Event> &events, Audio &audio);
-    void push(const Event &e); // m_eventsMutex held
+    void push(const Event &e);  // m_eventsMutex held
+    void learn(const Event &e); // m_eventsMutex held
     // What the calls above make, now or when the step ends
     void assign(const std::vector<Interaction> &list);
     void assignGroups(const std::vector<Group> &groups);
@@ -210,7 +218,13 @@ private:
     bool applyGraph(const Graph &graph, std::string *error);
     void forgetOutputs(std::string_view prefix);
 
+    void wake() const
+    {
+        if (m_woken) m_woken();
+    }
+
     Host &m_host;
+    std::function<void()> m_woken;
     Deferred m_deferred; // inside step(): the changes asked are kept until it ends
     std::set<std::uint64_t> m_pending; // ids given to what waits to join the list
     std::vector<Interaction> m_interactions;
@@ -219,7 +233,6 @@ private:
     std::map<std::uint64_t, Run> m_run;
 
     Graph m_graph;
-    std::uint64_t m_graphRevision = 0;
     GraphProcessor m_graphProcessor;
     std::map<std::uint64_t, TargetState> m_graphTargets;
     std::map<std::uint64_t, double> m_graphLastOutputs;

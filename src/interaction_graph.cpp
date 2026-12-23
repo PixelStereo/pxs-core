@@ -152,11 +152,7 @@ void GraphProcessor::step(double dt, bool eventOnly)
         m_eventDirty[i] = fresh;
         if (eventOnly && !fresh) continue;
         if (eventOnly && node.kind == Kind::Filter) {
-            const bool timed = std::any_of(node.settings.filters.begin(), node.settings.filters.end(), [](const Stage &f) {
-                return f.enabled && f.kind != filter::Kind::Toggle && f.kind != filter::Kind::Curve && f.kind != filter::Kind::Math &&
-                       f.kind != filter::Kind::Clamp && f.kind != filter::Kind::Steps && f.kind != filter::Kind::Threshold;
-            });
-            if (timed) {
+            if (movesOverTime(node.settings.filters)) {
                 m_eventDirty[i] = false;
                 continue;
             }
@@ -184,7 +180,7 @@ void GraphProcessor::step(double dt, bool eventOnly)
             else if (node.kind == Kind::Multiply) *value *= *m_values[parent];
         }
         if ((node.kind == Kind::Filter || node.kind == Kind::Destination) && node.settings.enabled && value) {
-            m_processors[i].input(node.settings, *value);
+            m_processors[i].input(*value);
             value = m_processors[i].step(node.settings, dt);
         }
         m_values[i] = value && std::isfinite(*value) ? value : std::nullopt;

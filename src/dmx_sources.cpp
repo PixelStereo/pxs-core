@@ -49,7 +49,8 @@ Sources::Result Sources::ingest(const Frame &f, const std::string &from, std::ui
     Stream &s = m_streams[key];
     if (s.packets && now - s.seen < kStaleMs) {
         if (f.sacn) {
-            const int diff = int(f.sequence) - int(s.frame.sequence);
+            // On 8 signed bits (ANSI E1.31-2018, 6.7.2): 254 after 0 is two packets late, not 254 ahead
+            const int ahead = (int(f.sequence) - int(s.frame.sequence) + 256) % 256, diff = ahead < 128 ? ahead : ahead - 256;
             if (diff <= 0 && diff > -20) {
                 ++m_reordered;
                 result.outcome = Outcome::Reordered;

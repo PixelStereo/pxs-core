@@ -105,15 +105,15 @@ void chain()
     it.master = 0.5;
     Processor p;
     CHECK(!p.step(it, 0.01)); // nothing came in yet
-    p.input(it, 0.4);
+    p.input(0.4);
     const auto out = p.step(it, 0.01);
     CHECK(out && std::abs(*out - 0.4) < 1e-12); // 0.4 × 2 × 0.5
     CHECK(p.level() && *p.level() == 0.4);
 
-    Interaction shared;
+    std::vector<Stage> shared;
     SharedChain sc;
     CHECK(sc.input(shared, 0.3) == 0.3); // no shared filter: the value as it comes
-    shared.filters = {times(3)};
+    shared = {times(3)};
     CHECK(sc.input(shared, 0.1) && std::abs(*sc.input(shared, 0.1) - 0.3) < 1e-12);
 
     // Pick-up waits to meet the target, then follows; Jump sets it at once
@@ -281,7 +281,7 @@ void graph()
     for (int frame = 0; frame < 60; ++frame) {
         const double input = frame < 10 ? 0 : 1;
         processor.input(1, input);
-        reference.input(graph.nodes[1].settings, input);
+        reference.input(input);
         const auto expected = reference.step(graph.nodes[1].settings, 1.0 / 60);
         processor.step(1.0 / 60);
         CHECK(processor.value(3) == expected && processor.value(4) == expected);

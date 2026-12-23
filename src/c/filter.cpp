@@ -1,9 +1,19 @@
 #include "internal.h"
 
+#include <algorithm>
+
 namespace {
 namespace filter = pxs::core::filter;
 bool validKind(int kind) { return kind >= 0 && kind < filter::kKindCount; }
 bool validOp(int op) { return op >= 0 && op < filter::kMathOpCount; }
+
+pxs::core::timeline::Key keyFrom(const pxs_curve_key &c)
+{
+    pxs::core::timeline::Key k;
+    k.t = c.t, k.v = c.v, k.curve = c.curve;
+    k.inDt = c.in_dt, k.inDv = c.in_dv, k.outDt = c.out_dt, k.outDv = c.out_dv;
+    return k;
+}
 } // namespace
 
 extern "C" {
@@ -52,15 +62,7 @@ int pxs_curve_at(const pxs_curve_key *keys, size_t count, double position, doubl
     if (count == 0) return 0;
     PXS_TRY(PXS_ERR_INTERNAL, {
         std::vector<pxs::core::timeline::Key> k(count);
-        for (size_t i = 0; i < count; ++i) {
-            k[i].t = keys[i].t;
-            k[i].v = keys[i].v;
-            k[i].curve = keys[i].curve;
-            k[i].inDt = keys[i].in_dt;
-            k[i].inDv = keys[i].in_dv;
-            k[i].outDt = keys[i].out_dt;
-            k[i].outDv = keys[i].out_dv;
-        }
+        std::transform(keys, keys + count, k.begin(), keyFrom);
         const double v = pxs::core::timeline::curveAt(k, position);
         if (!std::isfinite(v)) return 0;
         *out = v;
@@ -91,18 +93,8 @@ int pxs_filter_chain_step(pxs_filter_chain *chain, const pxs_filter_stage *stage
             const pxs_filter_stage &s = stages[i];
             if (!validKind(s.kind) || !validOp(s.op) || (s.curve_count && !s.curve)) return PXS_ERR_ARGUMENT;
             std::vector<pxs::core::timeline::Key> &keys = chain->curves[i];
-            if (s.curve) keys.resize(s.curve_count);
-            for (size_t k = 0; s.curve && k < keys.size(); ++k) {
-                const pxs_curve_key &c = s.curve[k];
-                keys[k] = pxs::core::timeline::Key{};
-                keys[k].t = c.t;
-                keys[k].v = c.v;
-                keys[k].curve = c.curve;
-                keys[k].inDt = c.in_dt;
-                keys[k].inDv = c.in_dv;
-                keys[k].outDt = c.out_dt;
-                keys[k].outDv = c.out_dv;
-            }
+            keys.resize(s.curve_count); // none: those of the frame before are gone
+            std::transform(s.curve, s.curve + s.curve_count, keys.begin(), keyFrom);
             chain->views[i] = {filter::Kind(s.kind), s.enabled != 0, s.a, s.b, s.c, s.d, filter::MathOp(s.op), &keys};
         }
         const std::optional<double> y = chain->chain.step(chain->views, dt);

@@ -3,6 +3,7 @@
 #include <pxs/core/animation/animation.h>
 #include <pxs/core/animation/host.h>
 #include <pxs/core/animation/registry.h>
+#include <pxs/core/animation/signal_span.h>
 #include <pxs/core/controls/control.h>
 #include <pxs/core/controls/filter_runner.h>
 #include <pxs/core/controls/hub.h>
@@ -15,12 +16,15 @@
 #include <pxs/core/sequence/sequencer.h>
 #include <pxs/core/sequence/timing_histogram.h>
 #include <pxs/core/device/device.h>
+#include <pxs/core/device/dmx_state.h>
 #include <pxs/core/device/patching.h>
 #include <pxs/core/device/routing.h>
 #include <pxs/core/device/store.h>
 #include <pxs/core/dmx/frame.h>
+#include <pxs/core/dmx/output.h>
 #include <pxs/core/feed/change_feed.h>
 #include <pxs/core/feed/published.h>
+#include <pxs/core/interaction/bridge.h>
 #include <pxs/core/interaction/describe.h>
 #include <pxs/core/interaction/onset_analysis.h>
 #include <pxs/core/filter/filter.h>

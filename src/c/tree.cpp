@@ -1,5 +1,7 @@
 #include "internal.h"
 
+#include "../json_bounded.h"
+
 #include <nlohmann/json.hpp>
 
 extern "C" {
@@ -304,7 +306,7 @@ char *pxs_remote_leaves(const pxs_remote *r)
     if (!r) return nullptr;
     try {
         // A device names its nodes as it likes: escaped as any other text
-        return duplicate(nlohmann::json(r->tree.leaves()).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        return duplicate(pxs::core::jsonbound::dump(nlohmann::json(r->tree.leaves())));
     } catch (...) {
         return nullptr;
     }

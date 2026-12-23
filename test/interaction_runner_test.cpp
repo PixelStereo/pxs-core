@@ -531,6 +531,42 @@ void document()
     CHECK(reopened.interactions().size() == 2 && reopened.interactions()[0].id != reopened.interactions()[1].id);
 }
 
+// A host may sleep between two values: it is told when to wake, and asks after a step whether to go on
+void needsFramesOnlyWhileItMoves()
+{
+    FakeHost host;
+    host.add(0, "level");
+    Runner runner(host);
+    int woken = 0;
+    runner.onActivity([&] { ++woken; });
+    CHECK(!runner.needsFrames());
+    Interaction it = Interaction::made(Source::Osc);
+    it.oscAddress = "/a";
+    it.path = "level";
+    it.filters = {Stage::remap(0, 1, 0, 1), Stage::made(filter::Kind::Toggle)}; // each value at once: no frame between two
+    it.id = runner.addInteraction(it);
+    CHECK(woken == 1 && !runner.needsFrames());
+    Event e;
+    e.source = Source::Osc;
+    e.address = "/a";
+    e.value = 1;
+    runner.feed(e);
+    CHECK(woken == 2 && runner.needsFrames());
+    runner.step(0.01);
+    CHECK(!runner.needsFrames());
+    for (const bool shared : {true, false}) { // a filter that takes time, wherever it is
+        Interaction slow = it;
+        (shared ? slow.sharedFilters : slow.filters) = std::vector<Stage>{Stage::made(filter::Kind::Average)};
+        CHECK(runner.setInteraction(slow) && runner.needsFrames());
+        slow.enabled = false;
+        CHECK(runner.setInteraction(slow) && !runner.needsFrames());
+    }
+
+    // What a document cannot hold is not added
+    runner.setInteractions(std::vector<Interaction>(kMaxInteractions));
+    CHECK(runner.addInteraction(it) == 0 && runner.interactions().size() == kMaxInteractions);
+}
+
 } // namespace
 
 int main()
@@ -548,5 +584,6 @@ int main()
     targets();
     queueAndLearning();
     document();
+    needsFramesOnlyWhileItMoves();
     return pxs_test::finish("interaction_runner");
 }

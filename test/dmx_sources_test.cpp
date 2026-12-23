@@ -82,9 +82,14 @@ void aPacketThatComesLateIsNotTaken()
     CHECK(s.reordered() == 1 && at(s.merged(true, 1, MergeMode::HTP, false, 2), 1) == 5);
     CHECK(s.ingest(frame(true, 1, 11, {{1, 7}}, cidA), "10.0.0.1", 5568, 2).outcome == Sources::Outcome::Taken);
     CHECK(at(s.merged(true, 1, MergeMode::HTP, false, 3), 1) == 7);
-    // sequence wraps: 255 then 0 is forward for sACN? a jump back of 20 or more is a source that restarted
+    // a jump back of 20 or more is a source that restarted
     CHECK(s.ingest(frame(true, 1, 200, {{1, 8}}, cidA), "10.0.0.1", 5568, 3).outcome == Sources::Outcome::Taken);
     CHECK(s.ingest(frame(true, 1, 100, {{1, 9}}, cidA), "10.0.0.1", 5568, 4).outcome == Sources::Outcome::Taken);
+    // The number wraps: 0 follows 255, and 254 is late then
+    Sources w;
+    CHECK(w.ingest(frame(true, 1, 255, {{1, 1}}, cidA), "10.0.0.1", 5568, 0).outcome == Sources::Outcome::Taken);
+    CHECK(w.ingest(frame(true, 1, 0, {{1, 2}}, cidA), "10.0.0.1", 5568, 1).outcome == Sources::Outcome::Taken);
+    CHECK(w.ingest(frame(true, 1, 254, {{1, 3}}, cidA), "10.0.0.1", 5568, 2).outcome == Sources::Outcome::Reordered);
     // Art-Net: sequence 0 is "not used"
     Sources a;
     CHECK(a.ingest(frame(false, 0, 5, {{1, 1}}), "h", 6454, 0).outcome == Sources::Outcome::Taken);

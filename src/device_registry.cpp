@@ -51,7 +51,8 @@ std::uint64_t Registry::idFor(const std::string &key)
         if (!held || sameKey) return id;
         forget(key); // its id is another device's now: a new one
     }
-    while (m_devices.count(m_next) || m_endpoints.count(m_next) || m_keys.count(m_next)) ++m_next;
+    // Past the largest id it starts again: 0 is none
+    while (!m_next || m_devices.count(m_next) || m_endpoints.count(m_next) || m_keys.count(m_next)) ++m_next;
     bind(key, m_next);
     return m_next++;
 }

@@ -2,6 +2,8 @@
 // the DMX overlaps, the ids kept by key
 #include "check.h"
 
+#include <limits>
+
 #include <pxs/core/device/device.h>
 #include <pxs/core/device/dmx_state.h>
 
@@ -538,9 +540,28 @@ static void aNameThatIsNotUtf8IsSaved()
     CHECK(fromJson(toJson(d)).has_value());
 }
 
+// Past the largest id, which a file may hold, the ids start again: none is given 0, which is no one
+static void theLargestIdIsNotFollowedByNone()
+{
+    Registry registry;
+    Device last;
+    last.kind = Kind::Osc;
+    last.name = "last";
+    last.id = std::numeric_limits<std::uint64_t>::max() - 1;
+    registry.put(last);
+    for (const char *name : {"a", "b", "c"}) {
+        Endpoint next;
+        next.kind = Kind::Midi;
+        next.name = name;
+        CHECK(registry.put(next) != 0);
+    }
+    CHECK_EQ(registry.endpoints().size(), std::size_t(3));
+}
+
 int main()
 {
     aNameThatIsNotUtf8IsSaved();
+    theLargestIdIsNotFollowedByNone();
     {
         Registry reg;
         Device fixture;

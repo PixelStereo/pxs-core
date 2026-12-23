@@ -89,8 +89,9 @@ pxs_core_module(signal
     SOURCES src/signal_test_signal.cpp
     HEADERS include/pxs/core/signal/test_signal.h)
 pxs_core_module(dmx
-    SOURCES src/dmx_frame.cpp src/dmx_sources.cpp
-    HEADERS include/pxs/core/dmx/frame.h include/pxs/core/dmx/sources.h)
+    SOURCES src/dmx_frame.cpp src/dmx_sources.cpp src/dmx_output.cpp
+    HEADERS include/pxs/core/dmx/frame.h include/pxs/core/dmx/sources.h include/pxs/core/dmx/output.h)
+target_include_directories(pxs_core_dmx SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 pxs_core_module(websocket
     SOURCES src/websocket_frame.cpp src/detail/sha1.cpp src/detail/base64.cpp
     HEADERS include/pxs/core/websocket/frame.h src/detail/sha1.h src/detail/base64.h)
@@ -102,7 +103,7 @@ pxs_core_module(value
 
 pxs_core_module(tree_model
     SOURCES src/tree.cpp src/tree_structure.cpp src/tree_bind.cpp
-    HEADERS include/pxs/core/tree/model.h include/pxs/core/tree/bind.h)
+    HEADERS include/pxs/core/tree/model.h include/pxs/core/tree/bind.h include/pxs/core/tree/display_range.h)
 target_link_libraries(pxs_core_tree_model PUBLIC pxs-core::value)
 
 pxs_core_module(tree_osc
@@ -156,6 +157,7 @@ target_include_directories(pxs_core_controls PRIVATE src)
 pxs_core_module(timeline
     SOURCES src/timeline.cpp
     HEADERS include/pxs/core/timeline/timeline.h)
+target_link_libraries(pxs_core_timeline PUBLIC pxs-core::value) # the arguments an action key sends
 
 # Filters: a value through a chain of stages, frame by frame (smoothing, shape, timing, triggers). The logic; where the value comes from,
 # where it goes and how the chain is saved and edited is the application's
@@ -174,11 +176,18 @@ pxs_core_module(interaction
 target_include_directories(pxs_core_interaction SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_interaction PUBLIC pxs-core::filter pxs-core::value pxs-core::feed)
 
+# The interactions of an application whose values are a tree: OSC and MIDI messages as events, the tree as the Host
+pxs_core_module(tree_interaction
+    SOURCES src/interaction_bridge.cpp
+    HEADERS include/pxs/core/interaction/bridge.h)
+target_include_directories(pxs_core_tree_interaction SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_link_libraries(pxs_core_tree_interaction PUBLIC pxs-core::interaction pxs-core::tree pxs-core::midi pxs-core::osc)
+
 # Animations: numbers drawn over time (keys or an oscillator, through filters) and written into an application's parameters: the model,
 # its JSON and the player. The logic; where the numbers are and how they are edited is the application's
 pxs_core_module(animation
     SOURCES src/animation.cpp src/animation_json.cpp src/animation_player.cpp src/animation_registry.cpp src/animation_host.cpp
-    HEADERS include/pxs/core/animation/animation.h include/pxs/core/animation/registry.h include/pxs/core/animation/host.h)
+    HEADERS include/pxs/core/animation/animation.h include/pxs/core/animation/registry.h include/pxs/core/animation/host.h include/pxs/core/animation/signal_span.h)
 target_include_directories(pxs_core_animation SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_include_directories(pxs_core_animation PRIVATE src)
 target_link_libraries(pxs_core_animation PUBLIC pxs-core::timeline pxs-core::interaction pxs-core::value pxs-core::show_control)
@@ -306,21 +315,25 @@ target_link_libraries(pxs_core_oscquery PUBLIC pxs-core::tree pxs-core::websocke
 option(PXS_CORE_BUILD_NET "Build pxs-core::net (sockets) and the pxs-headless program" ON)
 if(PXS_CORE_BUILD_NET)
     pxs_core_module(net
-        SOURCES src/net/loop.cpp src/net/server.cpp src/net/client.cpp src/net/discovery.cpp
+        SOURCES src/net/loop.cpp src/net/server.cpp src/net/client.cpp src/net/discovery.cpp src/net/udp.cpp
         HEADERS include/pxs/core/net/loop.h include/pxs/core/net/server.h include/pxs/core/net/client.h
-                include/pxs/core/net/discovery.h src/net/socket.h)
+                include/pxs/core/net/discovery.h include/pxs/core/net/udp.h src/net/socket.h)
     find_package(Threads REQUIRED)
     target_link_libraries(pxs_core_net PUBLIC pxs-core::oscquery pxs-core::mdns Threads::Threads)
     if(WIN32)
         target_link_libraries(pxs_core_net PRIVATE ws2_32 iphlpapi)
     endif()
 
+    # The DMX outputs of an application streamed (Art-Net, sACN)
+    pxs_core_module(dmx_net SOURCES src/net/dmx_sender.cpp HEADERS include/pxs/core/net/dmx_sender.h)
+    target_link_libraries(pxs_core_dmx_net PUBLIC pxs-core::net pxs-core::dmx)
+
     # An application in a few lines: what it declares, animates and keeps, on the network (include/pxs/core/app/app.h)
     pxs_core_module(app
-        SOURCES src/app.cpp
-        HEADERS include/pxs/core/app/app.h)
+        SOURCES src/app.cpp src/app_file.cpp
+        HEADERS include/pxs/core/app/app.h include/pxs/core/app/file.h include/pxs/core/frame_clock.h)
     target_include_directories(pxs_core_app SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
-    target_link_libraries(pxs_core_app PUBLIC pxs-core::net pxs-core::animation pxs-core::tree pxs-core::timeline PRIVATE pxs-core::interaction)
+    target_link_libraries(pxs_core_app PUBLIC pxs-core::net pxs-core::animation pxs-core::tree pxs-core::timeline pxs-core::feed pxs-core::tree_interaction)
     add_executable(pxs-example-lights examples/lights.cpp)
     target_link_libraries(pxs-example-lights PRIVATE pxs-core::app)
     pxs_core_harden(pxs-example-lights)
@@ -329,14 +342,12 @@ if(PXS_CORE_BUILD_NET)
     pxs_core_harden(pxs-example-lights-lowlevel)
 
     # An application without a user interface, on pxs-core alone: serve, browse, discover, run a timecode
+    # Its timecode server is one of the applications of apps/, which the tests run too
+    add_subdirectory(apps)
     add_executable(pxs-headless tools/pxs_headless.cpp)
-    target_link_libraries(pxs-headless PRIVATE pxs-core::app pxs-core::net pxs-core::timecode)
+    target_link_libraries(pxs-headless PRIVATE pxs_app_timecode_server)
     target_include_directories(pxs-headless SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     pxs_core_harden(pxs-headless)
-    if(TARGET pxs-core::rtmidi) # MTC in and out
-        target_link_libraries(pxs-headless PRIVATE pxs-core::rtmidi)
-        target_compile_definitions(pxs-headless PRIVATE PXS_HEADLESS_MIDI)
-    endif()
 endif()
 
 # The sound cards, on request (third_party/miniaudio)
@@ -367,7 +378,7 @@ endif()
 if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_net)
         install(TARGETS pxs-headless RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-        install(TARGETS pxs_core_net EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+        install(TARGETS pxs_core_net pxs_core_dmx_net pxs_core_app EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
     if(TARGET pxs_core_audio)
         install(TARGETS pxs_core_audio EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
@@ -375,7 +386,7 @@ if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_rtmidi AND TARGET pxs_core_midi_ports)
         install(TARGETS pxs_core_rtmidi EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_tree_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     if(TARGET pxs_core_ui)
         install(TARGETS pxs_core_ui EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})

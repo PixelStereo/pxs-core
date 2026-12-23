@@ -94,7 +94,7 @@ void Runner::stepAction(const Interaction &it, Run &run, const std::vector<Event
     actionValues(it, run, events, audio, dt, values);
     for (const double x : values) {
         if (!std::isfinite(x)) continue;
-        run.proc.input(it, x); // shown (In)
+        run.proc.input(x);           // shown (In)
         if (it.conditions.empty()) { // no test: each value the source gives does the "if true" actions
             run.actionMet = true;
             for (const Consequence &c : it.onTrue) m_host.runConsequence(c, x);
@@ -137,19 +137,19 @@ void Runner::stepPoint(const Interaction &it, Run &run, const std::vector<Event>
         if (!input.enabled) return std::nullopt;
         bool freshInput = false;
         if (input.source == Source::Audio) {
-            proc.input(input, audio.value(input, proc, dt));
+            proc.input(audio.value(input, proc, dt));
             freshInput = true;
         } else if (input.source == Source::Internal) {
             double raw = 0;
             if (m_host.read(input.sourceHolder, input.sourcePath, &raw) && std::isfinite(raw) && raw != lastInternal) {
                 lastInternal = raw;
-                proc.input(input, raw);
+                proc.input(raw);
                 freshInput = true;
             }
         } else
             for (const Event &event : events)
                 if (input.matches(event) && event.colorComponents == 0) {
-                    proc.input(input, event.value); // raw XY units; never an RGB byte conversion
+                    proc.input(event.value); // raw XY units; never an RGB byte conversion
                     freshInput = true;
                 }
         const auto output = proc.step(input, dt);
@@ -180,13 +180,10 @@ Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::v
     // Stateless trigger mappings keep every edge of a batch. Continuous values and filters still advance once a frame with the full dt
     const bool eventTrigger = !it.movesOverTime() && target && target->type == Info::Type::Trigger;
     // A Toggle counts each press, even several in a frame: the chain takes each value as it comes
-    const bool eachValue = eventTrigger || std::any_of(it.filters.begin(), it.filters.end(), [](const Stage &f) {
-                               return f.enabled && f.kind == filter::Kind::Toggle;
-                           });
-    Interaction shared;
-    shared.filters = it.sharedFilters;
+    const bool eachValue = eventTrigger || std::any_of(it.filters.begin(), it.filters.end(),
+                                                       [](const Stage &f) { return f.enabled && f.kind == filter::Kind::Toggle; });
     const auto feedValue = [&](double value) {
-        if (const auto common = run.shared.input(shared, value)) run.proc.input(it, *common);
+        if (const auto common = run.shared.input(it.sharedFilters, value)) run.proc.input(*common);
     };
     if (it.source == Source::Audio) {
         feedValue(audio.value(it, run.proc, dt));
@@ -226,7 +223,7 @@ Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::v
                     feedValue(now[0]); // what the scalar chain shows, as an OSC colour gives its first channel
                     run.color = now;
                     run.colorComponents = n;
-                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(it, now[c]);
+                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(now[c]);
                     got.fresh = true;
                 }
             }
@@ -246,13 +243,13 @@ Runner::Arrival Runner::readSource(const Interaction &it, Run &run, const std::v
                 run.color = e.color;
                 run.colorComponents = e.colorComponents;
                 if (e.colorComponents >= 3) { // a whole colour: each channel through its own chain (no toggle)
-                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(it, e.color[c]);
+                    for (std::size_t c = 0; c < 4; ++c) run.channels[c].input(e.color[c]);
                 }
                 got.fresh = true;
             }
     }
     // The shared filters move on with the frame
-    if (const auto value = run.shared.advance(shared, dt)) run.proc.input(it, *value);
+    if (const auto value = run.shared.advance(it.sharedFilters, dt)) run.proc.input(*value);
     return got;
 }
 

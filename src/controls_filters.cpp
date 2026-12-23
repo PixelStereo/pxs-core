@@ -1,5 +1,6 @@
 #include <pxs/core/controls/filter_runner.h>
 
+#include "controls_text.h"
 #include "json_bounded.h"
 #include "json_read.h"
 
@@ -14,7 +15,7 @@ namespace filter = pxs::core::filter;
 
 std::string dumpText(const Json &j)
 {
-    return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(j);
 }
 
 // The filters as the editor lists them, by group (their group and what they do are the filter module's)
@@ -31,14 +32,6 @@ std::string aboutOf(filter::Kind kind)
     std::string about = filter::about(kind);
     if (kind == filter::Kind::Clamp && !about.empty()) about.pop_back();                   // a sentence that ends with a full stop
     return kind == filter::Kind::Clamp ? about + " (0 to 1 of the tile's range)." : about; // on a tile
-}
-
-std::string trimmed(std::string s)
-{
-    const auto notSpace = [](unsigned char c) { return !std::isspace(c); };
-    s.erase(s.begin(), std::find_if(s.begin(), s.end(), notSpace));
-    s.erase(std::find_if(s.rbegin(), s.rend(), notSpace).base(), s.end());
-    return s;
 }
 
 } // namespace
@@ -71,7 +64,7 @@ std::vector<interaction::Stage> cleanFilters(const std::vector<interaction::Stag
             const filter::Setting f = filter::setting(s.kind, w);
             if (f.name != nullptr) s.value(w) = std::clamp(s.value(w), f.min, f.max);
         }
-        s.name = s.name.substr(0, 40);
+        s.name = text::left(s.name, 40);
         s.adsrControl.clear(); // its own ADSR: a tile has no control to take it from
         out.push_back(std::move(s));
     }
@@ -93,7 +86,7 @@ std::string filterCatalog()
             if (f.name == nullptr) continue;
             settings.push_back(Json{{"id", std::string(1, static_cast<char>('a' + w))},
                                     {"name", f.name},
-                                    {"suffix", trimmed(f.suffix)},
+                                    {"suffix", text::trimmed(f.suffix)},
                                     {"min", f.min},
                                     {"max", f.max},
                                     {"def", f.def}});
@@ -149,7 +142,7 @@ std::optional<double> FilterRunner::input(std::uint64_t id, const std::vector<in
         }
         r.patience = std::min(patience, 70.0); // Delay, Hold, Auto Return: as long as they take
     }
-    r.processor.input(r.chain, std::clamp(x, 0.0, 1.0));
+    r.processor.input(std::clamp(x, 0.0, 1.0));
     const std::optional<double> out = r.processor.step(r.chain, 0.0);
     r.live = r.chain.movesOverTime();
     r.quiet = 0;

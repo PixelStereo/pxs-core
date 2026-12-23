@@ -33,7 +33,9 @@ public:
     bool setColor(std::uint64_t holder, const std::string &path, const std::array<double, 3> &rgb) override;
     bool setPoint(std::uint64_t holder, const std::string &path, double x, double y) override;
     bool setEvent(std::uint64_t holder, const std::string &path, const timeline::Key &key) override;
+    // A number, a colour or an axis of a point (path/x, path/y), whether the tree has a node for each number or one for all of them
     bool currentNumber(std::uint64_t holder, const std::string &path, double *value) const override;
+    bool currentColor(std::uint64_t holder, const std::string &path, std::array<double, 3> *rgb) const override;
 
 private:
     bool write(const std::string &path, const ValueList &args);
@@ -76,6 +78,7 @@ private:
     bool acceptable(const std::string &address, const Animation &animation) const;
     bool take(const std::string &address, Animation animation, bool rewind);
     void put(const std::string &address, Animation animation, bool rewind);
+    void start(Animation &animation, Sink &sink); // its first frame: the current values read, its values and the keys where it is
     // What the calls above ask while a step runs (the application, written to, may ask from where it is called) is made when it ends
     Deferred m_deferred;
     std::function<void()> m_woken;

@@ -13,6 +13,17 @@ namespace ij = interaction::json;
 
 // ---- TreeSink
 
+namespace {
+// The number at `index` of a node that holds `count` values (one: the first of however many)
+std::optional<double> numberAt(const tree::Tree &tree, const std::string &path, std::size_t index, std::size_t count)
+{
+    const tree::Node *node = tree.find(path);
+    if (!node || !node->get) return std::nullopt;
+    const ValueList list = node->get();
+    return !list.empty() && (count == 1 || list.size() == count) ? list[index].number() : std::nullopt;
+}
+} // namespace
+
 bool TreeSink::write(const std::string &path, const ValueList &args)
 {
     const tree::Node *node = m_tree.find(path);
@@ -55,13 +66,28 @@ bool TreeSink::setEvent(std::uint64_t, const std::string &path, const timeline::
 
 bool TreeSink::currentNumber(std::uint64_t, const std::string &path, double *value) const
 {
-    const tree::Node *node = m_tree.find(path);
-    if (!node || !node->get) return false;
-    const ValueList list = node->get();
-    if (list.empty()) return false;
-    const auto number = list.front().number();
-    if (!number) return false;
-    *value = *number;
+    if (const auto number = numberAt(m_tree, path, 0, 1)) {
+        *value = *number;
+        return true;
+    }
+    const bool y = path.ends_with("/y");
+    if (m_tree.find(path) || (!y && !path.ends_with("/x"))) return false;
+    const auto axis = numberAt(m_tree, path.substr(0, path.size() - 2), y ? 1 : 0, 2); // one node for the two
+    if (axis) *value = *axis;
+    return axis.has_value();
+}
+
+bool TreeSink::currentColor(std::uint64_t, const std::string &path, std::array<double, 3> *rgb) const
+{
+    static constexpr const char *kParts[] = {"/r", "/g", "/b"};
+    const bool apart = m_tree.find(path + "/r") != nullptr;
+    std::array<double, 3> read{};
+    for (std::size_t c = 0; c < 3; ++c) {
+        const auto number = apart ? numberAt(m_tree, path + kParts[c], 0, 1) : numberAt(m_tree, path, c, 3);
+        if (!number) return false;
+        read[c] = *number;
+    }
+    *rgb = read;
     return true;
 }
 
@@ -139,9 +165,20 @@ void Registry::control(const std::string &address, timeline::Action action, doub
 {
     const auto it = m_animations.find(address);
     if (it == m_animations.end()) return;
-    m_starting.erase(address);
+    // Made since the last frame, and told something before its first one: it starts first (a Rewind, a Stop or a Seek puts it elsewhere)
+    if (m_starting.erase(address) && it->second.state == timeline::State::Playing) {
+        if (action == timeline::Action::Seek) m_player.capture(it->second, sink);
+        else if (action != timeline::Action::Rewind && action != timeline::Action::Stop) start(it->second, sink);
+    }
     m_player.control(it->second, action, time, loop, repeat, sink); // at once: the sink is the caller's, and the map does not change meanwhile
     wake();
+}
+
+void Registry::start(Animation &a, Sink &sink)
+{
+    m_player.capture(a, sink);
+    m_player.apply(a, 0, sink);
+    m_player.fireKeys(a, a.clock, a.clock, true, sink);
 }
 
 bool Registry::playing() const
@@ -162,10 +199,7 @@ void Registry::step(double dt, Sink &sink)
     for (const std::string &address : starting) {
         const auto found = m_animations.find(address);
         if (found == m_animations.end() || found->second.state != timeline::State::Playing) continue;
-        Animation &a = found->second;
-        m_player.capture(a, sink);
-        m_player.apply(a, 0, sink);
-        m_player.fireKeys(a, a.clock, a.clock, true, sink);
+        start(found->second, sink);
     }
     for (auto &[address, a] : m_animations)
         if (a.state == timeline::State::Playing) m_player.advance(a, dt, sink);

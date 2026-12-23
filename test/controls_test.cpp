@@ -140,6 +140,8 @@ void props()
     CHECK_EQ(macro.feedback, 0); // the same target, wherever it is now
 
     Control multi = made(Kind::Multi);
+    multi.applyProps(R"({"count":1e300})"); // more than an int holds
+    CHECK_EQ(multi.count, Control::kMultiMax);
     multi.applyProps(R"({"count":0})");
     CHECK_EQ(multi.count, 2);
     Control balls = made(Kind::Points);
@@ -177,6 +179,10 @@ void helpers()
     Control bound = made(Kind::Pad);
     bound.boundParam = "/x", bound.boundParam2 = "/y";
     Ball b;
+    b.apply(R"({"accent":"#AB12cd"})");
+    CHECK_EQ(b.accent, std::string("#ab12cd"));
+    b.apply(R"({"accent":"#;x:url"})"); // it goes into the page's style: a colour or nothing
+    CHECK(b.accent.empty());
     b.px = "/bx";
     bound.balls = {b};
     CHECK_EQ(bound.boundPaths().size(), 3u);
@@ -235,6 +241,13 @@ void filters()
     Control t = made(Kind::Pad);
     t.filters = s.filters;
     CHECK(Control::fromJson(t.toJson()).filters.empty()); // a pad has none
+}
+
+void aFilterNameIsCutBetweenCharacters()
+{
+    auto stage = pxs::core::interaction::Stage::made(pxs::core::filter::Kind::Average);
+    for (int i = 0; i < 41; ++i) stage.name += "\xC3\xA9"; // é
+    CHECK_EQ(cleanFilters({stage}).front().name.size(), std::size_t(80));
 }
 
 void catalog()
@@ -324,6 +337,7 @@ int main()
     helpers();
     wire();
     filters();
+    aFilterNameIsCutBetweenCharacters();
     catalog();
     runner();
     bodies();

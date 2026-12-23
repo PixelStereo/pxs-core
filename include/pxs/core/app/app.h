@@ -5,17 +5,20 @@
 //   app::App app("Lights");
 //   auto &level = app.number("/mix/level", 0.5, 0, 1);   // a parameter: range, default, on the network
 //   app.oscillate("/mix/level", 4, 0.2, 0.8);            // an animation of it: a sine, 4 s a turn
+//   app.map(interaction::fromController(7), "/mix/level"); // or a MIDI controller, an OSC address, through filters
 //   level.onChange([](double v) { /* the light */ });
 //   return app.run();                                    // until SIGINT, or stop()
 //
-// It composes what pxs-core already is (the tree, the animations and the presets of its parameters, the sockets) and adds only the
+// It composes what pxs-core already is (the tree, the animations, the interactions and the presets of its parameters, the sockets) and adds only the
 // order of a frame. The escape hatches (`tree()`, `loop()`) are the real objects: what is not here is done with them.
 //
 // One thread: the App, what it holds and every handle it gave belong to the thread that made the App, and `run()` runs on it. Another
 // thread asks for something with `post()`, which runs it there.
 #include <pxs/core/animation/registry.h>
+#include <pxs/core/interaction/bridge.h>
 #include <pxs/core/net/loop.h>
 #include <pxs/core/net/server.h>
+#include <pxs/core/net/udp.h>
 #include <pxs/core/timeline/timeline.h>
 #include <pxs/core/tree/model.h>
 #include <pxs/core/tree/preset.h>
@@ -23,6 +26,7 @@
 #include <pxs/core/frame_clock.h>
 #include <pxs/core/feed/deferred.h>
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -103,12 +107,26 @@ public:
     bool animate(const std::string &path, animation::Animation animation);
     bool stopAnimation(const std::string &path);
 
+    // ---- interactions: what drives the parameters from outside (OSC, MIDI, a key, another parameter), through filters, or does actions.
+    // OSC comes from the service. MIDI is given by midi(), a key by interactions().feed(). They are kept with the project.
+    // Adds that interaction with this parameter, colour, point or action as its target. Its id; 0: no such address, or too many of them
+    std::uint64_t map(interaction::Interaction source, const std::string &path);
+    // The runner behind them: the list, the groups, the graph, the learning, the levels shown
+    interaction::Runner &interactions() { return m_interactions; }
+    const interaction::Runner &interactions() const { return m_interactions; }
+    // A MIDI message heard on that port, from any thread (a port's callback). The ports are the application's: stop them before the App goes
+    void midi(const std::string &port, const std::uint8_t *message, std::size_t size);
+
     // ---- presets: the values (and the animations) of the declared parameters, named, kept with the project
     // Keeps the values now under this name; a preset of that name is replaced (its id, its fade and its lock stay). False: that preset is locked.
-    bool store(const std::string &name);
+    // `only`: these addresses (a show whose master is not part of its presets); none: every parameter
+    bool store(const std::string &name, const std::vector<std::string> &only = {});
     // Recalls it over `fade` seconds (0: at once). False: no such preset.
     // Recalls and project loads requested from a frame callback commit at the end of the frame.
     bool recall(const std::string &name, double fade = 0);
+    // A preset that is not of the library, or with times of its own (a cue's): over them, at once when it has none
+    void recall(tree::Preset preset);
+    void finishFades(); // every fade and delay on its way, at its end now
     // False: no such preset, or it is locked
     bool forget(const std::string &name);
     // Their names, in the order of the library
@@ -117,7 +135,8 @@ public:
     tree::PresetLibrary &library() { return m_library; }
     const tree::PresetLibrary &library() const { return m_library; }
 
-    // ---- the project: every value, animation and preset as JSON text, and back. All or nothing on load.
+    // ---- the project: every value, animation, interaction and preset as JSON text, and back. All or nothing on load; a project from
+    // before the interactions were kept leaves those that are there.
     std::string toJson() const;
     bool load(std::string_view json);
     // Standalone scalar projects. Native actions and custom nodes need the application's own declarations + open().
@@ -143,7 +162,7 @@ public:
     void stop(); // from any thread, or a signal handler
     // From another thread: runs `task` on the App's thread (false: the queue is full or the App is gone)
     bool post(std::function<void()> task);
-    // One frame by hand (a test, an application with its own loop): animations and fades move on by `seconds`
+    // One frame by hand (a test, an application with its own loop): animations, fades and interactions move on by `seconds`
     void step(double seconds);
 
     // ---- what it is made of
@@ -157,9 +176,12 @@ public:
 private:
     template<class T> friend class Handle;
     bool write(const std::string &path, const Value &v);
-    void declared(const std::string &path);
+    void recallNow(tree::Preset preset, bool fades);
 
     void wakeFrame();
+    void wakeFrameFromAnyThread();
+    void sendOsc(const std::string &destination, const osc::Message &message);
+    std::atomic<bool> m_waking{false};
     int m_frame = 0; // the loop's timer of the frames, while something moves; 0: none
     FrameClock m_clock;
     Options m_options;
@@ -169,7 +191,10 @@ private:
     tree::PresetPlayback m_playback;
     animation::TreeSink m_sink;
     animation::Registry m_animations;
+    interaction::TreeHost m_host;
+    interaction::Runner m_interactions;
     net::OscService m_service;
+    net::UdpSocket m_out; // what the interactions send
     std::deque<Number> m_numbers;
     std::deque<Switch> m_switches;
     std::deque<Text> m_texts;

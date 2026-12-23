@@ -80,7 +80,7 @@ T member(const Json &j, const char *name, T def)
 // A name that is not UTF-8 (a port as the system says it) is written with U+FFFD: a show is saved, it does not throw
 std::string dumpText(const Json &j)
 {
-    return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(j);
 }
 
 Json addressJson(const Address &a, Kind kind)

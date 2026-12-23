@@ -126,6 +126,9 @@ struct Group {
     bool operator==(const Group &o) const { return id == o.id && name == o.name && parent == o.parent; }
 };
 
+// A filter on in that chain moves by itself between two values (Average, Damper, Delay…): it needs frames, not only values
+bool movesOverTime(const std::vector<Stage> &filters);
+
 struct Interaction {
     std::uint64_t id = 0;
     std::string name;       // its own (empty: described by its source and its target)
@@ -169,7 +172,7 @@ struct Interaction {
     std::vector<Stage> sharedFilters; // before the target branches
     std::vector<Stage> filters;       // its own, in their order
     Takeover takeover = Takeover::Jump;
-    bool movesOverTime() const; // a filter on that moves by itself between values (Average, Damper, Delay…)
+    bool movesOverTime() const; // a filter of its own that needs time, or counts presses (Toggle): its values are not taken one by one
 
     bool matches(const Event &e) const; // the event is from its source (Internal and Audio are read, not sent)
     // A new one, set for its kind of source (MIDI and OSC: pick-up)
@@ -196,9 +199,11 @@ std::optional<Stage> stageFromJson(std::string_view json);
 class Processor
 {
 public:
-    void input(const Interaction &it, double raw); // a value from the source (in its units)
+    void input(double raw) { m_chain.input(raw); }              // a value from the source (in its units)
+    void input(const Interaction &, double raw) { input(raw); } // as it was asked before: the settings are not used
     // One frame of dt seconds: the result after the filters and the master (none: nothing came in yet)
-    std::optional<double> step(const Interaction &it, double dt);
+    std::optional<double> step(const Interaction &it, double dt) { return step(it.filters, it.master, dt); }
+    std::optional<double> step(const std::vector<Stage> &filters, double master, double dt);
     // One channel of a whole colour: the shared filters then the interaction's own, but a Toggle (a channel is not pressed), and `master`
     // (the alpha is not under the master). Nothing is copied
     std::optional<double> stepChannel(const Interaction &it, double master, double dt);
@@ -220,13 +225,13 @@ private:
     std::optional<double> m_out;
 };
 
-// The shared filters: a chain run once before the target branches (an Interaction holding them as its `filters`)
+// The shared filters: a chain run once before the target branches
 class SharedChain
 {
 public:
-    std::optional<double> input(const Interaction &settings, double value);
-    std::optional<double> advance(const Interaction &settings, double dt); // a result that changed, else none
-    std::optional<double> sample(const Interaction &settings, double value, double dt);
+    std::optional<double> input(const std::vector<Stage> &filters, double value);
+    std::optional<double> advance(const std::vector<Stage> &filters, double dt); // a result that changed, else none
+    std::optional<double> sample(const std::vector<Stage> &filters, double value, double dt);
     void reset() { m_processor.reset(); m_last.reset(); }
     std::optional<double> output() const { return m_last; }
     std::optional<double> level() const { return m_processor.level(); }

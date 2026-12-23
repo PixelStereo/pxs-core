@@ -605,7 +605,8 @@ class PxsBindings {
         ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_interactions>)
       >();
 
-  /// One interaction as JSON: replaces the one of its id, or is added (its id given, in `*id` when not NULL). PXS_OK or a status.
+  /// One interaction as JSON: replaces the one of its id, or is added (its id given, in `*id` when not NULL). PXS_OK or a status:
+  /// PXS_ERR_REFUSED when a document can hold no more of them.
   int pxs_interactions_set(
     ffi.Pointer<pxs_interactions> runner,
     ffi.Pointer<ffi.Char> interaction_json,

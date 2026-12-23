@@ -144,6 +144,14 @@ template <class Each> void readDatagrams(Handle fd, Each each)
 
 std::vector<std::uint32_t> localAddresses() { return addressesOf(interfaces(false)); }
 
+std::uint32_t broadcastAddress(std::uint32_t local)
+{
+    if (mdns::isLoopback(local)) return 0x7FFFFFFF; // 127.255.255.255
+    for (const Interface &i : interfaces(false))
+        if (local && i.address == local) return i.address | ~i.netmask;
+    return 0xFFFFFFFF;
+}
+
 std::string localHostName()
 {
     startNetwork();

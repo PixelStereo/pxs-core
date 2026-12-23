@@ -103,7 +103,7 @@ std::string upperAscii(std::string s)
 std::string describeJson(const Tree &tree, const std::string &path)
 {
     const Node *n = tree.find(path);
-    return n ? describe(*n, true).dump(-1, ' ', false, Json::error_handler_t::replace) : "{}";
+    return n ? jsonbound::dump(describe(*n, true)) : "{}";
 }
 
 bool describeNode(const Tree &tree, const std::string &path, RemoteNode *out)
@@ -127,13 +127,19 @@ bool attributeJson(const Tree &tree, const std::string &path, const std::string 
     const Json node = describe(*n, key == "CONTENTS"); // the subtree only when it is the one asked for
     Json result = Json::object();
     if (node.contains(key)) result[key] = node[key];
-    out = result.dump(-1, ' ', false, Json::error_handler_t::replace);
+    out = jsonbound::dump(result);
     return true;
 }
 
-std::string valueJson(char tag, const Value &value) { return scalar(tag, value).dump(-1, ' ', false, Json::error_handler_t::replace); }
+std::string valueJson(char tag, const Value &value)
+{
+    return jsonbound::dump(scalar(tag, value));
+}
 
-std::string valuesJson(const std::string &type, const ValueList &values) { return valuesJsonOf(type, values).dump(-1, ' ', false, Json::error_handler_t::replace); }
+std::string valuesJson(const std::string &type, const ValueList &values)
+{
+    return jsonbound::dump(valuesJsonOf(type, values));
+}
 
 const std::vector<Attribute> &attributes()
 {
@@ -164,7 +170,7 @@ std::string defaultExtensionsJson()
     Json o = Json::object();
     for (const char *name : {"ACCESS", "VALUE", "RANGE", "STEP_SIZE", "DESCRIPTION", "CLIPMODE", "PXS_LOCKED", "TAGS", "EXTENDED_TYPE", "UNIT", "DEFAULT_VALUE"})
         o[name] = true;
-    return o.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(o);
 }
 
 std::string hostInfoJson(const std::string &name, int oscPort, const std::string &extensionsJson, const std::string &moreJson)
@@ -178,7 +184,7 @@ std::string hostInfoJson(const std::string &name, int oscPort, const std::string
     const Json more = Json::parse(moreJson, nullptr, false);
     if (more.is_object())
         for (auto it = more.begin(); it != more.end(); ++it) o[it.key()] = it.value();
-    return o.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(o);
 }
 
 } // namespace pxs::core::oscquery

@@ -370,7 +370,7 @@ std::string remoteNodeJson(const RemoteTree &tree, const std::string &path)
         if (!info.defaultValue.isNil()) p["default"] = Json::parse(valueJson(n->type[0], info.defaultValue), nullptr, false);
         o["param"] = p;
     }
-    return o.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(o);
 }
 
 } // namespace pxs::core::oscquery

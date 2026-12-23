@@ -183,9 +183,11 @@ std::string PresetLibrary::toJson() const
     }
     Json scopes = Json::array();
     for (const auto &scope : m_scopes) scopes.push_back(Json{{"id", scope.id}, {"name", scope.name}, {"paths", scope.paths}});
-    return Json{{"presets", std::move(presets)}, {"scopes", std::move(scopes)}, {"locked", lockedIds()}, {"allLocked", m_allLocked},
-                {"defaultFade", m_defaultFade}}
-        .dump(-1, ' ', false, Json::error_handler_t::replace);
+    return jsonbound::dump(Json{{"presets", std::move(presets)},
+                                {"scopes", std::move(scopes)},
+                                {"locked", lockedIds()},
+                                {"allLocked", m_allLocked},
+                                {"defaultFade", m_defaultFade}});
 }
 
 bool PresetLibrary::fromJson(const std::string &json)
@@ -198,7 +200,7 @@ bool PresetLibrary::fromJson(const std::string &json)
         for (const Json &one : *it) {
             if (read.m_presets.size() >= kMaxPresets) break;
             if (!one.is_object()) continue;
-            Preset preset = Preset::fromJson(one.dump(-1, ' ', false, Json::error_handler_t::replace));
+            Preset preset = Preset::fromJson(jsonbound::dump(one));
             if (preset.id.empty() || !ids.insert(preset.id).second) {
                 do preset.id = newId();
                 while (!ids.insert(preset.id).second);
