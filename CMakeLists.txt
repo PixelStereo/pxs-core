@@ -93,7 +93,7 @@ pxs_core_module(dmx
     HEADERS include/pxs/core/dmx/frame.h include/pxs/core/dmx/sources.h include/pxs/core/dmx/output.h)
 target_include_directories(pxs_core_dmx SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 pxs_core_module(websocket
-    SOURCES src/websocket_frame.cpp src/detail/sha1.cpp src/detail/base64.cpp
+    SOURCES src/websocket_frame.cpp src/detail/sha1.cpp
     HEADERS include/pxs/core/websocket/frame.h src/detail/sha1.h src/detail/base64.h)
 target_include_directories(pxs_core_websocket PRIVATE src)
 
