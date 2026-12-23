@@ -42,7 +42,8 @@ A host feeds `Surface` (`surface.h`) and gets the same behaviour everywhere:
 | Take | `down` / `move` / `up` with `Device::Mouse` | one `Modifiers::pointer` for each finger, `Device::Touch` |
 | Reset | double click | double tap |
 | Type a value | click it (`onType`) | tap it (`onType`) |
-| Fine adjustment | Shift | a second finger resting on the control |
+| Fine adjustment (ten times slower) | Alt + Shift | a second finger resting on the control |
+| Coarse adjustment (ten times faster) | Shift | |
 | Knob spread | drag its row, or Alt on the dial | drag its row |
 | Steps | wheel | the stepper's buttons |
 | Feedback | `hover` / `leave`, `cursor` | `onHaptic` |
@@ -78,7 +79,7 @@ about 0.6 ms: the baseline to compare against.
 
 ## Differences from pxs-qt
 
-- Slider: Shift drags ten times finer, relative to where the value is.
+- Slider: Shift drags ten times faster and Alt + Shift ten times slower, relative to where the value is.
 - Slider: arrow keys, Home, and double-click to reset are new.
 - Slider: the pointer's travel stops half a handle short of each end of the bar; an arrow moves at least by the last decimal shown.
 - RangeKnob: Home resets.

@@ -256,8 +256,16 @@ private:
     int m_nextObserver = 1;
     mutable const Node *m_applying = nullptr; // the node apply() is writing
     mutable bool m_applyNotified = false;
-    // A node removed, or a handler replaced, while a write runs (its own handler may do either) is kept until the outermost write returns: the
-    // handler is still running inside it, and the write reads the node once more
+    // A node removed, or a handler replaced, while a write runs or the observers are told (a handler or an observer may do either) is kept
+    // until the outermost of them returns: the handler is still running inside it, and the node is read once more
+    mutable unsigned m_holds = 0;
+    struct Hold {
+        explicit Hold(const Tree &t) : tree(t) { ++tree.m_holds; }
+        ~Hold();
+        Hold(const Hold &) = delete;
+        Hold &operator=(const Hold &) = delete;
+        const Tree &tree;
+    };
     mutable std::vector<std::unique_ptr<Node>> m_graveyard;
     struct Replaced {
         std::shared_ptr<void> owner; // the Parameter whose setter is running

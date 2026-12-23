@@ -19,7 +19,8 @@
 //   MIDI      a control change (14 bits: the MSB controller and the LSB controller 32 above it, if the platform sends both), a note
 //             (its value is the velocity; 0 is a note off), a pitch bend (14 bits), or a program change (sent when the value reaches
 //             the middle of its range), on the address's channel (1..16).
-//   Timecode  MTC on a MIDI endpoint, LTC on an audio endpoint (the platform encodes or decodes it).
+//   Timecode  MTC on a MIDI endpoint, LTC on an audio endpoint, and, received only, Art-Net's on a DMX one (the platform encodes or
+//             decodes it).
 //   OSCQuery  its addresses are read from the server (pxs-core::tree's RemoteTree): they are not kept with the device.
 #include <pxs/core/midi/message.h>
 #include <pxs/core/osc/codec.h>

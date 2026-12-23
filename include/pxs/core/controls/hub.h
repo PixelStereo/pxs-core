@@ -42,7 +42,8 @@
 namespace pxs::core::controls {
 
 // What the hub asks of the application: its controls, as they are now, and what the page sets. Every setter says whether something changed.
-// Called on the thread that calls the hub: an application with another thread guards its own state.
+// Called on the thread that calls the hub: an application with another thread guards its own state. It is there until the last client is
+// closed (Hub::closed, Hub::reset): the buttons a client was pressing are let go then.
 class Backend {
 public:
     virtual ~Backend() = default;
@@ -147,7 +148,7 @@ public:
     // A connection accepted from `peer` (its address, for the lock on wrong codes). 0: no room, close it
     ClientId open(const std::string &peer, std::int64_t nowMs);
     void receive(ClientId client, const std::uint8_t *data, std::size_t size, std::int64_t nowMs);
-    void closed(ClientId client); // the transport lost it
+    void closed(ClientId client); // the transport lost it: the buttons it was pressing go back to 0
     // The transport stops: every connection is forgotten (clientGone for each), as are the wrong codes counted and what the physics was
     // doing. What was said and not drained is dropped. The settings stay
     void reset();

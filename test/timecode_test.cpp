@@ -174,6 +174,81 @@ static void router()
     if (read) CHECK_EQ(read->h, 1);
 }
 
+// A MIDI interface unplugged during a show, then plugged in again
+static void replugged()
+{
+    struct Plug {
+        std::atomic<bool> in{true};
+        std::atomic<int> opened{0}, sent{0}, lost{0};
+        std::atomic<bool> fullFirst{false}; // the first message of the port opened last is a full frame
+    } plug;
+    struct Cable : TimecodeRouter::MidiPort {
+        explicit Cable(Plug &p) : plug(p) {}
+        void send(const std::vector<std::uint8_t> &message) override
+        {
+            if (first) plug.fullFirst = !message.empty() && message[0] == 0xF0;
+            first = false;
+            ++(alive && plug.in ? plug.sent : plug.lost);
+        }
+        bool connected() override { return alive = alive && plug.in; } // plugged in again, this one stays dead
+        Plug &plug;
+        bool first = true, alive = true;
+    };
+    const auto until = [](const std::function<bool()> &done) {
+        for (int i = 0; i < 400 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return done();
+    };
+    auto clock = std::make_shared<TcClock>();
+    clock->generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, true);
+    TimecodeRouter r({}, 48000, [&](const MidiOutput &, std::string *error) -> std::shared_ptr<TimecodeRouter::MidiPort> {
+        if (!plug.in) {
+            *error = "not found";
+            return nullptr;
+        }
+        ++plug.opened;
+        return std::make_shared<Cable>(plug);
+    });
+    TimecodeRouter::Stream s;
+    s.output = 7;
+    s.read = [clock] { return clock->sent(); };
+    s.routes = {tcroute::midi(1)};
+    r.configure({s}, {MidiOutput{1, "Midi", "port"}}, {});
+    CHECK(until([&] { return plug.sent > 0 && r.midiStatus(1) == "Sending MTC"; }));
+    plug.in = false;
+    CHECK(until([&] { return r.midiStatus(1) == "not found"; }));
+    plug.sent = 0;
+    plug.fullFirst = false;
+    plug.in = true;
+    CHECK(until([&] { return plug.sent > 0 && r.midiStatus(1) == "Sending MTC"; }));
+    CHECK_EQ(plug.opened.load(), 2);
+    CHECK(plug.fullFirst);
+
+    // The same of a sound card
+    struct Card : TimecodeRouter::AudioDevice {
+        explicit Card(Plug &p) : plug(p) {}
+        bool openPlayback(const std::string &, Playback, std::string *error) override
+        {
+            if (!plug.in) *error = "no card";
+            else ++plug.opened;
+            return plug.in;
+        }
+        std::string name() const override { return "card"; }
+        int channels() const override { return 2; }
+        bool connected() override { return plug.in; }
+        Plug &plug;
+    };
+    Plug card;
+    TimecodeRouter sound([&card] { return std::make_unique<Card>(card); }, 48000, {});
+    s.routes = {tcroute::audio(2)};
+    sound.configure({s}, {}, {AudioChannelOutput{2, "Ltc", "card", 0}});
+    CHECK(until([&] { return sound.audioStatus(2) == "Sending LTC"; }));
+    card.in = false;
+    CHECK(until([&] { return sound.audioStatus(2) == "no card"; }));
+    card.in = true;
+    CHECK(until([&] { return sound.audioStatus(2) == "Sending LTC"; }));
+    CHECK_EQ(card.opened.load(), 2);
+}
+
 static void routes()
 {
     CHECK_EQ(tcroute::id("midi:18446744073709551615"), UINT64_MAX);
@@ -228,13 +303,43 @@ static void hostile()
     }
 }
 
+// ArtTimeCode: every rate there and back, and what is not one
+void artNet()
+{
+    const Timecode at{1, 2, 3, 4, TcRate::Fps25};
+    const auto packet = artnet::encode({at, 5});
+    CHECK((packet == std::vector<std::uint8_t>{'A', 'r', 't', '-', 'N', 'e', 't', 0, 0x00, 0x97, 0, 14, 0, 5, 4, 3, 2, 1, 1}));
+    for (int rate = 0; rate < 4; ++rate) {
+        const Timecode last{23, 59, 59, Timecode::nominalFps(TcRate(rate)) - 1, TcRate(rate)};
+        const auto sent = artnet::encode({last, 0});
+        const auto read = artnet::decode(sent.data(), sent.size());
+        CHECK(read && read->timecode == last && read->stream == 0);
+    }
+    CHECK(artnet::encode({{24, 0, 0, 0, TcRate::Fps25}, 0}).empty());
+    CHECK(artnet::encode({at, 256}).empty() && artnet::encode({at, -1}).empty());
+    CHECK(!artnet::decode(nullptr, 19));
+    for (std::size_t n = 0; n < packet.size(); ++n) CHECK(!artnet::decode(packet.data(), n));
+    const auto wrong = [&packet](std::size_t byte, std::uint8_t value) {
+        auto p = packet;
+        p[byte] = value;
+        return !artnet::decode(p.data(), p.size());
+    };
+    CHECK(wrong(0, 'a') && wrong(9, 0x50) && wrong(11, 13) && wrong(18, 4));
+    CHECK(wrong(14, 25) && wrong(15, 60) && wrong(16, 60) && wrong(17, 24));
+    auto padded = packet;
+    padded.push_back(0);
+    CHECK(artnet::decode(padded.data(), padded.size()));
+}
+
 int main()
 {
+    artNet();
     hostile();
     model();
     wire();
     clocks();
     router();
+    replugged();
     routes();
     return pxs_test::finish("timecode");
 }

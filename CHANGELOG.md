@@ -5,16 +5,33 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- Art-Net's timecode (ArtTimeCode): `timecode::artnet` reads and writes it, a Timecode device may be patched on a DMX endpoint to receive it, and `pxs-timecode-server --artnet-in 6454` follows it.
+- `dmx::Sources` follows sACN's universe synchronization: the levels of a source that synchronizes its universes wait for its Sync packet and change together (`synchronize`, `syncUniverses`, `dmx::Sync`). `dmx::decode` refused those levels: the source was not heard at all.
 - `ui::setDecimalSeparator`: the shared widgets write numbers with the mark the host asks for ('.' or ',').
+- `device::Inputs` (`device/inputs.h`): which address of which device a received OSC, MIDI or DMX message is for, and its value there. It was pxs-qt's.
+- `net::UdpSocket` and `net::Address` carry IPv6: a socket opened on every card hears and sends both, on the same port (`Options::ipv6`). `Address::parse` reads `fe80::1%en0` and `[::1]`; an application's OSC goes to `[::1]:9000`. `net::OscService` hears OSC over IPv6 and answers there; `addTarget` takes an IPv6 address.
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
 - C interface: `pxs_ui_secondary`, a right click (the control goes back to its default); Dart `PxsUi.secondary`.
 
 - **Breaking:** `interaction::SharedChain` takes the filters (`std::vector<Stage>`), not an `Interaction` that holds them; `Processor::step(filters, master, dt)`. Nothing is copied at each frame any more.
+- **Breaking:** `interaction::Processor::input(raw)`: the interaction it took is gone, it was not used.
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
 - C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
 ### Fixed
 
+- `mdns::Browser` builds with GCC 12 again (Debian 12). A CI job builds with it.
+- `TimecodeRouter`: a sound card unplugged is let go, said missing, and opened again when it is back; LTC went on into nothing. `audio::Stream::connected`, `TimecodeRouter::AudioDevice::connected`.
+- `timecode::TimecodeRouter`: a MIDI port unplugged during a show is told, and opened again once it is plugged in; it stayed "Sending MTC" and silent. `TimecodeRouter::MidiPort::connected`, `midi::Output::connected`.
+- MIDI ports on Windows are found again when their rank in the list changed.
+- Controls: a phone that sends more than 300 messages in a second (all it had kept while its network was away) no longer leaves a button pressed or a fader short of where the hand ended: past the limit, the last word on each control is kept and taken at the next step.
+- `controls::Hub`: a phone that lost the network with a finger on a button left it on; `closed` and `reset` let it go, unless another client presses it too.
+- `controls::Hub`: the addresses that gave a wrong code are forgotten after a minute; the list grew for ever.
+- `sequence::Sequencer`: a recall that throws no longer stops time for every sequence.
+- `Tree`: an observer may remove the node it is told of (`changed`, `fire`, `setLocked`, `setLockedPaths`): the next ones read what was freed. They are not told of it any more. A handler that throws no longer leaves the tree writing for ever.
+- `ui::Number`: a value typed with its unit and no space ("5%", "4s") is taken.
+- `sequence::groupTogether`: a group taken into a new one keeps the pre-wait and the description of its first action and the post-wait of its last one. They were lost, and the actions fired early.
+- `net::OscQueryClient` asks at most 8 things at once, the rest waits: a client that followed some 130 values or more opened a connection for each, the device refused some, and the client was lost (`failed`) without one value.
 - `device::Registry`: an id near the largest one in a file no longer gives the next device or endpoint the id 0.
 - C interface: `pxs_filter_chain_step` of a Curve whose keys were taken away lets the value through (the keys of the frame before stayed); `pxs_interactions_set` answers `PXS_ERR_REFUSED` when no more can be added.
 - `controls::Control::applyProps`: a `count` larger than an int is bounded (its conversion was undefined); the name of a filter is cut between two characters.

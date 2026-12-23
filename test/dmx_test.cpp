@@ -72,6 +72,38 @@ void goldenGroups()
     for (const auto &g : golden::lines("group")) CHECK_EQ(sacnGroup(std::stoi(g[1])), g[2]);
 }
 
+// E1.31's universe synchronization: what the levels wait for, and the packet that says when
+void synchronization()
+{
+    Frame f, back;
+    f.sacn = true;
+    f.universe = 3;
+    f.sync = 0x0123;
+    f.forceSync = true;
+    f.values = {7};
+    const Bytes levels = encode(f);
+    CHECK(levels[109] == 0x01 && levels[110] == 0x23 && levels[112] == 0x20);
+    CHECK(decode(levels, true, back) && back.sync == 0x0123 && back.forceSync && !back.terminated && back.values[0] == 7);
+    f.sync = 64000;
+    CHECK(encode(f).empty());
+
+    const Sync sync{0x0123, 9, Bytes(16, 'c')};
+    const Bytes packet = encode(sync);
+    CHECK_EQ(golden::hex(packet), "00100000" "4153432d45312e3137000000" "7021" "00000008" "63636363636363636363636363636363" "700b" "00000001"
+                                  "09" "0123" "0000");
+    Sync read;
+    CHECK(decode(packet, read) && read.universe == sync.universe && read.sequence == sync.sequence && read.cid == sync.cid);
+    CHECK(!decode(packet, true, back) && !decode(levels, read)); // one is not the other
+    CHECK(encode(Sync{}).empty() && encode(Sync{64000, 0, {}}).empty());
+    for (std::size_t n = 0; n < packet.size(); ++n) CHECK(!decode(packet.data(), n, read));
+    CHECK(!decode(nullptr, 49, read));
+    for (const std::size_t at : std::initializer_list<std::size_t>{0, 4, 16, 21, 38, 43, 45}) {
+        Bytes wrong = packet;
+        wrong[at] = 0xff;
+        CHECK(!decode(wrong, read));
+    }
+}
+
 void refusedPackets()
 {
     Frame f;
@@ -173,6 +205,7 @@ int main()
     aRefusedPacketLeavesTheFrameAlone();
     goldenFrames();
     goldenGroups();
+    synchronization();
     refusedPackets();
     artNetRanges();
     nameIsCutAtFirstNul();

@@ -300,6 +300,7 @@ void patchRules()
     CHECK(allowed(Kind::Dmx, Kind::Dmx, Direction::Out) && !allowed(Kind::Dmx, Kind::Audio, Direction::Out));
     CHECK(!allowed(Kind::OscQuery, Kind::Osc, Direction::Out)); // an OSCQuery server is patched on its own kind
     CHECK(allowed(Kind::Timecode, Kind::Midi, Direction::Out) && allowed(Kind::Timecode, Kind::Audio, Direction::In)); // MTC, LTC
+    CHECK(allowed(Kind::Timecode, Kind::Dmx, Direction::In)); // Art-Net's, received only
     CHECK(!allowed(Kind::Timecode, Kind::Dmx, Direction::Out) && !allowed(Kind::Audio, Kind::Audio, Direction::Out));
 
     Registry r;

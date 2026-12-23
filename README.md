@@ -96,7 +96,7 @@ another (a GO, its fade, `pxs-headless link`, the console, the Art-Net packets).
 | `pxs-core::app` | `pxs/core/app/app.h` | an application in a few lines: parameters, actions, animations, interactions (OSC and MIDI to a parameter, through filters), presets, a project file, OSC and OSCQuery served, one frame loop (`examples/lights.cpp`, `apps/`) |
 | `pxs-core::osc` | `pxs/core/osc/codec.h` | OSC 1.0 packets (messages, bundles) and address-pattern matching |
 | | `pxs/core/osc/names.h` | OSC-safe address segments (`safeName`, `SegmentNamer`, `uniqueSegments`) |
-| `pxs-core::dmx` | `pxs/core/dmx/frame.h`, `sources.h`, `output.h` | Art-Net (OpDmx) and sACN (E1.31) frames, the sources of a network merged, what an output is (its protocol, destinations, rate, priority) |
+| `pxs-core::dmx` | `pxs/core/dmx/frame.h`, `sources.h`, `output.h` | Art-Net (OpDmx) and sACN (E1.31) frames, the sources of a network merged and synchronized, what an output is (its protocol, destinations, rate, priority) |
 | `pxs-core::dmx_net` | `pxs/core/net/dmx_sender.h` | the outputs streamed: universes in, Art-Net and sACN packets out, at a steady rate |
 | `pxs-core::websocket` | `pxs/core/websocket/frame.h` | RFC 6455 frames and the handshake accept key |
 | `pxs-core::midi` | `pxs/core/midi/message.h` | MIDI channel messages (control change, notes, pitch bend, program change): parse and build |

@@ -17,6 +17,7 @@
 #include <pxs/core/sequence/timing_histogram.h>
 #include <pxs/core/device/device.h>
 #include <pxs/core/device/dmx_state.h>
+#include <pxs/core/device/inputs.h>
 #include <pxs/core/device/patching.h>
 #include <pxs/core/device/routing.h>
 #include <pxs/core/device/store.h>

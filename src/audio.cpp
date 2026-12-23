@@ -59,19 +59,16 @@ public:
         auto s = std::unique_ptr<DeviceStream>(new DeviceStream);
         s->m_context = std::make_unique<Context>(options.nullBackend, error);
         if (!s->m_context->ok) return nullptr;
-        ma_device_info *playback = nullptr, *capture = nullptr;
-        ma_uint32 nPlayback = 0, nCapture = 0;
+        s->m_input = input;
         const ma_device_id *id = nullptr;
         if (!options.device.empty()) {
-            if (ma_context_get_devices(&s->m_context->context, &playback, &nPlayback, &capture, &nCapture) == MA_SUCCESS) {
-                const ma_device_info *list = input ? capture : playback;
-                for (ma_uint32 i = 0; i < (input ? nCapture : nPlayback); ++i)
-                    if (options.device == list[i].name) {
-                        id = &list[i].id;
-                        break;
-                    }
-            }
-            if (!id) {
+            const ma_device_info *named = nullptr;
+            s->find([&](const ma_device_info &d) { return options.device == d.name; }, named);
+            if (named) {
+                s->m_named = true;
+                s->m_id = named->id;
+                id = &s->m_id;
+            } else {
                 if (error) *error = "audio device not found: " + options.device;
                 return nullptr;
             }
@@ -107,11 +104,31 @@ public:
         return s;
     }
     std::string deviceName() const override { return input() ? m_device.capture.name : m_device.playback.name; }
+    bool connected() override
+    {
+        const ma_device_info *there = nullptr;
+        return !m_named || !find([this](const ma_device_info &d) { return ma_device_id_equal(&d.id, &m_id) != 0; }, there) || there;
+    }
     int channels() const override { return int(input() ? m_device.capture.channels : m_device.playback.channels); }
 
 private:
     DeviceStream() = default;
-    bool input() const { return m_device.type == ma_device_type_capture; }
+    bool input() const { return m_input; }
+    // What the system lists now that `wanted` accepts. False: it cannot say
+    template <class Wanted> bool find(const Wanted &wanted, const ma_device_info *&found)
+    {
+        ma_device_info *playback = nullptr, *capture = nullptr;
+        ma_uint32 nPlayback = 0, nCapture = 0;
+        found = nullptr;
+        if (ma_context_get_devices(&m_context->context, &playback, &nPlayback, &capture, &nCapture) != MA_SUCCESS) return false;
+        const ma_device_info *list = m_input ? capture : playback;
+        for (ma_uint32 i = 0; i < (m_input ? nCapture : nPlayback) && !found; ++i)
+            if (wanted(list[i])) found = &list[i];
+        return true;
+    }
+    bool m_input = false;
+    bool m_named = false;  // m_id is the device asked for; else the system's default
+    ma_device_id m_id{};
     std::unique_ptr<Context> m_context;  // outlives the device
     ma_device m_device{};
     bool m_open = false;

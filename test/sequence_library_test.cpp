@@ -33,6 +33,23 @@ int main()
     ok &= require(groupTogether(nested, 0, 1) && groupTogether(nested, 0, 1)
                   && splitGroup(nested, 0) && nested.steps[1].postWait == 4,
                   "Regrouping preserves the inner group post-wait");
+    // A group taken into another one keeps the waits and the name of its own actions; its own are the new group's
+    Sequence waits{};
+    waits.steps.resize(2);
+    waits.steps[0].preWait = 1;
+    waits.steps[0].description = "scene";
+    waits.steps[0].actions.resize(2);
+    waits.steps[0].actions[0].preWait = 2;
+    waits.steps[0].actions[0].description = "light";
+    waits.steps[1].postWait = 3;
+    waits.steps[1].actions.resize(2);
+    waits.steps[1].actions[1].postWait = 4;
+    ok &= require(groupTogether(waits, 0, 1) && waits.steps.size() == 1 && waits.steps[0].actions.size() == 4,
+                  "Two groups make one");
+    const Step &whole = waits.steps[0];
+    ok &= require(whole.preWait == 1 && whole.actions[0].preWait == 2 && whole.postWait == 3 && whole.actions[3].postWait == 4,
+                  "Grouping keeps the waits inside the groups at both ends");
+    ok &= require(whole.description == "scene" && whole.actions[0].description == "light", "Grouping keeps the names inside");
     nested.steps[1].at = 12;
     ok &= require(!groupTogether(nested, 0, 1) && nested.steps.size() == 3,
                   "Grouping must not discard a timed cue");

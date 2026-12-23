@@ -30,7 +30,7 @@ announced), `announce` and `learnSenders` (a sender that wrote hears the feedbac
 - Clients that `LISTEN` get each change. For a value that moves on its own, with no write to the tree, call
   `pollSubscriptions()` at the rate wanted.
 - Added and removed nodes are told as `PATH_ADDED`, `PATH_REMOVED` and `PATH_CHANGED`.
-- `addTarget` names where signals and feedback go besides the learned senders (numeric IPv4).
+- `addTarget` names where signals and feedback go besides the learned senders (a numeric address).
 
 ## Reading another application's
 
@@ -61,11 +61,11 @@ browse prints each leaf and subsequent updates, and get prints one node. Exit co
 a usage error and 1 a failed request or invalid value. A successful set sends a UDP packet.
 Read the value back with get if you need to verify the result.
 
-Built with `-DPXS_CORE_BUILD_RTMIDI=ON`, `serve` also takes `--mtc-out PORT` and `--mtc-in PORT`.
+`serve` also takes `--artnet-in PORT` (6454): it follows Art-Net's timecode. Built with `-DPXS_CORE_BUILD_RTMIDI=ON`, it takes `--mtc-out PORT` and `--mtc-in PORT`.
 
 ## Limits
 
-- UDP (OSC and mDNS) is IPv4. TCP accepts IPv4 and IPv6, IPv4 alone with `localOnly`.
+- `net::UdpSocket` is IPv4 and IPv6, on one port, and so is the OSC of the server. The client, mDNS and DMX are IPv4. TCP accepts IPv4 and IPv6, IPv4 alone with `localOnly`.
 - There is no TLS and no authentication: an OSCQuery server is for a network you trust. Use `localOnly` otherwise.
 - The system's firewall may ask before a first connection or announcement.
 

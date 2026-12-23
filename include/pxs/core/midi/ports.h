@@ -35,6 +35,9 @@ public:
     // A port of its own other software reads from, named so (macOS, Linux; false elsewhere)
     bool openVirtual(const std::string &name, std::string *error);
     void send(const std::vector<std::uint8_t> &message); // from any thread
+    // The port is still one of the machine's (a virtual one always is): false once it is unplugged, and it then stays so, even
+    // plugged in again. Open it again to send. It looks at the machine's list: not for each message
+    bool connected();
     std::string name() const;
 
 private:

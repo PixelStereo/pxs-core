@@ -2,6 +2,7 @@
 // SMPTE timecode: hours, minutes, seconds and frames at a rate (24, 25, 29.97 drop frame, 30), and how it travels:
 //  - LTC (linear timecode): 80-bit frames in a biphase-mark audio signal (SMPTE 12M);
 //  - MTC (MIDI timecode): quarter-frame messages, 8 for a whole timecode over two frames, and full-frame SysEx;
+//  - Art-Net's ArtTimeCode: a datagram for each frame, from a console or a player to the network;
 //  - ATC (ancillary timecode): carried by the video itself (SDI, or NDI's frames), read where it comes in.
 // Pure functions and small state machines: no I/O (clock.h keeps the time, router.h sends it).
 #include <array>
@@ -142,6 +143,18 @@ private:
 };
 
 } // namespace mtc
+
+namespace artnet {
+
+// ArtTimeCode (Art-Net 4, OpTimeCode), on the port of Art-Net's DMX
+struct Packet {
+    Timecode timecode;
+    int stream = 0; // 0: the master, the one to follow; 1..255: others beside it
+};
+std::vector<std::uint8_t> encode(const Packet &packet);                      // empty: not a timecode, or not a stream
+std::optional<Packet> decode(const std::uint8_t *data, std::size_t size); // nothing: another packet, or a time that is none
+
+} // namespace artnet
 
 // MTC from a clock's readings, called often (each millisecond or so). While the clock runs forwards: quarter frames, four
 // per frame, each sequence of eight starting on an even frame and carrying its timecode; when it starts, jumps or changes

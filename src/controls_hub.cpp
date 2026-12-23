@@ -14,8 +14,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <random>
+#include <set>
 
 namespace pxs::core::controls {
 namespace {
@@ -151,9 +153,19 @@ Bytes textFrame(const std::string &json)
     return websocket::encode(websocket::Text, Bytes(json.begin(), json.end()));
 }
 
+// What a hand sets on the page
+bool setsAValue(const std::string &type)
+{
+    return type == "set" || type == "color" || type == "point" || type == "adsr" || type == "multi" || type == "points" || type == "text";
+}
+
 } // namespace
 
 struct Hub::Impl {
+    struct Late {
+        std::uint64_t id = 0;
+        std::string type, text;
+    };
     struct Client {
         ClientId id = 0;
         std::string peer;
@@ -166,11 +178,14 @@ struct Hub::Impl {
         std::uint64_t watching = 0;                                  // the tile whose filters it watches (its inspector is open)
         std::string traceSeen;
         std::int64_t openedAt = 0;
+        std::set<std::uint64_t> held; // what it has set and not let go ("rel") since
+        std::vector<Late> late;       // the last word on each control past the budget: taken as soon as it allows
     };
     struct Attempts {
         int failures = 0;
-        std::int64_t until = 0;
+        std::int64_t until = 0, last = 0; // refused until, the last wrong code
     };
+    void wrongCode(const std::string &peer);
 
     Hub &hub;
     Backend *backend;
@@ -232,6 +247,9 @@ struct Hub::Impl {
     void httpRequest(Client &c, const std::string &headText);
     void frames(Client &c);
     void onText(Client &c, const std::string &text);
+    void keepLate(Client &c, const std::string &text);
+    void takeLate(Client &c);
+    void take(Client &c, const std::string &text);
 
     // ---- the controls
     std::string controlsMessage(const std::vector<Control> &controls) const;
@@ -243,6 +261,7 @@ struct Hub::Impl {
     void setCurrentPage(std::uint64_t id);
     bool intercept(std::uint64_t id, const std::string &type, const Json &o);
     void released(std::uint64_t id, int ball);
+    void letGo(const std::set<std::uint64_t> &held);
 };
 
 // ---- the controls the page is told of
@@ -271,13 +290,18 @@ void Hub::Impl::push()
 {
     if (websocketCount() == 0 || !backend) return;
     if (delegate) delegate->tick();
+    for (auto &entry : clients) {
+        Client &c = entry.second;
+        if (!c.websocket || c.closing) continue;
+        c.budget = std::min(300.0, c.budget + 15); // 300 a second
+        takeLate(c);
+    }
     const std::vector<Control> controls = backend->controls();
     const std::uint64_t revision = backend->revision();
     std::string list;
     for (auto &entry : clients) {
         Client &c = entry.second;
         if (!c.websocket || c.closing) continue;
-        c.budget = std::min(300.0, c.budget + 15); // 300 a second
         if (c.ownPages) continue;
         if (c.controlsSeen != revision) {
             if (list.empty()) list = controlsMessage(controls);
@@ -465,11 +489,52 @@ void Hub::Impl::released(std::uint64_t id, int ball)
     b.moving = true;
 }
 
+// The buttons a client that is gone was pressing: nobody else will ever let them go. One that another client presses too stays on
+void Hub::Impl::letGo(const std::set<std::uint64_t> &held)
+{
+    if (held.empty() || !backend) return;
+    bool moved = false;
+    for (const Control &control : backend->controls()) {
+        if (control.kind != Control::Kind::Button || control.value < 0.5 || !held.count(control.id)) continue;
+        if (std::any_of(clients.begin(), clients.end(), [&](const auto &c) { return c.second.held.count(control.id) != 0; })) continue;
+        moved |= backend->setValue(control.id, 0);
+    }
+    if (moved) controlMoved();
+}
+
 // ---- what a client sends
 
 void Hub::Impl::onText(Client &c, const std::string &text)
 {
-    if (--c.budget < 0) return; // faster than any hand: dropped
+    if (c.budget < 1) return keepLate(c, text); // faster than any hand, or a network that gives at once what it had kept
+    --c.budget;
+    take(c, text);
+}
+
+// Past the budget: a control ends where the hand left it and a button is let go; the values in between, and anything else, are dropped
+void Hub::Impl::keepLate(Client &c, const std::string &text)
+{
+    const Json o = parseObject(text);
+    const std::string type = jsonread::text(o, "t");
+    const std::uint64_t id = idIn(o, "id");
+    const bool release = type == "rel"; // one for each finger
+    if (!id || (!release && !setsAValue(type))) return;
+    std::erase_if(c.late, [&](const Late &l) { return l.id == id && l.type == type && (!release || l.text == text); });
+    if (c.late.size() < 256) c.late.push_back({id, type, text});
+}
+
+void Hub::Impl::takeLate(Client &c)
+{
+    std::size_t n = 0;
+    for (; n < c.late.size() && c.budget >= 1; ++n) {
+        --c.budget;
+        take(c, c.late[n].text);
+    }
+    c.late.erase(c.late.begin(), c.late.begin() + static_cast<std::ptrdiff_t>(n));
+}
+
+void Hub::Impl::take(Client &c, const std::string &text)
+{
     const Json o = parseObject(text);
     const std::string type = jsonread::text(o, "t");
     if (type == "layout") { // the page laid out again: where each control is, for every device
@@ -560,12 +625,11 @@ void Hub::Impl::onText(Client &c, const std::string &text)
         return;
     }
     if (type == "rel") {
+        c.held.erase(idIn(o, "id"));
         released(idIn(o, "id"), jsonread::integer(o, "i", -1));
         return;
     }
-    const bool setting =
-        type == "set" || type == "color" || type == "point" || type == "adsr" || type == "multi" || type == "points" || type == "text";
-    if (!setting) {
+    if (!setsAValue(type)) {
         if (delegate) delegate->message(c.id, type, text);
         return;
     }
@@ -579,6 +643,7 @@ void Hub::Impl::onText(Client &c, const std::string &text)
     const auto value = o.find("v");
     if (type == "set" && value != o.end() && value->is_number()) {
         moved = backend->setValue(id, jsonread::numberOf(*value, 0.0));
+        if (moved) c.held.insert(id);
     } else if (type == "point") {
         const std::vector<double> xy = numbersAt(o, "xy", std::size_t{3}, 0.0);
         moved = xy.size() == 2 && backend->setPoint(id, xy[0], xy[1]);
@@ -624,6 +689,18 @@ void Hub::Impl::frames(Client &c)
     }
 }
 
+// Too many in a row: the address waits. One that has been quiet for as long is forgotten, so that the list does not grow for ever
+void Hub::Impl::wrongCode(const std::string &peer)
+{
+    for (auto it = attempts.begin(); it != attempts.end();)
+        it = it->second.until <= now && now - it->second.last > Hub::kLockMs ? attempts.erase(it) : std::next(it);
+    Attempts &a = attempts[peer];
+    a.last = now;
+    if (++a.failures < Hub::kMaxFailures) return;
+    a.failures = 0;
+    a.until = now + Hub::kLockMs;
+}
+
 void Hub::Impl::httpRequest(Client &c, const std::string &headText)
 {
     const detail::HttpHead head = detail::parseHttpHead(headText);
@@ -631,22 +708,19 @@ void Hub::Impl::httpRequest(Client &c, const std::string &headText)
     const UrlTarget target = splitTarget(head.request[1]);
     const std::string &path = target.path;
     if (detail::asciiLower(head.header("upgrade")) == "websocket") {
-        Attempts &a = attempts[c.peer];
-        if (a.until > now) return refuse(c, response(429, {}, "text/plain", "Retry-After: 60\r\n"));
+        const auto known = attempts.find(c.peer);
+        if (known != attempts.end() && known->second.until > now) return refuse(c, response(429, {}, "text/plain", "Retry-After: 60\r\n"));
         // Only the page this hub served opens it: a page of another site must not reach the application from a phone's browser
         const std::string origin = head.header("origin");
         const std::string host = detail::asciiLower(head.header("host"));
         // With a code, a rebound page has still to know it; with none, the name it was reached by is all that tells it apart
         const bool sameOrigin = origin.empty() || (authorityOf(origin) == host && (!pin.empty() || cannotBeRebound(host)));
         if (path != "/ws" || !sameOrigin || !authorized(queryValue(target.query, "pin"))) {
-            if (path == "/ws" && sameOrigin && ++a.failures >= Hub::kMaxFailures) {
-                a.failures = 0;
-                a.until = now + Hub::kLockMs;
-            }
+            if (path == "/ws" && sameOrigin) wrongCode(c.peer);
             return refuse(c, response(403, {}, "text/plain"));
         }
         if (websocketCount() >= Hub::kMaxClients) return refuse(c, response(429, {}, "text/plain"));
-        a.failures = 0;
+        attempts.erase(c.peer);
         say(c.id, bytesOf("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
                           websocket::acceptKey(head.header("sec-websocket-key")) + "\r\n\r\n"));
         c.websocket = true;
@@ -819,7 +893,9 @@ void Hub::closed(ClientId client)
     if (it == s.clients.end()) return;
     const bool was = it->second.websocket;
     if (s.delegate) s.delegate->clientGone(client);
+    const std::set<std::uint64_t> held = std::move(it->second.held);
     s.clients.erase(it);
+    s.letGo(held);
     if (was) s.changedClients();
 }
 

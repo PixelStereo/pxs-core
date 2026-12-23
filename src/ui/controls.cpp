@@ -248,9 +248,14 @@ std::string Number::text() const
 
 bool Number::parse(std::string_view typed, double &out) const
 {
-    std::string s(typed);
-    if (!suffix.empty())
-        if (const auto at = s.rfind(suffix); at != std::string::npos && at + suffix.size() == s.size()) s.erase(at);
+    const auto trimmed = [](std::string_view words) {
+        while (!words.empty() && words.front() == ' ') words.remove_prefix(1);
+        while (!words.empty() && words.back() == ' ') words.remove_suffix(1);
+        return words;
+    };
+    std::string s(trimmed(typed));
+    const std::string_view unit = trimmed(suffix); // "4s" as well as "4 s"
+    if (s.size() > unit.size() && s.compare(s.size() - unit.size(), unit.size(), unit) == 0) s.erase(s.size() - unit.size());
     std::replace(s.begin(), s.end(), ',', '.');
     std::istringstream in(s);
     in.imbue(std::locale::classic());

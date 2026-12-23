@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -613,6 +614,26 @@ void hostCallsBack()
     seq3.go();
     seq3.advance(3);
     CHECK_EQ(seq3.count(), 0);
+    // A recall that throws: the host has its exception, and the show goes on
+    TestHost host4;
+    Sequencer seq4(host4);
+    Sequence v;
+    v.steps = {snapshotStep(10), snapshotStep(11), snapshotStep(12)};
+    seq4.add(v);
+    host4.onRecall = [](std::uint64_t id) {
+        if (id == 10) throw std::runtime_error("no such device");
+    };
+    bool told = false;
+    try {
+        seq4.go();
+        seq4.advance(0.1);
+    } catch (const std::runtime_error &) {
+        told = true;
+    }
+    CHECK(told);
+    seq4.go();
+    seq4.advance(0.1);
+    CHECK(host4.recalled == Ids({10, 11}));
 }
 
 void snapshots()

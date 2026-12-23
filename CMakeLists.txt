@@ -93,7 +93,7 @@ pxs_core_module(dmx
     HEADERS include/pxs/core/dmx/frame.h include/pxs/core/dmx/sources.h include/pxs/core/dmx/output.h)
 target_include_directories(pxs_core_dmx SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 pxs_core_module(websocket
-    SOURCES src/websocket_frame.cpp src/detail/sha1.cpp src/detail/base64.cpp
+    SOURCES src/websocket_frame.cpp src/detail/sha1.cpp
     HEADERS include/pxs/core/websocket/frame.h src/detail/sha1.h src/detail/base64.h)
 target_include_directories(pxs_core_websocket PRIVATE src)
 
@@ -212,12 +212,12 @@ pxs_core_module(physics
 
 # Devices: what an application drives (OSCQuery, OSC, DMX 8 / 16 bits, MIDI), their ids, their JSON and what a value is on their wire.
 # The sockets, the outputs and the ports are the platform's. Patching (where a device is connected, endpoints made and let go for it) and
-# routing (where a value goes, what is muted) are decided here too, over a Store the platform implements
+# routing (where a value goes, what is muted; what a received one is for) are decided here too, over a Store the platform implements
 pxs_core_module(device
     SOURCES src/device.cpp src/device_wire.cpp src/device_json.cpp src/device_registry.cpp src/device_store.cpp
-            src/device_patching.cpp src/device_routing.cpp
+            src/device_patching.cpp src/device_routing.cpp src/device_inputs.cpp
     HEADERS include/pxs/core/device/dmx_state.h include/pxs/core/device/device.h include/pxs/core/device/store.h include/pxs/core/device/patching.h
-            include/pxs/core/device/routing.h)
+            include/pxs/core/device/routing.h include/pxs/core/device/inputs.h)
 target_include_directories(pxs_core_device SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-core::dmx)
 
