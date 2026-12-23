@@ -1,5 +1,7 @@
 #include <pxs/ui/controls.h>
 
+#include "arrows.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -259,17 +261,6 @@ bool Number::parse(std::string_view typed, double &out) const
     return true;
 }
 
-namespace {
-
-int direction(Key k)
-{
-    if (k == Key::Up || k == Key::Right) return 1;
-    if (k == Key::Down || k == Key::Left) return -1;
-    return 0;
-}
-
-} // namespace
-
 // --- Input of the knob
 
 Rect RangeKnob::dialRect() const
@@ -370,16 +361,13 @@ bool RangeKnob::key(Key k, Modifiers m)
     if (!editable() || isEditing()) return false;
     const int dir = direction(k);
     if (!dir && k != Key::Reset) return false;
-    const double step = 0.02 * m.speed();
     instant([&] {
         if (k == Key::Reset)
             value.edit(value.defaultValue);
         else if (hasSpread && m.spread())
-            editSpread(m_spread + dir * step);
-        else if (value.whole)
-            value.edit(value.value() + dir);
+            editSpread(m_spread + dir * 0.02 * m.speed());
         else
-            value.edit(value.fromTravel(value.toTravel(value.value()) + dir * step));
+            nudge(value, dir, m.speed());
     });
     return true;
 }
@@ -463,15 +451,10 @@ bool Slider::key(Key k, Modifiers m)
     const int dir = direction(k);
     if (!dir && k != Key::Reset) return false;
     instant([&] {
-        if (k == Key::Reset) {
+        if (k == Key::Reset)
             value.edit(value.defaultValue);
-            return;
-        }
-        const double before = value.value();
-        if (value.whole)
-            value.edit(before + dir);
-        else if (!value.edit(value.fromTravel(value.toTravel(before) + dir * 0.02 * m.speed())))
-            value.edit(before + dir * std::pow(10., -value.decimals));
+        else
+            nudge(value, dir, m.speed());
     });
     return true;
 }
@@ -538,7 +521,7 @@ bool XYPad::key(Key k, Modifiers m)
             return;
         }
         Number &n = (k == Key::Left || k == Key::Right) ? x : y;
-        n.edit(n.fromTravel(n.toTravel(n.value()) + direction(k) * step));
+        nudgeTravel(n, direction(k), step);
     });
     return true;
 }

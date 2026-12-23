@@ -450,9 +450,7 @@ char *pxs_ui_text(const pxs_ui *u, int control)
             s = n->text();
         else
             return nullptr;
-        char *out = static_cast<char *>(std::malloc(s.size() + 1));
-        if (out) std::memcpy(out, s.c_str(), s.size() + 1);
-        return out;
+        return duplicate(s);
     })
 }
 
@@ -639,6 +637,12 @@ int pxs_ui_down(pxs_ui *u, double x, double y, double seconds, int device, int p
         const auto kind = device == PXS_UI_TOUCH ? ui::Surface::Device::Touch : ui::Surface::Device::Mouse;
         return u->surface.down({x, y}, seconds, kind, modifiers(mask, pointer)) ? 1 : 0;
     })
+}
+
+int pxs_ui_secondary(pxs_ui *u, double x, double y)
+{
+    if (!u || !finite(x, y)) return PXS_ERR_ARGUMENT;
+    PXS_TRY(PXS_ERR_INTERNAL, { return u->surface.secondary({x, y}) ? 1 : 0; })
 }
 
 int pxs_ui_move(pxs_ui *u, double x, double y, int pointer, int mask)

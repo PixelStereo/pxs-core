@@ -19,11 +19,6 @@ Json parseObject(std::string_view text)
     return v.is_object() ? v : Json::object();
 }
 
-std::string dumpText(const Json &j)
-{
-    return jsonbound::dump(j);
-}
-
 using text::left;
 
 using text::characters;
@@ -72,7 +67,7 @@ std::vector<interaction::Stage> filtersOf(const Json &array)
     if (!array.is_array()) return out;
     for (const Json &v : array) {
         if (!v.is_object() || out.size() >= static_cast<std::size_t>(kFiltersMax)) continue;
-        if (auto stage = interaction::stageFromJson(dumpText(v))) out.push_back(std::move(*stage));
+        if (auto stage = interaction::stageFromJson(jsonbound::dump(v))) out.push_back(std::move(*stage));
     }
     return out;
 }
@@ -83,7 +78,7 @@ std::vector<interaction::Stage> filtersOf(const Json &array)
 
 std::string Physics::toJson() const
 {
-    return dumpText(
+    return jsonbound::dump(
         Json{{"mode", mode}, {"friction", friction}, {"attraction", attraction}, {"tension", tension}, {"wall", wall}, {"rate", rate}});
 }
 
@@ -110,7 +105,7 @@ std::string Ball::cleanAddress(const std::string &a)
 
 std::string Ball::toJson() const
 {
-    return dumpText(Json{{"name", name},
+    return jsonbound::dump(Json{{"name", name},
                          {"x", px},
                          {"y", py},
                          {"accent", accent},
@@ -137,7 +132,7 @@ void Ball::apply(std::string_view json)
     if (!(maxX > minX)) maxX = minX + 1;
     if (!(maxY > minY)) maxY = minY + 1;
     if (const auto it = o.find("own"); it != o.end() && it->is_boolean()) own = it->get<bool>();
-    if (const auto it = o.find("physics"); it != o.end() && it->is_object()) physics.apply(dumpText(*it));
+    if (const auto it = o.find("physics"); it != o.end() && it->is_object()) physics.apply(jsonbound::dump(*it));
 }
 
 // ---- Control
@@ -358,7 +353,7 @@ std::string Control::toJson() const
         break;
     case Kind::Text: o["text"] = text; break;
     }
-    return dumpText(o);
+    return jsonbound::dump(o);
 }
 
 std::string Control::wireJson() const
@@ -431,7 +426,7 @@ std::string Control::wireJson() const
     case Kind::Color: o["rgb"] = Json::array({rgb[0], rgb[1], rgb[2]}); break;
     case Kind::Text: o["value"] = text; break;
     }
-    return dumpText(o);
+    return jsonbound::dump(o);
 }
 
 void Control::applyProps(std::string_view json)
@@ -446,7 +441,7 @@ void Control::applyProps(std::string_view json)
     if (p.contains("accent")) accent = cleanAccent(jsonread::text(p, "accent"));
     if (const auto it = p.find("filters"); it != p.end() && it->is_array() && (kind == Kind::Slider || kind == Kind::Toggle))
         filters = cleanFilters(filtersOf(*it));
-    if (const auto it = p.find("physics"); physical() && it != p.end() && it->is_object()) physics.apply(dumpText(*it));
+    if (const auto it = p.find("physics"); physical() && it != p.end() && it->is_object()) physics.apply(jsonbound::dump(*it));
     const auto targetsIt = p.find("targets");
     const bool targetsGiven = targetsIt != p.end() && targetsIt->is_array();
     if (!targets.empty() && targetsGiven) { // by position: its range, its curve, its axis; one that is left out is removed
@@ -497,7 +492,7 @@ void Control::applyProps(std::string_view json)
                 b.px.clear(), b.py.clear(), b.name.clear();
                 if (balls.empty()) b.minX = b.minY = min, b.maxX = b.maxY = max;
             }
-            b.apply(dumpText((*it)[i]));
+            b.apply(jsonbound::dump((*it)[i]));
             next.push_back(b);
         }
         if (!next.empty()) {
@@ -570,7 +565,7 @@ Control Control::fromJson(std::string_view json)
     c.accent = cleanAccent(jsonread::text(o, "accent"));
     if (c.kind == Kind::Slider || c.kind == Kind::Toggle) c.filters = cleanFilters(filtersOf(jsonread::member(o, "filters")));
     c.curve = std::clamp(numberAt(o, "curve", 1), 0.1, 10.0);
-    if (const Json &ph = jsonread::objectOf(jsonread::member(o, "physics")); !ph.empty()) c.physics.apply(dumpText(ph));
+    if (const Json &ph = jsonread::objectOf(jsonread::member(o, "physics")); !ph.empty()) c.physics.apply(jsonbound::dump(ph));
     if (const Json &l = jsonread::objectOf(jsonread::member(o, "layout"));
         jsonread::integer(l, "w", 0) > 0 && jsonread::integer(l, "h", 0) > 0) {
         c.gw = std::clamp(jsonread::integer(l, "w", 0), 1, kGridColumns);
@@ -610,7 +605,7 @@ Control Control::fromJson(std::string_view json)
         for (std::size_t i = 0; i < static_cast<std::size_t>(c.count) && i < bl.size(); ++i) {
             Ball ball;
             ball.minX = ball.minY = c.min, ball.maxX = ball.maxY = c.max;
-            ball.apply(dumpText(bl[i]));
+            ball.apply(jsonbound::dump(bl[i]));
             c.balls.push_back(ball);
         }
         if (!c.balls.empty()) c.balls.resize(static_cast<std::size_t>(c.count), c.balls.back());
