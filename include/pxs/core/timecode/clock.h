@@ -15,7 +15,7 @@ public:
     explicit TcClock(Now now = {});
 
     void follow(); // what comes in is the time
-    void received(const Timecode &tc);
+    void received(const Timecode &tc);                           // left out unless it follows: one may come late, its input taken away
     void generate(TcRate rate, const Timecode &start, bool run); // the clock made here
     void locate();                                               // back to its start
     std::optional<TcReading> sent() const; // what MTC and LTC send: nothing while stopped, or while nothing comes in

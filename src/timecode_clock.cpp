@@ -24,6 +24,7 @@ void TcClock::follow()
 void TcClock::received(const Timecode &tc)
 {
     const std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_input) return;
     m_rate = tc.rate;
     m_base = double(tc.toFrames());
     m_at = m_now();
