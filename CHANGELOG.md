@@ -20,6 +20,10 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- C interface: `pxs_tree_add_node` for an address already declared replaces what was there. Its ranges were added to the old ones, and what the new declaration left out (a default, the function that writes it) stayed the old one's. C++ `tree::Tree::declare`.
+- `interaction::Runner::setGraph`: a node moved on the graph's page, or edited elsewhere, no longer writes every destination again over what moved its target since. A document loaded still does.
+- `interaction::Runner`: groups that hold each other in a loop go to the top level, as one that would hold itself did; a number far past the last choice of a target is its last choice, not its first.
+- `midi::Listener::rescan`: a controller plugged in or out leaves the others open. They were all closed and opened again, and what they sent meanwhile was lost (a note let go, a fader).
 - `net::Announcer` asks for its name before it announces it (RFC 6762): two applications of one name, a show's main and backup machines, were one device that went back and forth between the two. The second is now "name (machine)". An application is found about a second after it starts.
 - `net::Announcer` and `net::Discovery` follow the network cards: started before the network was there, or a cable plugged later, they were neither found nor finding until the application was started again.
 - `filter`: a Damper with a short response or a strong damping went off to infinity; every setting its editor gives settles now. Hold lets a fade through as a fade, `a` seconds later, not as steps. An Envelope struck again more softly goes on from where it is. A stage switched off then on starts from the value of then, not from what it held (a Toggle keeps its side).

@@ -627,6 +627,25 @@ std::vector<std::string> Listener::open() const
     return names;
 }
 
+namespace {
+// A port's name without its number among those of one name ("name 2", or its rank on Windows)
+std::string family(const std::string &name)
+{
+    std::size_t end = name.size();
+    while (end > 0 && std::isdigit(static_cast<unsigned char>(name[end - 1]))) --end;
+    return end > 1 && end < name.size() && name[end - 1] == ' ' ? name.substr(0, end - 1) : name;
+}
+
+// Is it the same port in both lists? Not sure when others share its name: one that goes gives its number to the next
+bool stays(const std::string &name, const std::vector<std::string> &before, const std::vector<std::string> &now)
+{
+    const auto alone = [&, own = family(name)](const std::vector<std::string> &names) {
+        return std::count_if(names.begin(), names.end(), [&](const std::string &n) { return family(n) == own; }) == 1;
+    };
+    return std::find(now.begin(), now.end(), name) != now.end() && alone(before) && alone(now);
+}
+} // namespace
+
 void Listener::rescan()
 {
     if (!m_wanted) return;
@@ -639,13 +658,17 @@ void Listener::rescan()
         if (!m_virtualInputs.count(name)) m_virtualInputs.emplace(name, std::make_pair(input, input->listen(listener(name))));
     }
     const std::vector<std::string> names = inputNames();
-    // A port that failed to open is not tried again every scan (that would close and reopen all the others, losing their
-    // messages), only when the list of devices changes
+    // A port that failed to open is not tried again every scan, only when the list of devices changes
     if (names == m_tried) return;
-    for (const auto &[input, token] : m_inputs) input->stop(token);
-    m_inputs.clear();
-    m_names.clear();
+    // Those that stay are left open: a controller plugged in makes the others lose nothing
+    for (std::size_t i = m_names.size(); i-- > 0;) {
+        if (stays(m_names[i], m_tried, names)) continue;
+        m_inputs[i].first->stop(m_inputs[i].second);
+        m_inputs.erase(m_inputs.begin() + std::ptrdiff_t(i));
+        m_names.erase(m_names.begin() + std::ptrdiff_t(i));
+    }
     for (const std::string &name : names) {
+        if (std::find(m_names.begin(), m_names.end(), name) != m_names.end()) continue;
         auto in = openInput(name, nullptr);
         if (!in) continue;
         const int subscription = in->listen(listener(name));
