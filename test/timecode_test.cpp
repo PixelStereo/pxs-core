@@ -222,6 +222,31 @@ static void replugged()
     CHECK(until([&] { return plug.sent > 0 && r.midiStatus(1) == "Sending MTC"; }));
     CHECK_EQ(plug.opened.load(), 2);
     CHECK(plug.fullFirst);
+
+    // The same of a sound card
+    struct Card : TimecodeRouter::AudioDevice {
+        explicit Card(Plug &p) : plug(p) {}
+        bool openPlayback(const std::string &, Playback, std::string *error) override
+        {
+            if (!plug.in) *error = "no card";
+            else ++plug.opened;
+            return plug.in;
+        }
+        std::string name() const override { return "card"; }
+        int channels() const override { return 2; }
+        bool connected() override { return plug.in; }
+        Plug &plug;
+    };
+    Plug card;
+    TimecodeRouter sound([&card] { return std::make_unique<Card>(card); }, 48000, {});
+    s.routes = {tcroute::audio(2)};
+    sound.configure({s}, {}, {AudioChannelOutput{2, "Ltc", "card", 0}});
+    CHECK(until([&] { return sound.audioStatus(2) == "Sending LTC"; }));
+    card.in = false;
+    CHECK(until([&] { return sound.audioStatus(2) == "no card"; }));
+    card.in = true;
+    CHECK(until([&] { return sound.audioStatus(2) == "Sending LTC"; }));
+    CHECK_EQ(card.opened.load(), 2);
 }
 
 static void routes()

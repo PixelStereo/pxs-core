@@ -77,6 +77,8 @@ public:
         virtual bool openPlayback(const std::string &name, Playback cb, std::string *error) = 0; // "": the system's default
         virtual std::string name() const = 0;
         virtual int channels() const = 0;
+        // As MidiPort::connected(), on the audio thread
+        virtual bool connected() { return true; }
     };
     using AudioFactory = std::function<std::unique_ptr<AudioDevice>()>;
 
@@ -140,7 +142,7 @@ private:
         std::unique_ptr<AudioDevice> dev;
         std::shared_ptr<AudioSink> sink;
         std::string error;
-        std::int64_t triedAt = -1;
+        std::int64_t triedAt = -1, checkedAt = 0;
     };
     void runMidi();
     void runAudio();

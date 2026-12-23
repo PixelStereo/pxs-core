@@ -289,8 +289,15 @@ void TimecodeRouter::openPorts(std::int64_t now, bool testSink, std::map<std::ui
 void TimecodeRouter::openAudio(std::int64_t now, std::map<std::uint64_t, std::string> &status)
 {
     for (auto &[name, d] : m_devices) {
+        if (d.dev && now - d.checkedAt >= kCheckMs) {
+            d.checkedAt = now;
+            if (!d.dev->connected()) {
+                d.dev.reset();
+                d.triedAt = -1;
+            }
+        }
         if (d.dev || (d.triedAt >= 0 && now - d.triedAt < kRetryMs)) continue;
-        d.triedAt = now;
+        d.triedAt = d.checkedAt = now;
         auto dev = m_audioFactory();
         if (!dev) continue;
         const std::shared_ptr<AudioSink> sink = d.sink;

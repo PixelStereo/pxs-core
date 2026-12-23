@@ -43,6 +43,11 @@ static void streams()
         auto in = openInput(options, [&](const float *, int n, int c) { captured += n; capturedChannels = c; }, &error);
         CHECK(out && in && !out->deviceName().empty());
         CHECK(out && out->channels() == 2 && in && in->channels() == 2);
+        CHECK(out && out->connected() && in && in->connected());
+        StreamOptions named = options;
+        named.device = devices(Direction::Output, nullptr, true).front().name;
+        auto byName = openOutput(named, [](float *, int, int) {}, &error);
+        CHECK(byName && byName->connected());
         wait(300);
     }
     CHECK(played > 0 && captured > 0);
