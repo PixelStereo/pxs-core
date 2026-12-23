@@ -88,9 +88,8 @@ public:
     bool hears(const sockaddr_in &from) const // what comes from elsewhere than our links is neither answered nor believed
     {
         const std::uint32_t source = ntohl(from.sin_addr.s_addr);
-        return mdns::isLoopback(source) || std::any_of(m_links.begin(), m_links.end(), [source](const Interface &i) {
-                   return mdns::onLink(source, i.address, i.netmask);
-               });
+        return mdns::isLoopback(source) || std::any_of(m_links.begin(), m_links.end(),
+                                                       [source](const Interface &i) { return mdns::onLink(source, i.address, i.netmask); });
     }
 
     // Whether the cards are others than at the last look
@@ -168,8 +167,8 @@ private:
     Loop &m_loop;
     std::function<void(Handle)> m_readable;
     Fd m_fd;
-    std::vector<Interface> m_cards, m_links;  // those that multicast, and those with an address on a network, at the last look
-    std::vector<std::uint32_t> m_joined;      // the cards it hears and sends on
+    std::vector<Interface> m_cards, m_links; // those that multicast, and those with an address on a network, at the last look
+    std::vector<std::uint32_t> m_joined;     // the cards it hears and sends on
 };
 
 // What the Announcers of this program announce, for its Discoveries to know their own
@@ -215,7 +214,10 @@ template <class Each> void readDatagrams(Handle fd, Each each)
 
 InterfaceList listInterfaces = systemInterfaces;
 
-std::vector<std::uint32_t> localAddresses() { return addressesOf(listInterfaces(false)); }
+std::vector<std::uint32_t> localAddresses()
+{
+    return addressesOf(listInterfaces(false));
+}
 
 std::uint32_t broadcastAddress(std::uint32_t local)
 {
@@ -283,7 +285,8 @@ struct Announcer::State {
             if (!announced) {
                 const std::string taken = responder.instance();
                 responder.rename();
-                if (self.log) self.log("OSCQuery: \"" + taken + "\" is another one's on the network, \"" + responder.instance() + "\" is asked for");
+                if (self.log)
+                    self.log("OSCQuery: \"" + taken + "\" is another one's on the network, \"" + responder.instance() + "\" is asked for");
             }
             ask(++conflicts > 15 ? 5000 : soon());
         } else if (!announced) {
@@ -304,9 +307,14 @@ struct Announcer::State {
     }
 };
 
-Announcer::Announcer(Loop &loop) : m_state(std::make_unique<State>(*this, loop)) {}
+Announcer::Announcer(Loop &loop) : m_state(std::make_unique<State>(*this, loop))
+{
+}
 Announcer::~Announcer() { stop(); }
-bool Announcer::running() const { return m_state->look != 0; }
+bool Announcer::running() const
+{
+    return m_state->look != 0;
+}
 
 bool Announcer::start(const std::string &instance, const std::vector<mdns::Service> &services)
 {
@@ -394,7 +402,9 @@ struct Discovery::State {
     }
 };
 
-Discovery::Discovery(Loop &loop) : m_state(std::make_unique<State>(*this, loop)) {}
+Discovery::Discovery(Loop &loop) : m_state(std::make_unique<State>(*this, loop))
+{
+}
 Discovery::~Discovery() { stop(); }
 std::vector<mdns::Device> Discovery::devices() const
 {

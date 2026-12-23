@@ -22,7 +22,8 @@ bool Runner::applyGraph(const Graph &graph, std::string *error)
     // keeps it, as for a Mapping
     for (const Graph::Node &old : m_graph.nodes) {
         const auto node = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const Graph::Node &n) { return n.id == old.id; });
-        if (node != graph.nodes.end() && node->kind == old.kind && interaction::toJson(node->settings) == interaction::toJson(old.settings)) continue;
+        if (node != graph.nodes.end() && node->kind == old.kind && interaction::toJson(node->settings) == interaction::toJson(old.settings))
+            continue;
         m_graphTargets.erase(old.id);
         m_graphLastOutputs.erase(old.id);
     }

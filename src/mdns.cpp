@@ -164,14 +164,18 @@ Responder::Responder(std::string instance, std::string host, std::vector<Service
 {
 }
 
-std::string Responder::fullName(const Service &service) const { return detail::asciiLower(m_instance + '.' + service.type) + ".local"; }
+std::string Responder::fullName(const Service &service) const
+{
+    return detail::asciiLower(m_instance + '.' + service.type) + ".local";
+}
 
 void Responder::rename()
 {
     const std::string machine = m_host.rfind(kHostPrefix, 0) == 0 ? m_host.substr(kHostPrefix.size()) : m_host;
     const bool said = detail::asciiLower(m_name).find(machine) != std::string::npos; // the application's own name has the machine's
     const int number = ++m_renamed + (said ? 1 : 0);
-    m_instance = fitted(m_name, (said ? std::string() : " (" + machine + ")") + (number > 1 ? ' ' + std::to_string(number) : std::string()));
+    m_instance =
+        fitted(m_name, (said ? std::string() : " (" + machine + ")") + (number > 1 ? ' ' + std::to_string(number) : std::string()));
 }
 
 Bytes Responder::probe() const
@@ -187,7 +191,8 @@ Bytes Responder::probe() const
         putRecord(proposed, full, TypeSRV, ClassIN, 120, serviceData(s.port, m_host));
     }
     const auto count = std::uint16_t(m_services.size());
-    for (const std::uint16_t field : {std::uint16_t(0), std::uint16_t(0), count, std::uint16_t(0), count, std::uint16_t(0)}) put16(packet, field);
+    for (const std::uint16_t field : {std::uint16_t(0), std::uint16_t(0), count, std::uint16_t(0), count, std::uint16_t(0)})
+        put16(packet, field);
     detail::append(packet, questions);
     detail::append(packet, proposed);
     return packet;
@@ -209,7 +214,8 @@ bool Responder::yields(const std::uint8_t *packet, std::size_t size) const
     const std::vector<Record> proposed = parseRecords(packet, size);
     for (const Service &s : m_services)
         for (const Record &r : proposed)
-            if (r.type == TypeSRV && detail::asciiLower(r.name) == fullName(s)) // the larger record goes first; the first service decides for all
+            if (r.type == TypeSRV &&
+                detail::asciiLower(r.name) == fullName(s)) // the larger record goes first; the first service decides for all
                 return std::pair(r.port, encodeName(r.target)) > std::pair(s.port, encodeName(m_host + ".local"));
     return false;
 }
