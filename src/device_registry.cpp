@@ -11,8 +11,14 @@ namespace pxs::core::device {
 namespace {
 // The key an id is kept for. A device may have the name of the endpoint it is on (a MIDI device called as its port, whatever is found on the
 // network): its key says which of the two it is
-std::string keyOf(const Device &d) { return d.key(); }
-std::string keyOf(const Endpoint &e) { return "endpoint/" + e.key(); }
+std::string keyOf(const Device &d)
+{
+    return d.key();
+}
+std::string keyOf(const Endpoint &e)
+{
+    return "endpoint/" + e.key();
+}
 } // namespace
 
 void Registry::bind(const std::string &key, std::uint64_t id)
@@ -54,7 +60,8 @@ std::uint64_t Registry::idFor(const std::string &key)
         const auto device = m_devices.find(id);
         const auto endpoint = m_endpoints.find(id);
         const bool held = device != m_devices.end() || endpoint != m_endpoints.end();
-        const bool sameKey = (device != m_devices.end() && keyOf(device->second) == key) || (endpoint != m_endpoints.end() && keyOf(endpoint->second) == key);
+        const bool sameKey = (device != m_devices.end() && keyOf(device->second) == key) ||
+                             (endpoint != m_endpoints.end() && keyOf(endpoint->second) == key);
         if (!held || sameKey) return id;
         forget(key); // its id is another device's now: a new one
     }

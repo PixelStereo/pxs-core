@@ -32,8 +32,7 @@ struct Reader {
     }
 };
 
-class ListBackend : public Backend
-{
+class ListBackend : public Backend {
 public:
     std::vector<Control> list;
     std::uint64_t nextId = 1, rev = 1;
@@ -85,7 +84,8 @@ public:
 // A number as a page, or whoever plays one, may write it
 std::string number(Reader &in)
 {
-    static const char *const special[] = {"0", "-1", "1e308", "-1e308", "1e-308", "null", "\"x\"", "9007199254740993", "1e999", "true", "0.5"};
+    static const char *const special[] = {"0",     "-1",   "1e308", "-1e308", "1e-308", "null", "\"x\"", "9007199254740993",
+                                          "1e999", "true", "0.5"};
     const int k = in.next();
     return k < 11 ? special[k] : std::to_string(double(k - 128) / 16);
 }
@@ -115,15 +115,18 @@ std::string message(Reader &in)
     case 11: return R"({"t":"copy","ids":[")" + std::to_string(in.next() % 16) + "\",\"" + std::to_string(in.next() % 16) + "\"]}";
     case 12: return R"({"t":"cut","ids":[")" + std::to_string(in.next() % 16) + "\"]}";
     case 13: return R"({"t":"paste","page":")" + std::to_string(in.next() % 16) + "\"}";
-    case 14: return R"({"t":"layout","items":{")" + std::to_string(in.next() % 16) + "\":{\"x\":" + number(in) + ",\"y\":" + number(in) + ",\"w\":" + number(in) + ",\"h\":" + number(in) + "}}}";
+    case 14:
+        return R"({"t":"layout","items":{")" + std::to_string(in.next() % 16) + "\":{\"x\":" + number(in) + ",\"y\":" + number(in) +
+               ",\"w\":" + number(in) + ",\"h\":" + number(in) + "}}}";
     case 15: {
         static const char *const keys[] = {"friction", "tension", "attraction", "wall", "rate", "1.friction", "2.rate", "x"};
         return R"({"t":"physicsWidget",)" + id + ",\"key\":\"" + keys[in.next() % 8] + "\"}";
     }
     case 16:
-        return R"({"t":"edit",)" + id + ",\"props\":{\"name\":\"n" + std::to_string(in.next()) + "\",\"min\":" + number(in) + ",\"max\":" + number(in) +
-               ",\"step\":" + number(in) + ",\"count\":" + number(in) + ",\"curve\":" + number(in) + ",\"physics\":{\"mode\":" + number(in) +
-               ",\"friction\":" + number(in) + ",\"tension\":" + number(in) + ",\"attraction\":" + number(in) + "}}}";
+        return R"({"t":"edit",)" + id + ",\"props\":{\"name\":\"n" + std::to_string(in.next()) + "\",\"min\":" + number(in) +
+               ",\"max\":" + number(in) + ",\"step\":" + number(in) + ",\"count\":" + number(in) + ",\"curve\":" + number(in) +
+               ",\"physics\":{\"mode\":" + number(in) + ",\"friction\":" + number(in) + ",\"tension\":" + number(in) +
+               ",\"attraction\":" + number(in) + "}}}";
     default: return in.text(512);
     }
 }
@@ -166,8 +169,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
             const ClientId id = hub.open("10.0.0." + std::to_string(op % 3), now);
             if (!id) break;
             clients.push_back(id);
-            const std::string head = op < 200 ? "GET /ws HTTP/1.1\r\nHost: 10.0.0.1\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
-                                              : in.text(1000);
+            const std::string head =
+                op < 200 ? "GET /ws HTTP/1.1\r\nHost: 10.0.0.1\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+                         : in.text(1000);
             hub.receive(id, reinterpret_cast<const std::uint8_t *>(head.data()), head.size(), now);
             break;
         }
@@ -182,7 +186,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
         case 5: hub.setSharedPage(op % 20 == 5); break;
         default: {
             const std::string text = message(in);
-            const auto frame = websocket::encodeMasked(websocket::Text, reinterpret_cast<const std::uint8_t *>(text.data()), text.size(), 0x01020304);
+            const auto frame =
+                websocket::encodeMasked(websocket::Text, reinterpret_cast<const std::uint8_t *>(text.data()), text.size(), 0x01020304);
             hub.receive(client, frame.data(), frame.size(), now);
         }
         }

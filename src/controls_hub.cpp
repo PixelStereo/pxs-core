@@ -522,7 +522,8 @@ void Hub::Impl::keepLate(Client &c, const std::string &text)
     if (!id || (!release && !setsAValue(type))) return;
     const auto hand = o.find("h");
     const std::string points = type == "points" && hand != o.end() ? jsonbound::dump(*hand) : std::string();
-    std::erase_if(c.late, [&](const Late &l) { return l.id == id && l.type == type && l.points == points && (!release || l.text == text); });
+    std::erase_if(c.late,
+                  [&](const Late &l) { return l.id == id && l.type == type && l.points == points && (!release || l.text == text); });
     if (c.late.size() < 256) c.late.push_back({id, type, text, points});
 }
 
