@@ -9,6 +9,8 @@
 #include <cmath>
 #include <csignal>
 #include <limits>
+#include <memory>
+#include <stdexcept>
 #include <thread>
 #ifndef _WIN32
 #include <sys/wait.h>
@@ -644,6 +646,59 @@ void aMessageThatRemovesNodes()
 }
 
 
+// An observer may remove the node it is told of: the next ones are not told of a node that is gone, whoever said it had changed
+void anObserverThatRemovesTheNode()
+{
+    const auto second = [](const std::function<void(Tree &)> &tell) {
+        Cell cell{Value(0.25)};
+        Tree tree;
+        tree.add("/a", make(cell, "a", Type::Float));
+        tree.addSignal("/hit", "f");
+        int first = 0, told = 0;
+        tree.addObserver([&](const Node &node, const ValueList &) {
+            ++first;
+            tree.remove(node.path());
+        });
+        tree.addObserver([&](const Node &node, const ValueList &) { told += node.path().size() > 1; });
+        tell(tree);
+        CHECK_EQ(first, 1);
+        return told;
+    };
+    CHECK_EQ(second([](Tree &t) { t.changed("/a"); }), 0);
+    CHECK_EQ(second([](Tree &t) { t.fire("/hit", {1.f}); }), 0);
+    CHECK_EQ(second([](Tree &t) { t.fireIfChanged("/hit", {1.f}); }), 0);
+    CHECK_EQ(second([](Tree &t) { t.setLocked("/a", true); }), 0);
+    CHECK_EQ(second([](Tree &t) { t.setLockedPaths({"/a"}); }), 0);
+    CHECK_EQ(second([](Tree &t) { t.write("/a", {0.5f}); }), 0);
+    // Several locks at once, and the first one told of clears everything
+    Tree tree;
+    for (const char *path : {"/a", "/b", "/c"}) tree.add(path);
+    int told = 0;
+    tree.addObserver([&](const Node &, const ValueList &) {
+        ++told;
+        tree.clear();
+    });
+    tree.setLockedPaths({"/a", "/b", "/c"});
+    CHECK_EQ(told, 1);
+}
+
+// A handler that throws: the tree writes on, and lets go of what is removed after it
+void aHandlerThatThrows()
+{
+    Tree tree;
+    const auto held = std::make_shared<int>(0);
+    tree.addAction("/go", "N", [held](const ValueList &) -> bool { throw std::runtime_error("refused"); });
+    bool thrown = false;
+    try {
+        tree.write("/go", {});
+    } catch (const std::runtime_error &) {
+        thrown = true;
+    }
+    CHECK(thrown);
+    tree.remove("/go");
+    CHECK_EQ(held.use_count(), 1l);
+}
+
 // A handler that declares its own path again replaces the function that is running: what it captured is read after the replacement
 void aHandlerThatReplacesItself()
 {
@@ -706,6 +761,8 @@ int main()
     aTreeUsedFromAnotherThread();
 #endif
     aHandlerThatRemovesItsOwnNode();
+    anObserverThatRemovesTheNode();
+    aHandlerThatThrows();
     aHandlerThatReplacesItself();
     aParameterThatReplacesItself();
     aMessageThatRemovesNodes();
