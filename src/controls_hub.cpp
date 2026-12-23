@@ -16,6 +16,7 @@
 #include <cmath>
 #include <map>
 #include <random>
+#include <set>
 
 namespace pxs::core::controls {
 namespace {
@@ -166,6 +167,7 @@ struct Hub::Impl {
         std::uint64_t watching = 0;                                  // the tile whose filters it watches (its inspector is open)
         std::string traceSeen;
         std::int64_t openedAt = 0;
+        std::set<std::uint64_t> held; // what it has set and not let go ("rel") since
     };
     struct Attempts {
         int failures = 0;
@@ -243,6 +245,7 @@ struct Hub::Impl {
     void setCurrentPage(std::uint64_t id);
     bool intercept(std::uint64_t id, const std::string &type, const Json &o);
     void released(std::uint64_t id, int ball);
+    void letGo(const std::set<std::uint64_t> &held);
 };
 
 // ---- the controls the page is told of
@@ -465,6 +468,19 @@ void Hub::Impl::released(std::uint64_t id, int ball)
     b.moving = true;
 }
 
+// The buttons a client that is gone was pressing: nobody else will ever let them go. One that another client presses too stays on
+void Hub::Impl::letGo(const std::set<std::uint64_t> &held)
+{
+    if (held.empty() || !backend) return;
+    bool moved = false;
+    for (const Control &control : backend->controls()) {
+        if (control.kind != Control::Kind::Button || control.value < 0.5 || !held.count(control.id)) continue;
+        if (std::any_of(clients.begin(), clients.end(), [&](const auto &c) { return c.second.held.count(control.id) != 0; })) continue;
+        moved |= backend->setValue(control.id, 0);
+    }
+    if (moved) controlMoved();
+}
+
 // ---- what a client sends
 
 void Hub::Impl::onText(Client &c, const std::string &text)
@@ -560,6 +576,7 @@ void Hub::Impl::onText(Client &c, const std::string &text)
         return;
     }
     if (type == "rel") {
+        c.held.erase(idIn(o, "id"));
         released(idIn(o, "id"), jsonread::integer(o, "i", -1));
         return;
     }
@@ -579,6 +596,7 @@ void Hub::Impl::onText(Client &c, const std::string &text)
     const auto value = o.find("v");
     if (type == "set" && value != o.end() && value->is_number()) {
         moved = backend->setValue(id, jsonread::numberOf(*value, 0.0));
+        if (moved) c.held.insert(id);
     } else if (type == "point") {
         const std::vector<double> xy = numbersAt(o, "xy", std::size_t{3}, 0.0);
         moved = xy.size() == 2 && backend->setPoint(id, xy[0], xy[1]);
@@ -819,7 +837,9 @@ void Hub::closed(ClientId client)
     if (it == s.clients.end()) return;
     const bool was = it->second.websocket;
     if (s.delegate) s.delegate->clientGone(client);
+    const std::set<std::uint64_t> held = std::move(it->second.held);
     s.clients.erase(it);
+    s.letGo(held);
     if (was) s.changedClients();
 }
 
