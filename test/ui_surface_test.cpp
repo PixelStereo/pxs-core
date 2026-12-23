@@ -307,6 +307,23 @@ void testRemove()
     CHECK(s.at({10, 60}) == &b);
 }
 
+// A host that takes a control off the surface from its onEdit: the surface keeps no hold on it
+void testRemovedWhilePressed()
+{
+    Surface s;
+    Slider c;
+    c.setBounds({0, 0, 200, 30});
+    s.add(c);
+    c.onEdit = [&](Edit e) {
+        if (e == Edit::Begin) s.remove(c);
+    };
+    s.down({100, 15}, 0, Surface::Device::Mouse);
+    CHECK(!s.move({150, 15}));
+    CHECK(!s.up({150, 15}, 0.1));
+    CHECK(s.focus() == nullptr);
+    CHECK(!c.isEditing());
+}
+
 } // namespace
 
 int main()
@@ -320,5 +337,6 @@ int main()
     testFineFinger();
     testSpreadAndWheel();
     testHoverFocusCancel();
+    testRemovedWhilePressed();
     return pxs_test::finish("ui_surface");
 }

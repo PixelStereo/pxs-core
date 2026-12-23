@@ -112,6 +112,28 @@ void anAnimationRemovedWhileItWrites()
     }
 }
 
+// The same from the write of a command (a Play, a Seek): it too walks the animation while the application is called
+void anAnimationRemovedWhileACommandWrites()
+{
+    Show show;
+    Registry registry;
+    TreeSink sink(show.tree);
+    int calls = 0;
+    auto p = std::make_unique<tree::Parameter>("level", "level", Type::Float);
+    p->range(0, 10).bind([&] { return Value(show.level); }, [&](const Value &v) {
+        show.level = v.number().value_or(0);
+        ++calls;
+        registry.remove("/level");
+    });
+    show.tree.add("/level", std::move(p));
+    Animation stopped = ramp();
+    stopped.state = timeline::State::Stopped;
+    CHECK(registry.set("/level", stopped));
+    registry.control("/level", timeline::Action::Play, 0, timeline::Loop::Loop, 0, sink);
+    CHECK(calls >= 1);
+    CHECK(!registry.find("/level"));
+}
+
 // A step asked from the write of a step does nothing: the animations move once, the same writes as without it
 void aStepFromTheWriteDoesNotRecurse()
 {
@@ -344,6 +366,7 @@ int main()
 {
     hugeNumbersStayInRange();
     anAnimationRemovedWhileItWrites();
+    anAnimationRemovedWhileACommandWrites();
     whatIsAskedWhileItStepsWaits();
     aStepFromTheWriteDoesNotRecurse();
     writesIntoTheTree();

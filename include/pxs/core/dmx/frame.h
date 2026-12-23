@@ -33,7 +33,7 @@ struct Frame {
 Bytes encode(const Frame &frame);
 
 // What a packet carries, checked in full (lengths, flags, vectors, ranges); false for anything that is not DMX of that
-// protocol, and `frame` is then a default frame of that protocol (nothing of the packet is kept). `sacn` says which protocol to expect: the port it arrived on tells it.
+// protocol, and `frame` is then left as it was. `sacn` says which protocol to expect: the port it arrived on tells it.
 bool decode(const std::uint8_t *data, std::size_t size, bool sacn, Frame &frame);
 bool decode(const Bytes &packet, bool sacn, Frame &frame);
 

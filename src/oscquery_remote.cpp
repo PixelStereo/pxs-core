@@ -16,6 +16,8 @@ namespace {
 
 using Json = nlohmann::json;
 
+constexpr std::size_t kMaxShared = 64;
+
 // The arguments of a type tag string (the brackets of an array not counted)
 std::size_t argumentCount(const std::string &type)
 {
@@ -36,7 +38,8 @@ std::vector<Json> perArgument(const Json &o, const char *key, std::size_t argume
         for (const Json &e : *it) out.push_back(e);
         return out;
     }
-    for (std::size_t k = 0; k < std::max<std::size_t>(1, arguments); ++k) out.push_back(*it);
+    // TYPE is as long as the device says: so many copies and no more, its memory is not ours to multiply
+    for (std::size_t k = 0; k < std::clamp<std::size_t>(arguments, 1, kMaxShared); ++k) out.push_back(*it);
     return out;
 }
 

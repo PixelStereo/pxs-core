@@ -442,6 +442,31 @@ void main() {
   test('the WebSocket handshake of RFC 6455', () {
     expect(WebSocket.acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
   });
+
+  for (final how in ['an OSCQuery answer', 'a capture']) {
+    test('a tree disposed from a getter during $how is freed once it is over', () {
+      final tree = PxsTree();
+      tree.addParameter('/a', ParameterType.float, set: (_) {}, get: () {
+        tree.dispose();
+        return 0.5;
+      });
+      tree.addParameter('/b', ParameterType.float, set: (_) {}, get: () => 0.25);
+      final said = how == 'a capture' ? tree.presetCapture('p') : tree.oscQueryAnswer('GET', '/').body!;
+      expect(said, contains('0.25'));
+      expect(() => tree.changed('/b'), throwsStateError);
+    });
+  }
+
+  test('a text read, removed and added again is the new one', () {
+    final tree = PxsTree();
+    addTearDown(tree.dispose);
+    for (final text in ['one', 'two']) {
+      tree.addParameter('/t', ParameterType.text, get: () => text, set: (_) {});
+      expect(tree.oscQueryAnswer('GET', '/t?VALUE').body, contains(text));
+      expect(tree.oscQueryAnswer('GET', '/t?VALUE').body, contains(text));
+      expect(tree.remove('/t'), isTrue);
+    }
+  });
 }
 
 class _Stage extends InteractionHost {
