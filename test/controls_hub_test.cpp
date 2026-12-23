@@ -455,12 +455,13 @@ void protocol()
     const std::size_t spent = r.backend.calls.size();
     r.say(fast, Json{{"t", "set"}, {"id", "1"}, {"v", 2}});
     CHECK(r.backend.calls.size() == spent);
-    r.tick(); // one tick gives 15 back, and it is owed more than that
-    r.say(fast, Json{{"t", "set"}, {"id", "1"}, {"v", 2}});
-    CHECK(r.backend.calls.size() == spent);
+    r.tick(); // one tick gives 15 back: the value it ended on is taken first
+    CHECK(r.backend.calls.size() == spent + 1 && r.backend.calls.back() == "set 1 200");
+    for (int i = 0; i < 100; ++i) r.say(fast, Json{{"t", "set"}, {"id", "1"}, {"v", 2}});
+    CHECK(r.backend.calls.size() == spent + 15); // and never more than 15 for a tick
     for (int i = 0; i < 20; ++i) r.tick();
     r.say(fast, Json{{"t", "set"}, {"id", "1"}, {"v", 3}});
-    CHECK(r.backend.calls.size() == spent + 1);
+    CHECK(r.backend.calls.back() == "set 1 300");
 
     // A message of the application's own goes to its delegate
     r.say(a, Json{{"t", "desk"}});
@@ -681,8 +682,45 @@ void aButtonOfAClientThatIsGone()
     CHECK(value(3) == 1);
 }
 
+// A phone whose network comes back sends all it had kept at once, more than the hub takes in a second: where the hand ended is what stays
+void theLastWordOfABurst()
+{
+    Rig r;
+    Control fog;
+    fog.id = 3, fog.name = "Fog", fog.key = "fog", fog.kind = Kind::Button;
+    r.backend.list.push_back(fog);
+    const auto value = [&r](std::uint64_t id) { return r.backend.at(id)->value; };
+    const auto set = [&r](ClientId c, int id, double v) { r.say(c, {{"t", "set"}, {"id", std::to_string(id)}, {"v", v}}); };
+    const ClientId a = r.connect();
+    set(a, 3, 1);
+    for (int i = 1; i <= 400; ++i) set(a, 1, i / 400.0);
+    set(a, 3, 0);
+    r.say(a, {{"t", "rel"}, {"id", "3"}});
+    CHECK(r.backend.calls.size() <= 301); // no more than a second's worth at once
+    for (int i = 0; i < 4; ++i) r.tick();
+    CHECK(value(3) == 0);
+    CHECK(value(1) == 1);
+    // Let go: what sets it later is not undone when the phone leaves
+    r.backend.setValue(3, 1);
+    r.hub.closed(a);
+    CHECK(value(3) == 1);
+    // After a long flood, the hand is heard again at once, not after as long as the flood
+    const ClientId b = r.connect();
+    for (int i = 0; i < 5000; ++i) set(b, 1, 0.25);
+    for (int i = 0; i < 4; ++i) r.tick();
+    set(b, 1, 0.75);
+    r.tick();
+    CHECK(value(1) == 0.75);
+    // What is not a value set by a hand is dropped past the limit, as before
+    for (int i = 0; i < 400; ++i) set(b, 1, 0.5);
+    r.say(b, {{"t", "remove"}, {"id", "3"}});
+    for (int i = 0; i < 4; ++i) r.tick();
+    CHECK(r.backend.at(3) != nullptr);
+}
+
 int main()
 {
+    theLastWordOfABurst();
     aButtonOfAClientThatIsGone();
     pages();
     codeAndLock();
