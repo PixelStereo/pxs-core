@@ -10,6 +10,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 - **Breaking:** `interaction::SharedChain` takes the filters (`std::vector<Stage>`), not an `Interaction` that holds them; `Processor::step(filters, master, dt)`. Nothing is copied at each frame any more.
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
+- C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
 ### Fixed
 

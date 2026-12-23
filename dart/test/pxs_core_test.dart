@@ -134,6 +134,14 @@ void main() {
       expect((root['CONTENTS'] as Map).keys, containsAll(['mix', 'osc', 'show', 'detect']));
     });
 
+    test('a page of another machine opens no WebSocket', () {
+      expect(PxsTree.oscQueryOriginAllowed(null), isTrue);
+      expect(PxsTree.oscQueryOriginAllowed('http://127.0.0.1:8080'), isTrue);
+      expect(PxsTree.oscQueryOriginAllowed('http://10.0.0.4', ownAddresses: ['10.0.0.3', '10.0.0.4']), isTrue);
+      expect(PxsTree.oscQueryOriginAllowed('http://10.0.0.4'), isFalse);
+      expect(PxsTree.oscQueryOriginAllowed('https://example.com'), isFalse);
+    });
+
     test('presets and locks', () {
       final preset = tree.presetCapture('Intro');
       expect(jsonDecode(preset)['name'], 'Intro');

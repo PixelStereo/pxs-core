@@ -232,6 +232,15 @@ void theAddressSpace()
     CHECK(pxs_oscquery_answer(tree, "App", 9000, "GET", "/nowhere", &status) == nullptr && status == 404);
     CHECK(pxs_oscquery_answer(tree, "App", 9000, "POST", "/", &status) == nullptr && status == 405);
     CHECK(pxs_oscquery_answer(tree, nullptr, 0, nullptr, "/", &status) == nullptr && status == 400);
+    const char *const own[] = {"192.168.1.20", nullptr, "fe80::1"};
+    CHECK_EQ(pxs_oscquery_origin_allowed(nullptr, nullptr, 0), 1);
+    CHECK_EQ(pxs_oscquery_origin_allowed("http://localhost:8080", nullptr, 0), 1);
+    CHECK_EQ(pxs_oscquery_origin_allowed("http://192.168.1.20:8000", own, 3), 1);
+    CHECK_EQ(pxs_oscquery_origin_allowed("http://[fe80::1]", own, 3), 1);
+    CHECK_EQ(pxs_oscquery_origin_allowed("http://192.168.1.20:8000", nullptr, 0), 0);
+    CHECK_EQ(pxs_oscquery_origin_allowed("https://example.com", own, 3), 0);
+    CHECK_EQ(pxs_oscquery_origin_allowed("null", own, 3), 0);
+    CHECK_EQ(pxs_oscquery_origin_allowed("http://localhost", nullptr, 1), PXS_ERR_ARGUMENT);
 
     // presets and locks
     char *preset = pxs_preset_capture(tree, "Intro");
