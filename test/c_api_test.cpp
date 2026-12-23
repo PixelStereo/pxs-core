@@ -336,6 +336,23 @@ void aNodeOfSeveralArguments()
     CHECK_EQ(pxs_tree_apply_packet(tree, bytes, size), 1);
     pxs_free(bytes);
     CHECK(point.x > 0.89 && point.x < 0.91 && point.y > 0.09 && point.y < 0.11);
+    // Declared again, it is what is said now: one range, no default, and the function that wrote it is not called any more
+    spec.types = "f";
+    spec.access = 1;
+    spec.range_count = 1;
+    spec.defaults = nullptr;
+    spec.set = nullptr;
+    CHECK_EQ(pxs_tree_add_node(tree, &spec), int(PXS_OK));
+    body = pxs_oscquery_answer(tree, "t", 9000, "GET", "/pad/xy", &status);
+    const std::string again = body ? body : "";
+    pxs_free(body);
+    CHECK(again.find("\"RANGE\":[{\"MAX\":1.0,\"MIN\":0.0}]") != std::string::npos);
+    CHECK(again.find("DEFAULT_VALUE") == std::string::npos && again.find("\"CONTENTS\"") != std::string::npos);
+    spec.access = 3; // written, but with nothing to write it
+    CHECK_EQ(pxs_tree_add_node(tree, &spec), int(PXS_OK));
+    CHECK_EQ(pxs_osc_encode("/pad/xy", "f", args, 1, &bytes, &size), int(PXS_OK));
+    CHECK_EQ(pxs_tree_apply_packet(tree, bytes, size), 0);
+    pxs_free(bytes);
     pxs_tree_free(tree);
 }
 
