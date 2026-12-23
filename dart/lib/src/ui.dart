@@ -285,6 +285,9 @@ class PxsUi implements ffi.Finalizable {
     bool alt = false,
   }) => _check(_b.pxs_ui_down(_p, x, y, seconds, touch ? 1 : 0, pointer, _mask(fine, alt)), 'down') > 0;
 
+  /// A right click: the control under it goes back to its default. False when there is nothing to reset there.
+  bool secondary(double x, double y) => _check(_b.pxs_ui_secondary(_p, x, y), 'secondary') > 0;
+
   bool move(double x, double y, {int pointer = 0, bool fine = false, bool alt = false}) =>
       _check(_b.pxs_ui_move(_p, x, y, pointer, _mask(fine, alt)), 'move') > 0;
 

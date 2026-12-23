@@ -11,29 +11,6 @@ namespace {
 
 using Json = nlohmann::json;
 
-int hexValue(char c)
-{
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
-std::string percentDecode(std::string_view s)
-{
-    std::string out;
-    out.reserve(s.size());
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        if (s[i] == '%' && i + 2 < s.size() && hexValue(s[i + 1]) >= 0 && hexValue(s[i + 2]) >= 0) {
-            out.push_back(static_cast<char>(hexValue(s[i + 1]) * 16 + hexValue(s[i + 2])));
-            i += 2;
-        } else {
-            out.push_back(s[i]);
-        }
-    }
-    return out;
-}
-
 std::string upperAscii(std::string s)
 {
     for (char &c : s)
@@ -59,8 +36,8 @@ Target splitTarget(std::string_view target)
         path = target.substr(0, q);
         query = target.substr(q + 1);
     }
-    t.path = percentDecode(path);
-    t.query = upperAscii(percentDecode(query));
+    t.path = detail::percentDecode(path);
+    t.query = upperAscii(detail::percentDecode(query));
     if (t.path.find('\0') != std::string::npos || t.query.find('\0') != std::string::npos) t.ok = false;
     if (t.path.empty()) t.path = "/";
     return t;

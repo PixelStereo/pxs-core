@@ -39,7 +39,7 @@ class PxsTree {
   bool _disposed = false;
   ffi.NativeCallable<pxs_output_fnFunction>? _output;
   final List<ffi.NativeCallable<dynamic>> _callables = [];
-  final List<ffi.Pointer<ffi.Uint8>> _held = [];
+  final Set<ffi.Pointer<ffi.Uint8>> _held = {};
   // What each path made to call back into Dart, so that removing a path (a rebuilt namespace) frees it
   final Map<String, List<ffi.NativeCallable<dynamic>>> _byPath = {};
   final Map<String, List<ffi.Pointer<ffi.Uint8>>> _heldByPath = {};
@@ -50,6 +50,27 @@ class PxsTree {
       if (c != null) list.add(c);
     }
     if (held != null) _heldByPath[path] = held;
+  }
+
+  // A value a getter answers: its string or its blob is copied into memory that lasts until the next read
+  void _give(ffi.Pointer<pxs_value> out, Object? value, Arena arena, List<ffi.Pointer<ffi.Uint8>> held) {
+    writeValue(out, value, arena);
+    final r = out.ref;
+    if (r.data == ffi.nullptr) return;
+    final copy = malloc<ffi.Uint8>(r.size + 1);
+    copy.asTypedList(r.size).setAll(0, r.data.asTypedList(r.size));
+    copy[r.size] = 0;
+    held.add(copy);
+    _held.add(copy);
+    r.data = copy;
+  }
+
+  void _drop(List<ffi.Pointer<ffi.Uint8>> held) {
+    for (final p in held) {
+      malloc.free(p);
+      _held.remove(p);
+    }
+    held.clear();
   }
 
   PxsBindings get _b => Pxs.bindings;
@@ -90,30 +111,13 @@ class PxsTree {
     _alive();
     ffi.NativeCallable<pxs_get_fnFunction>? getter;
     ffi.NativeCallable<pxs_set_fnFunction>? setter;
-    ffi.Pointer<ffi.Uint8> lastText = ffi.nullptr; // a string given by `get` stays valid until the next call
+    final held = <ffi.Pointer<ffi.Uint8>>[]; // a string given by `get` stays valid until the next call
     if (get != null) {
       getter = ffi.NativeCallable<pxs_get_fnFunction>.isolateLocal((ffi.Pointer<ffi.Void> user, ffi.Pointer<pxs_value> out) {
         try {
-          final arena = Arena();
-          try {
-            writeValue(out, get(), arena);
-            // the value points into the arena: move strings and blobs into memory held until the next read
-            final r = out.ref;
-            if (r.data != ffi.nullptr) {
-              final copy = malloc<ffi.Uint8>(r.size + 1);
-              copy.asTypedList(r.size).setAll(0, r.data.asTypedList(r.size));
-              copy[r.size] = 0;
-              if (lastText != ffi.nullptr) {
-                malloc.free(lastText);
-                _held.remove(lastText);
-              }
-              lastText = copy;
-              _held.add(copy);
-              r.data = copy;
-            }
-          } finally {
-            arena.releaseAll();
-          }
+          final value = get();
+          _drop(held);
+          using((arena) => _give(out, value, arena, held));
           return 0;
         } catch (_) {
           return 1;
@@ -132,7 +136,7 @@ class PxsTree {
       }, exceptionalReturn: 1);
       _callables.add(setter);
     }
-    _own(path, [getter, setter]);
+    _own(path, [getter, setter], held);
     using((arena) {
       final keys = arena<ffi.Pointer<ffi.Char>>(choices.isEmpty ? 1 : choices.length);
       for (var i = 0; i < choices.length; i++) {
@@ -179,30 +183,14 @@ class PxsTree {
       getter = ffi.NativeCallable<pxs_values_get_fnFunction>.isolateLocal(
         (ffi.Pointer<ffi.Void> user, ffi.Pointer<pxs_value> out, int room, ffi.Pointer<ffi.Size> count) {
           try {
-            for (final p in held) {
-              malloc.free(p);
-              _held.remove(p);
-            }
-            held.clear();
             final values = get();
+            _drop(held);
             final n = values.length < room ? values.length : room;
-            final arena = Arena();
-            try {
+            using((arena) {
               for (var i = 0; i < n; i++) {
-                writeValue(out + i, values[i], arena);
-                final r = (out + i).ref;
-                if (r.data != ffi.nullptr) {
-                  final copy = malloc<ffi.Uint8>(r.size + 1);
-                  copy.asTypedList(r.size).setAll(0, r.data.asTypedList(r.size));
-                  copy[r.size] = 0;
-                  held.add(copy);
-                  _held.add(copy);
-                  r.data = copy;
-                }
+                _give(out + i, values[i], arena, held);
               }
-            } finally {
-              arena.releaseAll();
-            }
+            });
             count.value = n;
             return 0;
           } catch (_) {
@@ -320,10 +308,7 @@ class PxsTree {
           c.close();
           _callables.remove(c);
         }
-        for (final p in _heldByPath.remove(key) ?? const <ffi.Pointer<ffi.Uint8>>[]) {
-          malloc.free(p);
-          _held.remove(p);
-        }
+        _drop(_heldByPath.remove(key) ?? []);
       }
     }
     return removed;
@@ -384,7 +369,7 @@ class PxsTree {
   /// What an OSCQuery server answers to a request ([method] "GET", [target] "/layer/1?VALUE"): the HTTP status and the JSON body.
   OscQueryAnswer oscQueryAnswer(String method, String target, {String name = 'pxs', int oscPort = 0}) {
     _alive();
-    return using((arena) {
+    return _inside(() => using((arena) {
       final status = arena<ffi.Int>();
       final body = _b.pxs_oscquery_answer(
         _tree,
@@ -400,19 +385,19 @@ class PxsTree {
         _b.pxs_free(body.cast());
       }
       return OscQueryAnswer(status.value, text);
-    });
+    }));
   }
 
   /// The values of every parameter that is saved, as JSON text.
   String presetCapture([String name = '']) {
     _alive();
-    return using((arena) {
+    return _inside(() => using((arena) {
       final json = _b.pxs_preset_capture(_tree, name.toNativeUtf8(allocator: arena).cast());
       if (json == ffi.nullptr) throw PxsException(-5, 'cannot capture a preset');
       final text = json.cast<Utf8>().toDartString();
       _b.pxs_free(json.cast());
       return text;
-    });
+    }));
   }
 
   /// Puts back a preset (JSON text); how many values were written.

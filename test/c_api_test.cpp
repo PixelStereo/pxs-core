@@ -4,6 +4,7 @@
 #include "check.h"
 
 #include <cmath>
+#include <limits>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -502,6 +503,15 @@ void physics()
     pxs_physics_clamp(&p);
     CHECK_EQ(p.rate, 60.0);
     CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, nullptr, 0, 0.1), PXS_ERR_ARGUMENT);
+    // a clock or a number that is not finite is refused, and the numbers stay where they were: they would never come back from it
+    const double kept = pos[0], nan = std::numeric_limits<double>::quiet_NaN(), lost[] = {nan, 0.5};
+    CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, &p, 1, nan), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, &p, 1, -0.1), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_physics_step(pos, vel, lost, 2, 0, nullptr, &p, 1, 0.1), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pos[0], kept);
+    p.rate = nan; // a setting that is not one is its default, as pxs_physics_clamp has it
+    CHECK_EQ(pxs_physics_step(pos, vel, target, 2, 0, nullptr, &p, 1, 0.1), 1);
+    CHECK(pos[0] > kept && pos[0] < 1);
 }
 
 
@@ -782,6 +792,23 @@ void widgets()
     CHECK_EQ(pxs_ui_get_values(u, knob, now, 2), 2);
     CHECK(now[0] > 50 && now[1] == 0.25);
     CHECK_EQ(pxs_ui_paint(u, 0)->drawing_count, 1U);
+
+    // a right click: back to the default, as one edit; nothing while the control is held, or where there is none
+    CHECK_EQ(pxs_ui_down(u, 45, 40, 1.4, PXS_UI_MOUSE, 0, 0), 1);
+    CHECK_EQ(pxs_ui_secondary(u, 45, 40), 0);
+    CHECK_EQ(pxs_ui_cancel(u, 0), PXS_OK);
+    while (pxs_ui_poll(u, &event) == 1) {}
+    CHECK_EQ(pxs_ui_secondary(u, 45, 40), 1);
+    CHECK_EQ(pxs_ui_get_values(u, knob, now, 1), 2);
+    CHECK(now[0] == 50);
+    phases.clear();
+    while (pxs_ui_poll(u, &event) == 1)
+        if (event.kind == PXS_UI_EVENT_EDIT && event.control == static_cast<uint32_t>(knob)) phases.push_back(event.value);
+    CHECK((phases == std::vector<int>{0, 2})); // begin, end: the value is read then, as for a choice
+    CHECK_EQ(pxs_ui_paint(u, 0)->drawing_count, 1U);
+    CHECK_EQ(pxs_ui_secondary(u, 95, 40), 0);
+    CHECK_EQ(pxs_ui_secondary(u, NAN, 40), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_ui_secondary(nullptr, 45, 40), PXS_ERR_ARGUMENT);
 
     const char *const choices[2] = {"Time", "Ratio"};
     CHECK_EQ(pxs_ui_set_choices(u, menu, choices, 2), PXS_OK);

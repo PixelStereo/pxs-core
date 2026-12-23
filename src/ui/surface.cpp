@@ -71,6 +71,10 @@ bool Surface::down(Point p, double seconds, Device device, Modifiers m)
         if (!shared) return false;
         grip.assist = true; // a second finger resting on a control held: fine adjustment
     }
+    if (std::find(m_controls.begin(), m_controls.end(), c) == m_controls.end()) { // its host took it off from its onEdit
+        c->cancel();
+        return true;
+    }
     m_grips[m.pointer] = grip;
     return true;
 }
@@ -115,6 +119,7 @@ bool Surface::up(Point p, double seconds, Modifiers m)
     }
     if (g.assist) return true;
     if (!g.spent) g.control->release(m);
+    if (std::find(m_controls.begin(), m_controls.end(), g.control) == m_controls.end()) return true; // taken off meanwhile
     if (tap && !g.spent) m_tap = Tap{g.control, g.start, seconds};
     if (g.device == Device::Touch) g.control->hovered = false; // a finger gone leaves no hover
     return true;

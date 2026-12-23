@@ -1,5 +1,6 @@
 // The App: what it declares, animates, keeps and saves, and what a client does to it over the network
 #include <pxs/core/app/app.h>
+#include <pxs/core/app/file.h>
 #include <pxs/core/frame_clock.h>
 
 #include "apps.h"
@@ -249,6 +250,9 @@ void savesTheProject()
     c.text("/name", "");
     CHECK(c.open(file) && near(third, before)); // what b held when it saved
     CHECK(!c.open("a file that is not there"));
+    CHECK(!app::readFile(".")); // a folder is not a file that says nothing
+    CHECK(app::writeFile(file + ".empty", "") && app::readFile(file + ".empty") == std::string());
+    std::remove((file + ".empty").c_str());
     CHECK(c.save(file) && !std::filesystem::exists(file + ".part")); // over the one there
     CHECK(!c.save("a directory that is not there/project.json"));
 #ifdef __linux__

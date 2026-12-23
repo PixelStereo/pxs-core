@@ -30,20 +30,12 @@ std::int64_t whole(double d)
     return std::int64_t(std::llround(d));
 }
 
-int hexDigit(char c)
-{
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
 Blob fromHex(const std::string &s)
 {
     Blob out;
     int high = -1;
     for (char c : s) {
-        const int d = hexDigit(c);
+        const int d = detail::hexValue(c);
         if (d < 0) continue;
         if (high < 0) {
             high = d;
@@ -209,8 +201,8 @@ osc::Message toMessage(const RemoteNode &node, const ValueList &values)
             std::uint64_t colour = 0;
             bool ok = !hex.empty() && hex.size() <= 8;
             for (char c : hex) {
-                ok = ok && hexDigit(c) >= 0;
-                colour = colour * 16 + std::uint64_t(std::max(0, hexDigit(c)));
+                ok = ok && detail::hexValue(c) >= 0;
+                colour = colour * 16 + std::uint64_t(std::max(0, detail::hexValue(c)));
             }
             m.args.emplace_back(std::uint32_t(ok ? colour : 0));
         } else if (tag == 'r' || tag == 'm') {
@@ -339,8 +331,8 @@ HttpResponse::State HttpResponse::parse(bool closed)
             if (eol == std::string::npos) return closed ? State::Failed : State::Reading;
             std::size_t length = 0;
             std::size_t digits = 0;
-            for (std::size_t i = m_chunkAt; i < eol && hexDigit(m_raw[i]) >= 0; ++i, ++digits) {
-                length = length * 16 + std::size_t(hexDigit(m_raw[i]));
+            for (std::size_t i = m_chunkAt; i < eol && detail::hexValue(m_raw[i]) >= 0; ++i, ++digits) {
+                length = length * 16 + std::size_t(detail::hexValue(m_raw[i]));
                 if (length > kMaxReply) return State::Failed;
             }
             if (!digits) return State::Failed;
