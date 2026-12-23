@@ -20,6 +20,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `tree::PresetLibrary::updateFromLive` with an `AnimationStore`: an address that is no longer animated loses the animation the preset had for it; the next recall started it again.
 - MIDI ports of the same name (two controllers of one model on macOS) are told apart: the second is "name 2". Each message of the first was heard twice and the second one was never heard, nor sent to.
 - `scenario::Graph::setRules`: a rule that an edit moved (one added or removed before it) keeps its launch that waits and its minimum interval; only a rule at the same place did.
 - `ui::Surface::tick`: a host that removes a control from its `onEdit` while a ball moves read freed memory.

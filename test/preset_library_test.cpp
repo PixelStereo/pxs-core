@@ -3,6 +3,7 @@
 
 #include "check.h"
 
+#include <map>
 #include <set>
 
 using namespace pxs::core;
@@ -155,6 +156,30 @@ void updateFromLive()
     CHECK(!lib.updateFromLive(s.tree, 9));
 }
 
+void animationsFromLive()
+{
+    struct Store : AnimationStore { // the animations of the show, by address
+        std::map<std::string, std::string> live;
+        std::optional<std::string> animationJson(const std::string &address) const override
+        {
+            const auto it = live.find(address);
+            return it == live.end() ? std::nullopt : std::optional(it->second);
+        }
+        bool setAnimationJson(const std::string &, const std::string &, bool) override { return true; }
+        void rewindAnimation(const std::string &) override {}
+    } store;
+    Show s;
+    PresetLibrary lib;
+    store.live["/lights/lamp"] = "{}";
+    lib.capture(s.tree, "/lights", "B", {}, &store);
+    CHECK(lib.presets()[0].animations.size() == 1);
+    store.live.clear();
+    CHECK(lib.updateFromLive(s.tree, 0)); // from a host that does not say its animations: what it had
+    CHECK(lib.presets()[0].animations.size() == 1);
+    CHECK(lib.updateFromLive(s.tree, 0, &store));
+    CHECK(lib.presets()[0].animations.empty()); // it is not animated any more
+}
+
 void parametersByHand()
 {
     Show s;
@@ -250,6 +275,7 @@ int main()
     duplicateAndRemove();
     locks();
     updateFromLive();
+    animationsFromLive();
     parametersByHand();
     customScopes();
     json();
