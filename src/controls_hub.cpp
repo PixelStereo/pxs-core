@@ -165,6 +165,7 @@ struct Hub::Impl {
     struct Late {
         std::uint64_t id = 0;
         std::string type, text;
+        std::string points; // the points of a pad the hand moves ("h"): each finger has a last word of its own
     };
     struct Client {
         ClientId id = 0;
@@ -519,8 +520,10 @@ void Hub::Impl::keepLate(Client &c, const std::string &text)
     const std::uint64_t id = idIn(o, "id");
     const bool release = type == "rel"; // one for each finger
     if (!id || (!release && !setsAValue(type))) return;
-    std::erase_if(c.late, [&](const Late &l) { return l.id == id && l.type == type && (!release || l.text == text); });
-    if (c.late.size() < 256) c.late.push_back({id, type, text});
+    const auto hand = o.find("h");
+    const std::string points = type == "points" && hand != o.end() ? jsonbound::dump(*hand) : std::string();
+    std::erase_if(c.late, [&](const Late &l) { return l.id == id && l.type == type && l.points == points && (!release || l.text == text); });
+    if (c.late.size() < 256) c.late.push_back({id, type, text, points});
 }
 
 void Hub::Impl::takeLate(Client &c)
