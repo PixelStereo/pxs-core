@@ -249,7 +249,7 @@ inline long receiveSome(Handle h, void *data, std::size_t size)
 #endif
 }
 
-inline bool sendDatagram(Handle h, const void *data, std::size_t size, const sockaddr_in &to)
+template <class T> bool sendDatagram(Handle h, const void *data, std::size_t size, const T &to) // sockaddr_in or sockaddr_in6
 {
 #ifdef _WIN32
     return ::sendto(h, static_cast<const char *>(data), static_cast<int>(size), 0, generic(to), sizeof to) >= 0;
@@ -258,7 +258,7 @@ inline bool sendDatagram(Handle h, const void *data, std::size_t size, const soc
 #endif
 }
 
-inline long receiveDatagram(Handle h, void *data, std::size_t size, sockaddr_in &from)
+template <class T> long receiveDatagram(Handle h, void *data, std::size_t size, T &from)
 {
     Length n = sizeof from;
 #ifdef _WIN32

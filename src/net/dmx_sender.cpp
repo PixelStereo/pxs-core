@@ -69,7 +69,7 @@ void DmxSender::open(const dmx::Output &o)
     link.error = o.validate();
     if (!link.error.empty()) return;
     const bool artNetGroup = o.delivery == dmx::Delivery::Group && !o.sacn();
-    if (!link.socket.open({.interfaceAddress = o.interfaceAddress, .broadcast = artNetGroup, .multicastTtl = kSacnTtl}, &link.error))
+    if (!link.socket.open({.interfaceAddress = o.interfaceAddress, .ipv6 = false, .broadcast = artNetGroup, .multicastTtl = kSacnTtl}, &link.error))
         return;
     const auto port = std::uint16_t(o.effectivePort());
     if (o.delivery == dmx::Delivery::Unicast)
