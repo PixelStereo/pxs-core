@@ -18,17 +18,19 @@ namespace {
 
 constexpr int kProjectVersion = 2;
 
-// A document of ours, or one from outside: within the size and the nesting every document is held to
+// A project from outside, within the size and the nesting it is held to
 std::optional<Json> parse(std::string_view text)
 {
-    if (text.size() > interaction::kMaxDocumentBytes) return {};
+    if (text.size() > App::kMaxProjectBytes) return {};
     Json value = jsonbound::parseBounded(text);
     return value.is_discarded() ? std::nullopt : std::optional<Json>(std::move(value));
 }
 
+// A part of ours, whatever its size: save() answers for the whole
 Json objectFrom(const std::string &text)
 {
-    return parse(text).value_or(Json::object());
+    Json value = jsonbound::parseBounded(text);
+    return value.is_object() ? value : Json::object();
 }
 
 std::string nameOf(const std::string &path)
@@ -385,11 +387,9 @@ bool App::load(std::string_view json)
     if (given != parsed->end() && given->is_object() && !library.fromJson(jsonbound::dump(*given))) return false;
     const auto state = parsed->find("state");
     if (state == parsed->end() || !state->is_object()) return false;
-    std::string interactions;
-    if (const auto kept = parsed->find("interactions"); kept != parsed->end()) {
-        interactions = jsonbound::dump(*kept);
-        if (!interaction::Runner(m_host).load(interactions)) return false; // read on the side: nothing is changed yet
-    }
+    const auto kept = parsed->find("interactions");
+    const std::string interactions = kept == parsed->end() ? "{}" : jsonbound::dump(*kept);
+    if (!interaction::Runner(m_host).load(interactions)) return false; // read on the side: nothing is changed yet
     // Everything was read: now it is made
     m_edits.later([this, library = std::move(library), preset = tree::Preset::fromJson(jsonbound::dump(*state)), interactions]() mutable {
         const Deferred::Pass pass(m_edits);
@@ -401,7 +401,7 @@ bool App::load(std::string_view json)
         }
         m_library = std::move(library);
         tree::recall(m_tree, preset, &m_animations);
-        if (!interactions.empty()) m_interactions.load(interactions);
+        m_interactions.load(interactions);
         if (m_interactions.needsFrames()) wakeFrame();
     });
     return true;
@@ -416,7 +416,7 @@ std::unique_ptr<App> App::fromProject(const std::string &file, std::string name,
     const auto &state = json->at("state");
     if (!state.is_object() || !state.contains("values") || !state.at("values").is_object()) return {};
     const auto ranges = json->find("ranges");
-    if (ranges != json->end() && !ranges->is_object()) return {};
+    if (ranges == json->end() || !ranges->is_object()) return {};
     auto result = std::make_unique<App>(std::move(name), options);
     for (const auto &[path, args] : state.at("values").items()) {
         if (path.size() < 2 || path.front() != '/' || path.back() == '/' || path.find("//") != std::string::npos ||
@@ -425,9 +425,9 @@ std::unique_ptr<App> App::fromProject(const std::string &file, std::string name,
         if (v.is_boolean()) result->toggle(path, v.get<bool>());
         else if (v.is_string()) result->text(path, v.get<std::string>());
         else if (v.is_number()) {
-            // Legacy v2 files have no limits. Do not clamp their values to an arbitrary 0..1 range.
+            // Not in the ranges: it had none, and its value is not held to an arbitrary one
             double low = -std::numeric_limits<float>::max(), high = std::numeric_limits<float>::max();
-            if (ranges != json->end() && ranges->contains(path)) {
+            if (ranges->contains(path)) {
                 const auto &range = ranges->at(path);
                 if (!range.is_array() || range.size() != 2 || !range[0].is_number() || !range[1].is_number()) return {};
                 low = range[0].get<double>();
@@ -443,7 +443,8 @@ std::unique_ptr<App> App::fromProject(const std::string &file, std::string name,
 
 bool App::save(const std::string &file) const
 {
-    return writeFile(file, toJson());
+    const std::string text = toJson();
+    return text.size() <= kMaxProjectBytes && writeFile(file, text); // never one that open() would refuse
 }
 
 bool App::open(const std::string &file)

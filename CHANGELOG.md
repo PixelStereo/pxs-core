@@ -20,6 +20,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `App::save` said true and wrote a file without its presets (or its interactions) when they were past 16 MB. They are written whatever their size, up to `App::kMaxProjectBytes` (256 MB) for the whole file; past it `save` answers false and leaves the file as it was. A project without "interactions" has none: those that were there stayed.
 - `sequence::Sequencer`: the actions of a group go in the order of their waits when time comes late (one long frame) or a jump plays them; the later ones could go first, and the state left was the wrong one. The post-wait of a group counts from the end of its timeline, not from its last action. Deleting the step last played keeps the playhead where it was: GO went back to the first cue.
 - `mdns::Browser` builds with GCC 12 again (Debian 12). A CI job builds with it.
 - `TimecodeRouter`: a sound card unplugged is let go, said missing, and opened again when it is back; LTC went on into nothing. `audio::Stream::connected`, `TimecodeRouter::AudioDevice::connected`.

@@ -255,6 +255,11 @@ void savesTheProject()
     std::remove((file + ".empty").c_str());
     CHECK(c.save(file) && !std::filesystem::exists(file + ".part")); // over the one there
     CHECK(!c.save("a directory that is not there/project.json"));
+    // A big one keeps all it holds: 20 presets of a text of 1 MB
+    app::App big("Big", local());
+    big.text("/text", std::string(std::size_t{1} << 20, 'x'));
+    for (int i = 0; i < 20; ++i) big.store(std::to_string(i));
+    CHECK(big.save(file) && c.open(file) && c.presets().size() == 20);
 #ifdef __linux__
     CHECK(!c.save("/dev/full")); // a disk with no room left
 #endif
@@ -339,13 +344,13 @@ void interactsWithAnotherApp()
     remote.send("/anything", "f", {osc::Value(0.9f)});
     CHECK(from.loop().runUntil([&] { return said.find("::1: not an address") != std::string::npos; }, kPatienceMs));
 
-    // The project keeps them; one from before they were kept leaves those that are there
+    // The project keeps them, and takes the place of those that are there
     const std::string project = from.toJson();
     app::App again("Again", local());
     again.number("/level", 0, 0, 1);
     CHECK(again.load(project) && again.interactions().interactions().size() == 2 && again.toJson() == project);
-    CHECK(again.load(R"({"version":2,"state":{}})") && again.interactions().interactions().size() == 2);
-    CHECK(!again.load(R"({"version":2,"state":{},"interactions":{"interaction_graph":7}})"));
+    CHECK(!again.load(R"({"version":2,"state":{},"interactions":{"interaction_graph":7}})") && again.toJson() == project);
+    CHECK(again.load(R"({"version":2,"state":{}})") && again.interactions().interactions().empty());
 }
 
 void runsAndStops()

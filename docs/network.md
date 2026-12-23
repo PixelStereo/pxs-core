@@ -126,8 +126,7 @@ Omitting `--local` enables network access and announcement. The file is read bef
 
 `app::App::fromProject` constructs a fresh tree for scalar App version 2 projects. Each captured
 value must have exactly one argument, a number, boolean or string. Numeric arguments become continuous
-numbers. Newly saved projects also record numeric ranges. For legacy files without ranges the loader
-uses the float range. The existing App loader restores presets and animations. No file is rewritten.
+numbers over the range the file records in `ranges`; one that is not there had none. The existing App loader restores presets and animations. No file is rewritten.
 
 An application with native actions, device transports, custom types or its own document format needs
 its own entry point. Register the same model, host callbacks and outputs in core for both front ends,
