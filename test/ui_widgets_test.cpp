@@ -475,6 +475,12 @@ void testStepGrid()
         n.edit(step * 1.01);
         CHECK(near(n.value(), step, 1e-12));
     }
+    for (const double step : {1. / 3, 2. / 3, 5. / 3, 20. / 3}) { // no decimal writes these: four are enough
+        Number third;
+        third.setRange(0, 100);
+        third.setStep(step);
+        CHECK_EQ(third.decimals, 4);
+    }
     Number n;
     n.setStep(0.1);
     n.setRange(0.05, 1.05); // the range set after the step

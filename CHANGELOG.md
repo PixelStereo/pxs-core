@@ -35,6 +35,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `controls::Hub`: the addresses that gave a wrong code are forgotten after a minute; the list grew for ever.
 - `sequence::Sequencer`: a recall that throws no longer stops time for every sequence.
 - `Tree`: an observer may remove the node it is told of (`changed`, `fire`, `setLocked`, `setLockedPaths`): the next ones read what was freed. They are not told of it any more. A handler that throws no longer leaves the tree writing for ever.
+- `ui::Number`: a step no decimal writes exactly (a third) shows 4 decimals, not 9.
 - `ui::Number`: a value typed with its unit and no space ("5%", "4s") is taken.
 - `sequence::groupTogether`: a group taken into a new one keeps the pre-wait and the description of its first action and the post-wait of its last one. They were lost, and the actions fired early.
 - `net::OscQueryClient` asks at most 8 things at once, the rest waits: a client that followed some 130 values or more opened a connection for each, the device refused some, and the client was lost (`failed`) without one value.
