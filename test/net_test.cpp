@@ -215,7 +215,14 @@ static void oneKnowsItself()
     // A machine that has the name already, at 192.0.2.1, says so to the group
     const net::Fd other = net::makeSocket(AF_INET, SOCK_DGRAM);
     const auto packet = mdns::buildResponse(name, "pxs-elsewhere", {{"_oscjson._tcp", 4321}}, {0xC0000201}, 120);
-    CHECK(net::sendDatagram(other.get(), packet.data(), packet.size(), net::ipv4(0xE00000FB, mdns::kPort)));
+    bool sent = false; // on each card: a machine may have no route of its own to the group
+    for (const net::Interface &card : net::listInterfaces(true)) {
+        in_addr from{};
+        from.s_addr = htonl(card.address);
+        if (net::setOption(other.get(), IPPROTO_IP, IP_MULTICAST_IF, from))
+            sent = net::sendDatagram(other.get(), packet.data(), packet.size(), net::ipv4(0xE00000FB, mdns::kPort)) || sent;
+    }
+    CHECK(sent);
     CHECK(loop.runUntil([&] { return own.size() == 2; }, 10000));
     CHECK(own.size() == 2 && !own[name]);
     for (const auto &[found, isOwn] : own) CHECK_EQ(isOwn, found != name);
