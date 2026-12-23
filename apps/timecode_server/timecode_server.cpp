@@ -26,6 +26,7 @@ class MidiPort final : public tc::TimecodeRouter::MidiPort {
 public:
     core::midi::Output port;
     void send(const std::vector<std::uint8_t> &message) override { port.send(message); }
+    bool connected() override { return port.connected(); }
 };
 
 } // namespace

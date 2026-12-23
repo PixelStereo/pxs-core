@@ -84,6 +84,8 @@ public:
     public:
         virtual ~MidiPort() = default;
         virtual void send(const std::vector<std::uint8_t> &message) = 0;
+        // Asked now and then on the MIDI thread: false once it is unplugged. The port is then let go, and opened again when it is back
+        virtual bool connected() { return true; }
     };
     // Opens the port of an output (a virtual one when output.port is kVirtualPort). nullptr: `error` says why. Called on the MIDI thread.
     using MidiFactory = std::function<std::shared_ptr<MidiPort>(const MidiOutput &output, std::string *error)>;
@@ -112,7 +114,7 @@ private:
     struct Port {
         std::shared_ptr<MidiPort> out;
         std::string error;
-        std::int64_t triedAt = -1;
+        std::int64_t triedAt = -1, checkedAt = -1;
     };
     struct Destination {
         std::uint64_t midi = 0;
