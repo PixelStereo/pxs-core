@@ -154,6 +154,9 @@ PXS_API int pxs_tree_lock(pxs_tree *tree, const char *path, int locked);
 /* What an OSCQuery server answers to a request line (`method` "GET", `target` "/layer/1?VALUE"): the JSON body is returned (free it with
  * pxs_free; NULL when there is none) and `*status` is the HTTP status (200, 204, 400, 404, 405). `name` and `osc_port` are what HOST_INFO says. */
 PXS_API char *pxs_oscquery_answer(const pxs_tree *tree, const char *name, int osc_port, const char *method, const char *target, int *status);
+/* Whether a WebSocket asked for with this Origin header may be opened (answer 403 otherwise): 1 without one (NULL or "", a native client), for a
+ * page of this machine (localhost, a loopback address) or of one of its `own` addresses, as text; 0 for any other page, a rebound name included. */
+PXS_API int pxs_oscquery_origin_allowed(const char *origin, const char *const *own, size_t count);
 
 /* Presets: the values of every parameter that is saved, as JSON text (free it); and put back from such a text. Returns the number of values
  * written, or a negative status. */

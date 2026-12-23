@@ -1060,6 +1060,35 @@ class PxsBindings {
         )
       >();
 
+  /// Whether a WebSocket asked for with this Origin header may be opened (answer 403 otherwise): 1 without one (NULL or "", a native client), for a
+  /// page of this machine (localhost, a loopback address) or of one of its `own` addresses, as text; 0 for any other page, a rebound name included.
+  int pxs_oscquery_origin_allowed(
+    ffi.Pointer<ffi.Char> origin,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> own,
+    int count,
+  ) {
+    return _pxs_oscquery_origin_allowed(origin, own, count);
+  }
+
+  late final _pxs_oscquery_origin_allowedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Size,
+          )
+        >
+      >('pxs_oscquery_origin_allowed');
+  late final _pxs_oscquery_origin_allowed = _pxs_oscquery_origin_allowedPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          int,
+        )
+      >();
+
   void pxs_physics_clamp(ffi.Pointer<pxs_physics> settings) {
     return _pxs_physics_clamp(settings);
   }

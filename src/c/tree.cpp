@@ -233,6 +233,20 @@ char *pxs_oscquery_answer(const pxs_tree *t, const char *name, int osc_port, con
     }
 }
 
+int pxs_oscquery_origin_allowed(const char *origin, const char *const *own, size_t count)
+{
+    if (!origin) return 1;
+    if (!own && count) return PXS_ERR_ARGUMENT;
+    try {
+        std::vector<std::string> addresses;
+        for (size_t i = 0; i < count; ++i)
+            if (own[i]) addresses.emplace_back(own[i]);
+        return oscquery::originAllowed(origin, addresses) ? 1 : 0;
+    } catch (...) {
+        return PXS_ERR_INTERNAL;
+    }
+}
+
 char *pxs_preset_capture(const pxs_tree *t, const char *name)
 {
     const capi::Call call(t);

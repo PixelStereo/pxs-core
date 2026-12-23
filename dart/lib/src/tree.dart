@@ -366,6 +366,17 @@ class PxsTree {
     return using((arena) => _b.pxs_tree_lock(_tree, path.toNativeUtf8(allocator: arena).cast(), locked ? 1 : 0) == 0);
   }
 
+  /// Whether an OSCQuery server may open a WebSocket asked for with this `Origin` header (it answers 403 otherwise): yes without one (a native
+  /// client), for a page of this machine or of one of its [ownAddresses]; no for any other page, which could drive the application.
+  static bool oscQueryOriginAllowed(String? origin, {List<String> ownAddresses = const []}) => using((arena) {
+    final own = arena<ffi.Pointer<ffi.Char>>(ownAddresses.isEmpty ? 1 : ownAddresses.length);
+    for (var i = 0; i < ownAddresses.length; i++) {
+      own[i] = ownAddresses[i].toNativeUtf8(allocator: arena).cast();
+    }
+    final header = origin == null ? ffi.nullptr : origin.toNativeUtf8(allocator: arena).cast<ffi.Char>();
+    return Pxs.bindings.pxs_oscquery_origin_allowed(header, own, ownAddresses.length) == 1;
+  });
+
   /// What an OSCQuery server answers to a request ([method] "GET", [target] "/layer/1?VALUE"): the HTTP status and the JSON body.
   OscQueryAnswer oscQueryAnswer(String method, String target, {String name = 'pxs', int oscPort = 0}) {
     _alive();
