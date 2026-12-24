@@ -33,9 +33,9 @@ std::vector<Interface> systemInterfaces(bool multicastOnly)
 {
     startNetwork();
     std::vector<Interface> out;
-    const auto add = [&out, multicastOnly](const sockaddr *address, std::uint32_t netmask) {
+    const auto add = [&out, multicastOnly](const sockaddr *address, std::uint32_t netmask, std::uint32_t index) {
         const std::uint32_t a = ntohl(reinterpret_cast<const sockaddr_in *>(address)->sin_addr.s_addr);
-        if (multicastOnly || !mdns::isLoopback(a)) out.push_back({a, netmask});
+        if (multicastOnly || !mdns::isLoopback(a)) out.push_back({a, netmask, index});
     };
 #ifdef _WIN32
     ULONG size = 16 * 1024;
@@ -53,7 +53,7 @@ std::vector<Interface> systemInterfaces(bool multicastOnly)
         for (auto *u = i->FirstUnicastAddress; u; u = u->Next)
             if (u->Address.lpSockaddr->sa_family == AF_INET) {
                 const unsigned prefix = std::min<unsigned>(u->OnLinkPrefixLength, 32);
-                add(u->Address.lpSockaddr, prefix ? ~std::uint32_t(0) << (32 - prefix) : 0);
+                add(u->Address.lpSockaddr, prefix ? ~std::uint32_t(0) << (32 - prefix) : 0, i->IfIndex);
             }
     }
 #else
@@ -64,7 +64,8 @@ std::vector<Interface> systemInterfaces(bool multicastOnly)
         const unsigned flags = i->ifa_flags;
         if (!(flags & IFF_UP) || !(flags & IFF_RUNNING)) continue;
         if (multicastOnly ? !(flags & IFF_MULTICAST) : (flags & IFF_LOOPBACK) != 0) continue;
-        add(i->ifa_addr, i->ifa_netmask ? ntohl(reinterpret_cast<const sockaddr_in *>(i->ifa_netmask)->sin_addr.s_addr) : 0);
+        add(i->ifa_addr, i->ifa_netmask ? ntohl(reinterpret_cast<const sockaddr_in *>(i->ifa_netmask)->sin_addr.s_addr) : 0,
+            ::if_nametoindex(i->ifa_name));
     }
     ::freeifaddrs(list);
 #endif

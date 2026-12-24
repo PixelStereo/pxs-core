@@ -328,8 +328,9 @@ if(PXS_CORE_BUILD_NET)
     endif()
 
     # The DMX outputs of an application streamed (Art-Net, sACN)
-    pxs_core_module(dmx_net SOURCES src/net/dmx_sender.cpp HEADERS include/pxs/core/net/dmx_sender.h)
-    target_link_libraries(pxs_core_dmx_net PUBLIC pxs-core::net pxs-core::dmx)
+    pxs_core_module(dmx_net SOURCES src/net/dmx_receiver.cpp src/net/dmx_sender.cpp
+                    HEADERS include/pxs/core/net/dmx_receiver.h include/pxs/core/net/dmx_sender.h)
+    target_link_libraries(pxs_core_dmx_net PUBLIC pxs-core::net pxs-core::dmx pxs-core::timecode)
 
     # An application in a few lines: what it declares, animates and keeps, on the network (include/pxs/core/app/app.h)
     pxs_core_module(app

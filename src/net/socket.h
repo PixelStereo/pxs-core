@@ -11,6 +11,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mswsock.h>
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -18,6 +19,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -265,6 +267,58 @@ template <class T> long receiveDatagram(Handle h, void *data, std::size_t size, 
     return ::recvfrom(h, static_cast<char *>(data), static_cast<int>(size), 0, generic(from), &n);
 #else
     return static_cast<long>(::recvfrom(h, data, size, 0, generic(from), &n));
+#endif
+}
+
+// And the card it came by (its number; 0: the socket does not ask with IP_PKTINFO, or IPv6)
+template <class T> long receiveDatagram(Handle h, void *data, std::size_t size, T &from, std::uint32_t &card)
+{
+    card = 0;
+#ifdef _WIN32
+    static const LPFN_WSARECVMSG receive = [h] {
+        GUID id = WSAID_WSARECVMSG;
+        LPFN_WSARECVMSG found = nullptr;
+        DWORD done = 0;
+        ::WSAIoctl(h, SIO_GET_EXTENSION_FUNCTION_POINTER, &id, sizeof id, &found, sizeof found, &done, nullptr, nullptr);
+        return found;
+    }();
+    if (!receive) return receiveDatagram(h, data, size, from);
+    alignas(WSACMSGHDR) char control[256];
+    WSABUF buffer{static_cast<ULONG>(size), static_cast<char *>(data)};
+    WSAMSG message{};
+    message.name = generic(from);
+    message.namelen = sizeof from;
+    message.lpBuffers = &buffer;
+    message.dwBufferCount = 1;
+    message.Control = {static_cast<ULONG>(sizeof control), control};
+    DWORD read = 0;
+    if (receive(h, &message, &read, nullptr, nullptr) != 0) return -1;
+    for (WSACMSGHDR *c = WSA_CMSG_FIRSTHDR(&message); c; c = WSA_CMSG_NXTHDR(&message, c))
+        if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
+            IN_PKTINFO info;
+            std::memcpy(&info, WSA_CMSG_DATA(c), sizeof info);
+            card = info.ipi_ifindex;
+        }
+    return static_cast<long>(read);
+#else
+    alignas(cmsghdr) char control[256];
+    iovec buffer{data, size};
+    msghdr message{};
+    message.msg_name = &from;
+    message.msg_namelen = sizeof from;
+    message.msg_iov = &buffer;
+    message.msg_iovlen = 1;
+    message.msg_control = control;
+    message.msg_controllen = sizeof control;
+    const long read = static_cast<long>(::recvmsg(h, &message, 0));
+    if (read < 0) return read;
+    for (cmsghdr *c = CMSG_FIRSTHDR(&message); c; c = CMSG_NXTHDR(&message, c))
+        if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
+            in_pktinfo info;
+            std::memcpy(&info, CMSG_DATA(c), sizeof info);
+            card = static_cast<std::uint32_t>(info.ipi_ifindex);
+        }
+    return read;
 #endif
 }
 

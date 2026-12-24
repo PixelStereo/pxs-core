@@ -8,6 +8,7 @@ namespace pxs::core::net {
 
 struct Interface {
     std::uint32_t address = 0, netmask = 0; // IPv4, host order
+    std::uint32_t index = 0;                // the system's number for the card; 0: not known
     bool operator==(const Interface &) const = default;
 };
 
