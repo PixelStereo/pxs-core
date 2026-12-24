@@ -169,7 +169,7 @@ def wrong_projects(folder):
 
 
 def a_project_without_an_application(folder):
-    file = folder / "show.json"
+    file = folder / "Façade d'été.json"  # Windows gives the words of a command line in its own code page unless told otherwise
     values = {"/mix/level": [25], "/mix/on": [True], "/name": ["Façade"]}
     file.write_text(json.dumps({"version": 2, "ranges": {"/mix/level": [0, 100]}, "state": {"values": values}}), encoding="utf-8")
     with App("headless", "project", file) as app:
@@ -303,7 +303,7 @@ def a_project_commands_another(folder):
 
 
 def a_timecode_plays_the_cues(folder):
-    cues = folder / "cues.json"
+    cues = folder / "scène.json"
     with App("cue-player", "--channels", 1, "--project", cues, "--run") as player:
         player.set("/cue/fade", 0)
         player.set("/channel/1", 0.5)

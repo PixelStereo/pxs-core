@@ -7,17 +7,12 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 
 namespace pxs::core::controls {
 namespace {
 
 using jsonread::Json;
-
-Json parseObject(std::string_view text)
-{
-    Json v = jsonbound::parseBounded(text);
-    return v.is_object() ? v : Json::object();
-}
 
 using text::left;
 
@@ -84,7 +79,7 @@ std::string Physics::toJson() const
 
 void Physics::apply(std::string_view json)
 {
-    const Json p = parseObject(json);
+    const Json p = jsonbound::parseObject(json);
     const auto number = [&](const char *key, double lo, double hi, double &into) {
         const auto it = p.find(key);
         if (it != p.end() && it->is_number() && std::isfinite(it->get<double>())) into = std::clamp(it->get<double>(), lo, hi);
@@ -119,7 +114,7 @@ std::string Ball::toJson() const
 
 void Ball::apply(std::string_view json)
 {
-    const Json o = parseObject(json);
+    const Json o = jsonbound::parseObject(json);
     if (const auto it = o.find("name"); it != o.end() && it->is_string()) name = left(it->get<std::string>(), 30);
     if (const auto it = o.find("x"); it != o.end() && it->is_string()) px = cleanAddress(it->get<std::string>());
     if (const auto it = o.find("y"); it != o.end() && it->is_string()) py = cleanAddress(it->get<std::string>());
@@ -431,7 +426,7 @@ std::string Control::wireJson() const
 
 void Control::applyProps(std::string_view json)
 {
-    const Json p = parseObject(json);
+    const Json p = jsonbound::parseObject(json);
     const auto number = [&](const char *field, double &into) {
         const auto it = p.find(field);
         if (it != p.end() && it->is_number() && std::isfinite(it->get<double>())) into = it->get<double>();
@@ -496,7 +491,7 @@ void Control::applyProps(std::string_view json)
             next.push_back(b);
         }
         if (!next.empty()) {
-            balls = next;
+            balls = std::move(next);
             count = static_cast<int>(balls.size());
         }
     }
@@ -526,7 +521,7 @@ void Control::applyProps(std::string_view json)
 
 Control Control::fromJson(std::string_view json)
 {
-    const Json o = parseObject(json);
+    const Json o = jsonbound::parseObject(json);
     Control c;
     c.id = idOf(o, "id");
     c.name = o.contains("name") && o["name"].is_string() ? o["name"].get<std::string>() : std::string("Control");

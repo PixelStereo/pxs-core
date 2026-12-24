@@ -1,6 +1,8 @@
 #include <stdexcept>
 #include <pxs/core/tree/parameter.h>
 
+#include "detail/text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -10,13 +12,6 @@ namespace pxs::core::tree {
 namespace {
 
 constexpr std::string_view kCategorySeparator = " \xE2\x80\xBA "; // " › "
-
-std::string lowerAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
-}
 
 int toInt(double x)
 {
@@ -230,7 +225,7 @@ bool Parameter::writeValue(const Value &v)
     }
     case Type::Bool: m_set(Value(v.truthy())); return true;
     case Type::Choice: {
-        const std::string key = lowerAscii(v.text());
+        const std::string key = detail::asciiLower(v.text());
         if (std::find(m_info.choices.begin(), m_info.choices.end(), key) == m_info.choices.end()) return false;
         m_set(Value(key));
         return true;

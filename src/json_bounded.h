@@ -40,6 +40,13 @@ inline nlohmann::json parseBounded(std::string_view text, std::size_t limit = kJ
     return value;
 }
 
+// An object from outside; anything else: an empty one
+inline nlohmann::json parseObject(std::string_view text)
+{
+    nlohmann::json value = parseBounded(text);
+    return value.is_object() ? value : nlohmann::json::object();
+}
+
 // As text. A byte that is not UTF-8 is written as U+FFFD: nlohmann would throw
 inline std::string dump(const nlohmann::json &value)
 {

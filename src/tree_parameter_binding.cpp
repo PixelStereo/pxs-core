@@ -1,5 +1,7 @@
 #include <pxs/core/tree/parameter.h>
 #include <pxs/core/tree/model.h>
+
+#include "detail/text.h"
 #include <algorithm>
 #include <cmath>
 
@@ -10,13 +12,6 @@ bool writeComponents(Parameter &parameter, const ValueList &args)
 {
     const auto value = readComponents<V>(args);
     return value && parameter.setValue(*value);
-}
-
-std::string lowerAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
 }
 
 // An OSC argument as the value of a parameter; Nil (with `fits` false) when it does not fit
@@ -35,7 +30,7 @@ Value fromArgument(const ParamInfo &info, const Value &arg, bool &fits)
         return Value(arg.number().value_or(0.0) != 0 || arg.truthy());
     case ParamInfo::Type::Choice:
         if (const auto *text = arg.get<std::string>()) {
-            const std::string key = lowerAscii(*text);
+            const std::string key = detail::asciiLower(*text);
             if (std::find(info.choices.begin(), info.choices.end(), key) != info.choices.end()) return Value(key);
             break;
         }

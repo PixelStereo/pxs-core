@@ -3,6 +3,7 @@
 #include <pxs/core/interaction/runner.h>
 
 #include "interaction_json.h"
+#include "detail/text.h"
 #include "interaction_runner_detail.h"
 
 #include <algorithm>
@@ -20,15 +21,8 @@ void nameInteractions(std::vector<Interaction> &list)
 {
     std::set<std::string> taken;
     int next = 1;
-    const auto trimmed = [](const std::string &s) {
-        const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; };
-        std::size_t b = 0, e = s.size();
-        while (b < e && space(s[b])) ++b;
-        while (e > b && space(s[e - 1])) --e;
-        return s.substr(b, e - b);
-    };
     for (Interaction &it : list) {
-        std::string base = trimmed(it.name);
+        std::string base(detail::trimmed(it.name));
         if (base.empty()) {
             while (taken.count("Interaction " + std::to_string(next))) ++next;
             base = "Interaction " + std::to_string(next);

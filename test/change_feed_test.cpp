@@ -120,14 +120,13 @@ void ignoreWaitsForCallbacksInFlight()
 int main()
 {
     pxs::core::EventLog<std::string> log(2, 2);
-    auto same = [](const auto &a, const auto &b) { return a == b; };
-    log.append(0, "x", 100, same);
-    log.append(0, "x", 101, same);
-    log.append(1, "x", 102, same);
-    log.append(1, "y", 103, same);
-    CHECK(log.counters().merged == 1 && log.counters().discarded == 1);
-    log.append(0, "z", 1100, same);
-    CHECK(log.counters().overwritten == 1 && log.entries().front().channel == 1);
+    log.append(0, "x", 100);
+    log.append(0, "x", 101);
+    CHECK(log.entries().size() == 2 && log.entries()[0].time == 100); // the same again is another line
+    log.append(0, "y", 102);
+    CHECK(log.counters().discarded == 1 && log.entries().size() == 2); // two a second
+    log.append(1, "z", 1100);
+    CHECK(log.counters().overwritten == 1 && log.entries().front().time == 101 && log.entries().back().message == "z");
     log.clear();
     CHECK(log.entries().empty() && log.counters().received == 0);
     nobodyListening();

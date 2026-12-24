@@ -12,13 +12,18 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `device::Inputs` (`device/inputs.h`): which address of which device a received OSC, MIDI or DMX message is for, and its value there. It was pxs-qt's.
 - `net::UdpSocket` and `net::Address` carry IPv6: a socket opened on every card hears and sends both, on the same port (`Options::ipv6`). `Address::parse` reads `fe80::1%en0` and `[::1]`; an application's OSC goes to `[::1]:9000`. `net::OscService` hears OSC over IPv6 and answers there; `addTarget` takes an IPv6 address.
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
+- C interface: `pxs_remote_write` and `pxs_oscquery_write`, the OSC packet that writes a device's node, with the rule of `net::OscQueryClient`; Dart `PxsRemoteTree.packetFor` and `packetOf`.
 - C interface: `pxs_ui_secondary`, a right click (the control goes back to its default); Dart `PxsUi.secondary`.
 
 - **Breaking:** `interaction::SharedChain` takes the filters (`std::vector<Stage>`), not an `Interaction` that holds them; `Processor::step(filters, master, dt)`. Nothing is copied at each frame any more.
+- **Breaking:** `EventLog::append(channel, message, now)`: the journal no longer joins equal messages, each is a line; `Entry::repeats` and `Counters::merged` are gone.
 - **Breaking:** `interaction::Processor::input(raw)`: the interaction it took is gone, it was not used.
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
 - C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
+- `scenario::review`: what to look at in a show before it plays (missing references, targets two timelines share, unused scenes). It was pxs-qt's.
+- MIDI outputs: of two controllers of one model, the one unplugged no longer passes for connected.
+- Windows: the command-line programs read and write paths and arguments in UTF-8, accents included.
 - `PresetLibrary::fromJson` reads every preset and scope: past 10,000 presets it dropped the others without a word, and the next save lost them.
 - `scenario/runtime.h`: the variables on their way and the heartbeat of their sources (`VariableInputs`), the timeline that drives an address (`Drivers`), the cues that hold a timeline and their release (`Holds`), how a preset's entries fade (`presetRamp`). They were pxs-qt's.
 - `scenario::Document`: a show as it is saved (timelines, cues, rules, variables, presets, recorded inputs), read whole or refused. It was pxs-qt's; the format is the same.

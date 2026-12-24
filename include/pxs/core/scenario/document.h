@@ -57,6 +57,27 @@ struct Document {
     std::map<std::pair<Id, std::string>, double> sessionValues; // and the values
 };
 
+// What to look at before a show: it plays, but not as it may be meant to
+struct Issue {
+    enum class Kind {
+        MissingVariable,      // `id`, held or weighted by a cue
+        MissingReleasePreset,
+        MissingTimeline,      // of a cue, or of a rule
+        MissingPreset,
+        SharedTarget,         // `text`: two timelines a cue plays write there
+        NoAction,
+        WeightWithoutPlay,    // a cue's weight applies to the timeline it plays
+        UnusedScene,          // `text`: of a rule, no cue sets it
+    };
+    Kind kind = Kind::NoAction;
+    std::string of;     // the name of the cue list, or of the rule
+    std::size_t cue = 0; // from 1; 0: a rule
+    Id id = 0;
+    std::string text;
+    bool operator==(const Issue &) const = default;
+};
+std::vector<Issue> review(const Document &document);
+
 std::string toJson(const Document &document);
 std::optional<Document> documentFromJson(std::string_view json);
 

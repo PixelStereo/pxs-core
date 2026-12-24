@@ -1090,6 +1090,40 @@ class PxsBindings {
         )
       >();
 
+  /// The same for a device that has no tree to read: the address and its OSC type tags are given.
+  int pxs_oscquery_write(
+    ffi.Pointer<ffi.Char> path,
+    ffi.Pointer<ffi.Char> type,
+    ffi.Pointer<ffi.Char> values_json,
+    ffi.Pointer<ffi.Pointer<ffi.Uint8>> out,
+    ffi.Pointer<ffi.Size> size,
+  ) {
+    return _pxs_oscquery_write(path, type, values_json, out, size);
+  }
+
+  late final _pxs_oscquery_writePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Pointer<ffi.Uint8>>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >
+      >('pxs_oscquery_write');
+  late final _pxs_oscquery_write = _pxs_oscquery_writePtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Pointer<ffi.Uint8>>,
+          ffi.Pointer<ffi.Size>,
+        )
+      >();
+
   void pxs_physics_clamp(ffi.Pointer<pxs_physics> settings) {
     return _pxs_physics_clamp(settings);
   }
@@ -1348,6 +1382,42 @@ class PxsBindings {
       >('pxs_remote_signature');
   late final _pxs_remote_signature = _pxs_remote_signaturePtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<pxs_remote>)>();
+
+  /// The OSC packet that writes `values_json` (a JSON array, one entry per argument) to a node: each argument as the node's type tags say, none for a
+  /// momentary action. The bytes are the library's (pxs_free). PXS_OK; PXS_ERR_NOT_FOUND; PXS_ERR_MALFORMED: not an array; PXS_ERR_REFUSED: the node
+  /// is not written, or takes another number of values. The tree is not changed: once sent, pxs_remote_set_value says what the node holds.
+  int pxs_remote_write(
+    ffi.Pointer<pxs_remote> remote,
+    ffi.Pointer<ffi.Char> path,
+    ffi.Pointer<ffi.Char> values_json,
+    ffi.Pointer<ffi.Pointer<ffi.Uint8>> out,
+    ffi.Pointer<ffi.Size> size,
+  ) {
+    return _pxs_remote_write(remote, path, values_json, out, size);
+  }
+
+  late final _pxs_remote_writePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_remote>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Pointer<ffi.Uint8>>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >
+      >('pxs_remote_write');
+  late final _pxs_remote_write = _pxs_remote_writePtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_remote>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Pointer<ffi.Uint8>>,
+          ffi.Pointer<ffi.Size>,
+        )
+      >();
 
   /// An action at `path` ("N": no argument), or a signal the application emits. `types` are OSC type tags.
   int pxs_tree_add_action(

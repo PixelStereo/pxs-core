@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-PixelStereo-Commercial
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
@@ -112,6 +113,30 @@ class PxsRemoteTree {
 
   /// A value the device told, as Dart values.
   bool setValue(String path, List<Object?> value) => setValueJson(path, jsonEncode(value));
+
+  /// The OSC packet that writes [values] to the node at [path], one per argument (none for a momentary action): each as the node's type tags
+  /// say. null: no such node, not written, another number of values, or a number that is none. Once sent, [setValue] says what the node holds.
+  Uint8List? packetFor(String path, List<Object?> values) {
+    _alive();
+    return _packet(values, (arena, json, out, size) => _b.pxs_remote_write(_remote, path.toNativeUtf8(allocator: arena).cast(), json, out, size));
+  }
+
+  /// The same for a device that has no tree to read: an address and its OSC type tags.
+  static Uint8List? packetOf(String path, String type, List<Object?> values) => _packet(
+      values,
+      (arena, json, out, size) => Pxs.bindings.pxs_oscquery_write(
+          path.toNativeUtf8(allocator: arena).cast(), type.toNativeUtf8(allocator: arena).cast(), json, out, size));
+
+  static Uint8List? _packet(
+      List<Object?> values, int Function(Arena, ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Pointer<ffi.Uint8>>, ffi.Pointer<ffi.Size>) write) {
+    if (values.any((v) => v is double && !v.isFinite)) return null; // JSON has no word for it
+    return using((arena) {
+      final out = arena<ffi.Pointer<ffi.Uint8>>();
+      final size = arena<ffi.Size>();
+      final status = write(arena, jsonEncode(values).toNativeUtf8(allocator: arena).cast(), out, size);
+      return status == 0 ? takeBytes(out.value, size.value) : null;
+    });
+  }
 
   /// The node at [path], or null.
   PxsRemoteNode? node(String path) {

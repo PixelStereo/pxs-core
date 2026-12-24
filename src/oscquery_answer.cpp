@@ -7,25 +7,7 @@
 
 namespace pxs::core::oscquery {
 using namespace tree;
-namespace {
-
 using Json = nlohmann::json;
-
-std::string upperAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    return s;
-}
-
-std::string lowerAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
-}
-
-} // namespace
 
 Target splitTarget(std::string_view target)
 {
@@ -37,7 +19,7 @@ Target splitTarget(std::string_view target)
         query = target.substr(q + 1);
     }
     t.path = detail::percentDecode(path);
-    t.query = upperAscii(detail::percentDecode(query));
+    t.query = detail::asciiUpper(detail::percentDecode(query));
     if (t.path.find('\0') != std::string::npos || t.query.find('\0') != std::string::npos) t.ok = false;
     if (t.path.empty()) t.path = "/";
     return t;
@@ -109,11 +91,11 @@ bool originAllowed(std::string_view origin, const std::vector<std::string> &ownA
         host = std::string(rest.substr(0, rest.find(':')));
     }
     if (host.empty()) return false; // "null": a sandboxed frame of any page sends it
-    host = lowerAscii(host);
+    host = detail::asciiLower(host);
     if (host == "localhost") return true;
     if (host == "::1" || (host.rfind("127.", 0) == 0 && detail::isIpv4(host))) return true; // a loopback address
     for (const std::string &own : ownAddresses)
-        if (lowerAscii(own) == host) return true;
+        if (detail::asciiLower(own) == host) return true;
     return false; // a name too: a rebound DNS name reaches this machine as well
 }
 

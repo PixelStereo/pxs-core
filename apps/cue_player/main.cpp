@@ -40,7 +40,7 @@ int main(int argc, char **argv)
     if (!words.ok() || channels < 1 || channels > 4096) return usage();
 
     apps::CuePlayer player(name, options, channels, timecode);
-    if (!project.empty() && std::filesystem::exists(project)) {
+    if (!project.empty() && std::filesystem::exists(core::app::pathOf(project))) {
         const auto text = core::app::readFile(project);
         if (!text || !player.load(*text)) { // left as it is: not written over at the end
             std::fprintf(stderr, "%s is not a cue player's project\n", project.c_str());

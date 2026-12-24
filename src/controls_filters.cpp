@@ -1,6 +1,7 @@
 #include <pxs/core/controls/filter_runner.h>
 
 #include "controls_text.h"
+#include "detail/text.h"
 #include "json_bounded.h"
 #include "json_read.h"
 
@@ -81,7 +82,7 @@ std::string filterCatalog()
             if (f.name == nullptr) continue;
             settings.push_back(Json{{"id", std::string(1, static_cast<char>('a' + w))},
                                     {"name", f.name},
-                                    {"suffix", text::trimmed(f.suffix)},
+                                    {"suffix", std::string(detail::trimmed(f.suffix))},
                                     {"min", f.min},
                                     {"max", f.max},
                                     {"def", f.def}});

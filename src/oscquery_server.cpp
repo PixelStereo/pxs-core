@@ -1,6 +1,7 @@
 #include <pxs/core/oscquery/server.h>
 
 #include "detail/http_head.h"
+#include "tree_path.h"
 #include "detail/text.h"
 
 #include <pxs/core/oscquery/description.h>
@@ -193,22 +194,10 @@ std::optional<osc::Message> changeMessage(const tree::Node &node, const ValueLis
 
 namespace {
 
-std::vector<std::string> segments(const std::string &path)
-{
-    std::vector<std::string> out;
-    std::size_t from = 0;
-    while (from < path.size()) {
-        const std::size_t at = std::min(path.find('/', from), path.size());
-        if (at > from) out.push_back(path.substr(from, at - from));
-        from = at + 1;
-    }
-    return out;
-}
-
 std::string commonPath(const std::string &a, const std::string &b)
 {
     if (a.empty()) return b;
-    const std::vector<std::string> x = segments(a), y = segments(b);
+    const std::vector<std::string> x = tree::detail::segments(a), y = tree::detail::segments(b);
     std::string out;
     for (std::size_t k = 0; k < x.size() && k < y.size() && x[k] == y[k]; ++k) out += '/' + x[k];
     return out.empty() ? "/" : out;

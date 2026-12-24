@@ -1,6 +1,7 @@
 #include <pxs/core/oscquery/description.h>
 
 #include "tree_value_json.h"
+#include "detail/text.h"
 #include "json_bounded.h"
 
 namespace pxs::core::oscquery {
@@ -91,13 +92,6 @@ Json describe(const Node &n, bool contents)
     return o;
 }
 
-std::string upperAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    return s;
-}
-
 } // namespace
 
 std::string describeJson(const Tree &tree, const std::string &path)
@@ -123,7 +117,7 @@ bool attributeJson(const Tree &tree, const std::string &path, const std::string 
 {
     const Node *n = tree.find(path);
     if (!n) return false;
-    const std::string key = upperAscii(name);
+    const std::string key = detail::asciiUpper(name);
     const Json node = describe(*n, key == "CONTENTS"); // the subtree only when it is the one asked for
     Json result = Json::object();
     if (node.contains(key)) result[key] = node[key];

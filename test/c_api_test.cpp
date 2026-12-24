@@ -4,6 +4,7 @@
 #include "check.h"
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <cstring>
 #include <string>
@@ -354,6 +355,44 @@ void aNodeOfSeveralArguments()
     CHECK_EQ(pxs_tree_apply_packet(tree, bytes, size), 0);
     pxs_free(bytes);
     pxs_tree_free(tree);
+}
+
+// What a client sends to write a node, read back
+void writesToADevice()
+{
+    std::uint8_t *bytes = nullptr;
+    std::size_t size = 0;
+    const auto sent = [&](int status) -> std::string {
+        if (status != PXS_OK) return "refused " + std::to_string(status);
+        pxs_osc_packet *packet = pxs_osc_decode(bytes, size, nullptr);
+        pxs_free(bytes);
+        bytes = nullptr;
+        if (!packet) return "not OSC";
+        std::string said = std::string(pxs_osc_message_address(packet, 0)) + " " + pxs_osc_message_types(packet, 0);
+        for (std::size_t i = 0; i < pxs_osc_message_argc(packet, 0); ++i) {
+            pxs_value v;
+            if (pxs_osc_message_arg(packet, 0, i, &v) != PXS_OK) continue;
+            if (v.kind == PXS_INT32) said += " " + std::to_string(v.integer);
+        }
+        pxs_osc_packet_free(packet);
+        return said;
+    };
+    const std::string malformed = "refused " + std::to_string(PXS_ERR_MALFORMED), refused = "refused " + std::to_string(PXS_ERR_REFUSED);
+    pxs_remote *r = pxs_remote_new();
+    CHECK_EQ(pxs_remote_load(r, R"({"FULL_PATH":"/","CONTENTS":{"cue":{"FULL_PATH":"/cue","TYPE":"iT","ACCESS":3},)"
+                                R"("go":{"FULL_PATH":"/go","TYPE":"N","ACCESS":2},"seen":{"FULL_PATH":"/seen","TYPE":"f","ACCESS":1}}})"),
+             int(PXS_OK));
+    const auto write = [&](const char *path, const char *values) { return sent(pxs_remote_write(r, path, values, &bytes, &size)); };
+    CHECK_EQ(write("/cue", "[2.6,false]"), std::string("/cue iF 3"));
+    CHECK_EQ(write("/go", "[]"), std::string("/go N"));
+    CHECK_EQ(write("/cue", "[1]"), refused);  // two arguments
+    CHECK_EQ(write("/seen", "[1]"), refused); // read only
+    CHECK_EQ(write("/cue", "oops"), malformed);
+    CHECK_EQ(write("/nothing", "[1]"), "refused " + std::to_string(PXS_ERR_NOT_FOUND));
+    CHECK_EQ(sent(pxs_oscquery_write("/a", "i", "[2]", &bytes, &size)), std::string("/a i 2"));
+    CHECK_EQ(sent(pxs_oscquery_write("/a", "i", "[]", &bytes, &size)), refused);
+    CHECK_EQ(pxs_oscquery_write("/a", "", "[]", &bytes, &size), int(PXS_ERR_ARGUMENT));
+    pxs_remote_free(r);
 }
 
 void theOtherSide()
@@ -878,6 +917,7 @@ int main()
     theAddressSpace();
     aNodeOfSeveralArguments();
     theOtherSide();
+    writesToADevice();
     dmx();
     midi();
     websocket();

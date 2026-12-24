@@ -227,4 +227,56 @@ std::optional<Document> documentFromJson(std::string_view json)
     return d;
 }
 
+std::vector<Issue> review(const Document &document)
+{
+    std::vector<Issue> issues;
+    std::set<std::string> scenes;
+    const auto hasPreset = [&](Id id) {
+        return std::any_of(document.presets.begin(), document.presets.end(), [id](const auto &p) { return p.id == id; });
+    };
+    const auto hasVariable = [&](Id id) {
+        return std::any_of(document.variables.begin(), document.variables.end(), [id](const auto &v) { return v.id == id; });
+    };
+    for (const auto &list : document.sequences.sequences) {
+        std::size_t cue = 0;
+        for (const auto &step : list.steps) {
+            ++cue;
+            const auto say = [&](Issue::Kind kind, Id id = 0, std::string text = {}) { issues.push_back({kind, list.name, cue, id, std::move(text)}); };
+            if (!step.scene.empty()) scenes.insert(step.scene);
+            const auto variable = [&](Id id) {
+                if (id && !hasVariable(id)) say(Issue::Kind::MissingVariable, id);
+            };
+            for (const Id id : step.control.holds) variable(id);
+            variable(step.control.weight);
+            if (step.control.release.mode == sequence::CueRelease::Mode::Preset && !hasPreset(step.control.release.snapshot))
+                say(Issue::Kind::MissingReleasePreset, step.control.release.snapshot);
+            std::set<std::pair<Id, std::string>> writes;
+            bool plays = false;
+            const auto action = [&](const sequence::Step &a) {
+                if (a.timeline) {
+                    const auto played = document.timelines.find(a.timeline);
+                    if (played == document.timelines.end()) return say(Issue::Kind::MissingTimeline, a.timeline);
+                    if (a.action != timeline::Action::Play) return;
+                    plays = true;
+                    for (const auto &track : played->second.tracks)
+                        if (track.holder && !writes.emplace(track.holder, track.path).second) say(Issue::Kind::SharedTarget, a.timeline, track.path);
+                } else if (a.preset) {
+                    if (!hasPreset(a.preset)) say(Issue::Kind::MissingPreset, a.preset);
+                } else if (!a.sequence) {
+                    say(Issue::Kind::NoAction);
+                }
+            };
+            if (step.actions.empty()) action(step);
+            else std::for_each(step.actions.begin(), step.actions.end(), action);
+            if (!plays && step.control.weight) say(Issue::Kind::WeightWithoutPlay);
+        }
+    }
+    for (const auto &rule : document.rules) {
+        if (!rule.scene.empty() && !scenes.count(rule.scene)) issues.push_back({Issue::Kind::UnusedScene, rule.name, 0, 0, rule.scene});
+        for (const Id id : {rule.timeline, rule.other, rule.onlyWhile, rule.completed})
+            if (id && !document.timelines.count(id)) issues.push_back({Issue::Kind::MissingTimeline, rule.name, 0, id, {}});
+    }
+    return issues;
+}
+
 } // namespace pxs::core::scenario

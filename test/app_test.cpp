@@ -250,6 +250,9 @@ void savesTheProject()
     c.text("/name", "");
     CHECK(c.open(file) && near(third, before)); // what b held when it saved
     CHECK(!c.open("a file that is not there"));
+    const std::string accented = "app_test \xC3\xA9t\xC3\xA9.json"; // UTF-8, whatever the system's code page
+    CHECK(app::writeFile(accented, "x") && app::readFile(accented) == "x" && std::filesystem::exists(u8"app_test \u00E9t\u00E9.json"));
+    std::filesystem::remove(app::pathOf(accented));
     CHECK(!app::readFile(".")); // a folder is not a file that says nothing
     CHECK(app::writeFile(file + ".empty", "") && app::readFile(file + ".empty") == std::string());
     std::remove((file + ".empty").c_str());

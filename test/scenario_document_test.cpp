@@ -145,6 +145,58 @@ void unknownPreset()
     CHECK(!documentFromJson(toJson(d)));
 }
 
+// What a show plays but not as meant: each once, in the order of the cues, then of the rules
+void reviewed()
+{
+    Document d;
+    for (const Id id : {Id(1), Id(2)}) {
+        animation::Animation a;
+        a.id = id;
+        a.tracks.emplace_back();
+        a.tracks.back().holder = 7;
+        a.tracks.back().path = "/gain";
+        d.timelines.emplace(id, a);
+    }
+    d.variables.emplace_back().id = 3;
+    d.presets.emplace_back().id = 4;
+    const auto play = [](Id timeline) {
+        sequence::Step step;
+        step.timeline = timeline;
+        return step;
+    };
+    sequence::Sequence list;
+    list.name = "Main";
+    list.steps.push_back(play(1));
+    list.steps[0].scene = "Act 1";
+    list.steps[0].control.holds = {3, 0, 0};
+    list.steps[0].control.weight = 3;
+    d.sequences.sequences = {list};
+    auto &rule = d.rules.emplace_back();
+    rule.name = "Launch";
+    rule.scene = "Act 1";
+    rule.timeline = 2;
+    CHECK(review(d).empty());
+
+    auto &steps = d.sequences.sequences[0].steps;
+    steps[0].control.holds = {3, 9, 0};
+    steps[0].actions = {play(1), play(2), play(8)};
+    auto &empty = steps.emplace_back();
+    empty.control.weight = 3;
+    empty.control.release.mode = sequence::CueRelease::Mode::Preset;
+    empty.control.release.snapshot = 5;
+    steps.emplace_back().preset = 6;
+    d.rules[0].scene = "Act 2";
+    d.rules[0].other = 8;
+    using Kind = Issue::Kind;
+    const std::vector<Issue> expected{
+        {Kind::MissingVariable, "Main", 1, 9, ""},    {Kind::SharedTarget, "Main", 1, 2, "/gain"},
+        {Kind::MissingTimeline, "Main", 1, 8, ""},    {Kind::MissingReleasePreset, "Main", 2, 5, ""},
+        {Kind::NoAction, "Main", 2, 0, ""},           {Kind::WeightWithoutPlay, "Main", 2, 0, ""},
+        {Kind::MissingPreset, "Main", 3, 6, ""},      {Kind::UnusedScene, "Launch", 0, 0, "Act 2"},
+        {Kind::MissingTimeline, "Launch", 0, 8, ""}};
+    CHECK(review(d) == expected);
+}
+
 } // namespace
 
 int main()
@@ -153,5 +205,6 @@ int main()
     refused();
     repaired();
     unknownPreset();
+    reviewed();
     return pxs_test::finish("scenario_document");
 }

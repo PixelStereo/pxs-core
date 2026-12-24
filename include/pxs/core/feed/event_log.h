@@ -8,7 +8,7 @@
 
 namespace pxs::core {
 
-// Bounded chronological journal. Merge runs under the journal lock before rate limiting.
+// Bounded chronological journal: each message is a line of its own, even the same one again
 template<class Text>
 class EventLog {
 public:
@@ -17,31 +17,17 @@ public:
         std::int64_t time = 0;
         int channel = 0;
         Text message;
-        int repeats = 1;
     };
     struct Counters {
-        std::uint64_t received = 0, merged = 0, discarded = 0, overwritten = 0;
+        std::uint64_t received = 0, discarded = 0, overwritten = 0;
     };
     EventLog(int capacity, int rate)
         : ring(static_cast<size_t>(std::max(1, capacity))), limit(std::max(1, rate)) {}
 
-    template<class Merge>
-    void append(int channel, const Text &message, std::int64_t now, Merge merge)
+    void append(int channel, const Text &message, std::int64_t now)
     {
         std::lock_guard lock(mutex);
         ++stats.received;
-        if (count) {
-            auto &last = ring[(head + count - 1) % ring.size()];
-            if (channel == last.channel && now >= last.time && now - last.time < 1000
-                && merge(last.message, message)) {
-                last.time = now;
-                last.message = message;
-                ++last.repeats;
-                ++stats.merged;
-                ++revision;
-                return;
-            }
-        }
         if (now < start || now - start >= 1000) {
             start = now;
             inWindow = 0;
@@ -50,7 +36,7 @@ public:
             ++stats.discarded;
         } else {
             ++inWindow;
-            ring[(head + count) % ring.size()] = {next++, now, channel, message, 1};
+            ring[(head + count) % ring.size()] = {next++, now, channel, message};
             if (count == ring.size()) {
                 head = (head + 1) % ring.size();
                 ++stats.overwritten;

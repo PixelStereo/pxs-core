@@ -138,59 +138,32 @@ bool Value::truthy() const
     }
 }
 
-std::string formatDouble(double v)
+namespace {
+// The shortest text that reads back the same
+template <class Real> std::string shortest(Real v)
 {
     if (std::isnan(v)) return "nan";
     if (std::isinf(v)) return v < 0 ? "-inf" : "inf";
+    char text[64];
 #if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
-    {
-        char shortest[64];
-        const auto r = std::to_chars(shortest, shortest + sizeof shortest, v);
-        if (r.ec == std::errc()) return std::string(shortest, r.ptr);
-    }
+    if (const auto r = std::to_chars(text, text + sizeof text, v); r.ec == std::errc()) return std::string(text, r.ptr);
 #endif
-    // The shortest of 15, 16, 17 significant digits that reads back the same; snprintf follows the locale for the decimal
-    // point, so it is put back to '.'.
-    char buf[64];
+    // More and more digits until it does; snprintf follows the locale for the decimal point, so it is put back to '.'
+    constexpr int most = std::numeric_limits<Real>::max_digits10;
+    for (int digits = std::numeric_limits<Real>::digits10; digits <= most; ++digits) {
+        std::snprintf(text, sizeof text, "%.*g", digits, double(v));
+        if (Real(std::strtod(text, nullptr)) == v) break;
+    }
     const std::lconv *lc = std::localeconv();
     const std::string point = (lc && lc->decimal_point && *lc->decimal_point) ? lc->decimal_point : ".";
-    for (int digits : {15, 16, 17}) {
-        std::snprintf(buf, sizeof buf, "%.*g", digits, v);
-        if (std::strtod(buf, nullptr) == v || digits == 17) break;
-    }
-    std::string s = buf;
-    if (point != ".") {
-        const auto at = s.find(point);
-        if (at != std::string::npos) s.replace(at, point.size(), ".");
-    }
+    std::string s = text;
+    if (const auto at = s.find(point); at != std::string::npos) s.replace(at, point.size(), ".");
     return s;
 }
+} // namespace
 
-std::string formatFloat(float v)
-{
-    if (std::isnan(v)) return "nan";
-    if (std::isinf(v)) return v < 0 ? "-inf" : "inf";
-#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
-    {
-        char shortest[64];
-        const auto r = std::to_chars(shortest, shortest + sizeof shortest, v);
-        if (r.ec == std::errc()) return std::string(shortest, r.ptr);
-    }
-#endif
-    char buf2[64];
-    const std::lconv *lc = std::localeconv();
-    const std::string point = (lc && lc->decimal_point && *lc->decimal_point) ? lc->decimal_point : ".";
-    for (int digits : {6, 7, 8, 9}) {
-        std::snprintf(buf2, sizeof buf2, "%.*g", digits, double(v));
-        if (std::strtof(buf2, nullptr) == v || digits == 9) break;
-    }
-    std::string s = buf2;
-    if (point != ".") {
-        const auto at = s.find(point);
-        if (at != std::string::npos) s.replace(at, point.size(), ".");
-    }
-    return s;
-}
+std::string formatDouble(double v) { return shortest(v); }
+std::string formatFloat(float v) { return shortest(v); }
 
 std::string Value::text() const
 {

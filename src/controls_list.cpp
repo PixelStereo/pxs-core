@@ -1,11 +1,13 @@
 #include <pxs/core/controls/list.h>
 
 #include "controls_text.h"
+#include "detail/text.h"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 namespace pxs::core::controls {
 
@@ -69,7 +71,7 @@ std::string colorName(const std::string &label)
     const std::size_t at = label.rfind(sep);
     const std::string last = at == std::string::npos ? label : label.substr(at + sep.size());
     const std::size_t space = last.rfind(' ');
-    return space == std::string::npos ? std::string() : text::trimmed(last.substr(0, space));
+    return space == std::string::npos ? std::string() : std::string(detail::trimmed(last.substr(0, space)));
 }
 
 } // namespace
@@ -155,7 +157,7 @@ static void tidyArrays(Control &c)
 
 void sanitizeNew(Control &c)
 {
-    if (text::trimmed(c.name).empty()) c.name = Control::kindName(c.kind);
+    if (std::string(detail::trimmed(c.name)).empty()) c.name = Control::kindName(c.kind);
     if (c.kind == Kind::Slider || c.kind == Kind::Pad) tidyRange(c);
     c.value = c.kind == Kind::Slider ? std::clamp(c.value, std::min(c.min, c.max), std::max(c.min, c.max)) : c.clamped(c.value);
     if (c.kind == Kind::Pad) c.value2 = c.clamped(c.value2);
@@ -204,7 +206,7 @@ Updated update(std::vector<Control> &list, std::uint64_t id, const Control &chan
     Control c = change;
     c.id = id;
     c.key = it->key;
-    c.name = text::trimmed(c.name);
+    c.name = std::string(detail::trimmed(c.name));
     if (c.name.empty()) c.name = it->name;
     if (c.name != it->name) {
         std::vector<std::string> taken;
@@ -216,7 +218,7 @@ Updated update(std::vector<Control> &list, std::uint64_t id, const Control &chan
         out.newKey = c.key;
     }
     sanitizeChange(c, *it);
-    *it = c;
+    *it = std::move(c);
     tidyGroups(list);
     return out;
 }

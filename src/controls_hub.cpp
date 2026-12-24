@@ -114,12 +114,6 @@ bool cannotBeRebound(const std::string &authority)
     return detail::isIpv4(host) || host.find('.') == std::string::npos || endsWith(".local") || endsWith(".localhost");
 }
 
-Json parseObject(std::string_view text)
-{
-    Json v = jsonbound::parseBounded(text);
-    return v.is_object() ? v : Json::object();
-}
-
 std::uint64_t idIn(const Json &o, const char *k)
 {
     return text::parseId(jsonread::text(o, k));
@@ -269,9 +263,9 @@ struct Hub::Impl {
 
 std::string Hub::Impl::controlsMessage(const std::vector<Control> &controls) const
 {
-    static const Json catalog = parseObject(filterCatalog()); // what the filter editor of a tile offers
+    static const Json catalog = jsonbound::parseObject(filterCatalog()); // what the filter editor of a tile offers
     Json list = Json::array();
-    for (const Control &c : controls) list.push_back(parseObject(c.wireJson()));
+    for (const Control &c : controls) list.push_back(jsonbound::parseObject(c.wireJson()));
     const std::string title = backend->title();
     Json m = {{"t", "controls"},
               {"title", title.empty() ? name : title},
@@ -515,7 +509,7 @@ void Hub::Impl::onText(Client &c, const std::string &text)
 // Past the budget: a control ends where the hand left it and a button is let go; the values in between, and anything else, are dropped
 void Hub::Impl::keepLate(Client &c, const std::string &text)
 {
-    const Json o = parseObject(text);
+    const Json o = jsonbound::parseObject(text);
     const std::string type = jsonread::text(o, "t");
     const std::uint64_t id = idIn(o, "id");
     const bool release = type == "rel"; // one for each finger
@@ -539,7 +533,7 @@ void Hub::Impl::takeLate(Client &c)
 
 void Hub::Impl::take(Client &c, const std::string &text)
 {
-    const Json o = parseObject(text);
+    const Json o = jsonbound::parseObject(text);
     const std::string type = jsonread::text(o, "t");
     if (type == "layout") { // the page laid out again: where each control is, for every device
         std::unordered_map<std::uint64_t, std::array<int, 4>> places;
@@ -802,7 +796,7 @@ void Hub::setPage(std::string html, std::string csp, bool frameable)
 
 void Hub::setDefaultSizes(const std::string &json)
 {
-    const Json given = parseObject(json);
+    const Json given = jsonbound::parseObject(json);
     Json clean = Json::object();
     for (auto it = given.begin(); it != given.end() && clean.size() < 64; ++it) {
         if (!it->is_array() || it->size() != 2 || it.key().size() >= 24) continue;
