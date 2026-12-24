@@ -14,8 +14,6 @@ namespace {
 
 using Json = nlohmann::json;
 
-constexpr std::size_t kMaxPresets = 10000, kMaxScopes = 1000, kMaxScopePaths = 10000;
-
 std::uint64_t random64()
 {
     // One generator for the process, seeded from the system: ids must not repeat from one run to the next
@@ -201,7 +199,6 @@ bool PresetLibrary::fromJson(const std::string &json)
     if (const auto it = o.find("presets"); it != o.end() && it->is_array()) {
         std::set<std::string> ids;
         for (const Json &one : *it) {
-            if (read.m_presets.size() >= kMaxPresets) break;
             if (!one.is_object()) continue;
             Preset preset = Preset::fromJson(jsonbound::dump(one));
             if (preset.id.empty() || !ids.insert(preset.id).second) {
@@ -213,14 +210,13 @@ bool PresetLibrary::fromJson(const std::string &json)
     }
     if (const auto it = o.find("scopes"); it != o.end() && it->is_array()) {
         for (const Json &one : *it) {
-            if (read.m_scopes.size() >= kMaxScopes) break;
             if (!one.is_object()) continue;
             CustomScope scope;
             if (const auto f = one.find("id"); f != one.end() && f->is_string()) scope.id = f->get<std::string>();
             if (const auto f = one.find("name"); f != one.end() && f->is_string()) scope.name = f->get<std::string>();
             if (const auto f = one.find("paths"); f != one.end() && f->is_array())
                 for (const Json &path : *f)
-                    if (path.is_string() && scope.paths.size() < kMaxScopePaths) scope.paths.push_back(path.get<std::string>());
+                    if (path.is_string()) scope.paths.push_back(path.get<std::string>());
             if (!scope.id.empty()) read.setCustomScope(std::move(scope));
         }
     }
