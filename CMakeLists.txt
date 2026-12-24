@@ -220,6 +220,9 @@ pxs_core_module(device
             include/pxs/core/device/routing.h include/pxs/core/device/inputs.h)
 target_include_directories(pxs_core_device SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-core::dmx)
+# The MIDI ports of their endpoints, opened, listened to and taken back
+pxs_core_module(device_midi SOURCES src/device_midi_ports.cpp HEADERS include/pxs/core/device/midi_ports.h)
+target_link_libraries(pxs_core_device_midi PUBLIC pxs-core::device pxs-core::midi_ports)
 
 # Widgets without a toolkit: their state, interaction, geometry and drawing commands. The host paints the commands and sends the events
 # (include/pxs/ui). No other module depends on it, and it needs no graphics library.
@@ -386,7 +389,7 @@ if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_rtmidi AND TARGET pxs_core_midi_ports)
         install(TARGETS pxs_core_rtmidi EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_tree_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_physics pxs_core_signal pxs_core_device pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_tree_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_physics pxs_core_signal pxs_core_device pxs_core_device_midi pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     if(TARGET pxs_core_ui)
         install(TARGETS pxs_core_ui EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})

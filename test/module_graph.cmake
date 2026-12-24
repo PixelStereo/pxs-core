@@ -51,6 +51,7 @@ check_module(controls interaction physics filter timeline show_control websocket
 check_module(animation timeline interaction value show_control)
 check_module(sequence feed timeline show_control)
 check_module(device osc midi dmx)
+check_module(device_midi device midi_ports)
 check_module(oscquery tree websocket osc)
 set(c_modules tree oscquery dmx midi websocket osc value filter interaction physics)
 if(TARGET pxs-core::ui)
