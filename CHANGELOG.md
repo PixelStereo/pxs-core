@@ -19,6 +19,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
 - C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
+- `PresetLibrary::fromJson` reads every preset and scope: past 10,000 presets it dropped the others without a word, and the next save lost them.
+- `device::patching::announced` and `nameByServer`: what a device the network announces becomes in the registry.
+- `net::DmxReceiver`: Art-Net and sACN heard on one network card (the levels, the Sync packets and their groups, the timecode). It was pxs-qt's. `net::UdpSocket` says the card a datagram came by (`arrivedOn`), joins its groups on a card while it listens on all (`groupInterface`), and sizes what it receives (`receiveBuffer`).
+- `device::MidiPorts` (`pxs-core::device_midi`): the MIDI ports of the devices, opened, listened to, and taken back when a controller returns. It was pxs-qt's.
+- `device::DmxBoard`: the DMX outputs as endpoints, the levels of the circuits and the universes they make; the message of an event (`tree::toOscMessage`); `hostPort`, `parseHostPort`. They were pxs-qt's.
 - `net::DmxThread`: the DMX outputs streamed on a thread of its own, for an application whose loop may stall. It was pxs-qt's `Sender`. `net::DmxSender` opens an output again when its network card comes (back), and tells when its state changes (`stateChanged`).
 - `animation::keepCaptured`: tracks edited while they play keep the values a first key "current value" started from.
 

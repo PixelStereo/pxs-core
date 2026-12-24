@@ -36,6 +36,9 @@ public:
         std::uint16_t port = 0;       // 0: any free one
         bool ipv6 = true;             // on every card: IPv6 too, on the same port, when this machine has it. False: IPv4 alone
         bool shared = false;          // other programs may listen on the port too (the DMX ports); else it is ours alone
+        bool arrival = false;         // arrivedOn() says the card of each datagram (IPv4)
+        std::string groupInterface{}; // opened on every card: the one its IPv4 groups are joined on; empty: the system's choice
+        int receiveBuffer = 0;        // bytes the system keeps for it; 0: its choice
         bool broadcast = false;       // may send to a broadcast address
         int multicastTtl = 1;         // how many networks a multicast crosses (1: this one)
     };
@@ -50,6 +53,7 @@ public:
     void close();
     bool isOpen() const;
     Address local() const;
+    std::uint32_t arrivedOn() const; // while `received` is told a datagram: the system's number for its card; 0: not known
     // A multicast group, on the interface it was opened on (IPv6: the card the group names, "ff02::1%en0", else the system's choice)
     bool join(const std::string &group, std::string *error = nullptr);
     bool leave(const std::string &group);

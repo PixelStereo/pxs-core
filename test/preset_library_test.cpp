@@ -268,6 +268,20 @@ void json()
 
 } // namespace
 
+// What was saved comes back whole: nothing is cut at some count, to be lost at the next save
+void aLargeLibraryComesBackWhole()
+{
+    PresetLibrary lib;
+    std::vector<Preset> presets(10001);
+    for (std::size_t i = 0; i < presets.size(); ++i) presets[i].id = std::to_string(i + 1);
+    lib.setPresets(presets);
+    for (int i = 0; i < 1001; ++i) lib.setCustomScope({"/@scope/" + std::to_string(i), "s", {"/a"}});
+    lib.setCustomScope({"/@scope/large", "s", std::vector<std::string>(10001, "/a")});
+    PresetLibrary read;
+    CHECK(read.fromJson(lib.toJson()));
+    CHECK(read.presets().size() == 10001 && read.toJson() == lib.toJson());
+}
+
 int main()
 {
     captureAScope();
@@ -279,5 +293,6 @@ int main()
     parametersByHand();
     customScopes();
     json();
+    aLargeLibraryComesBackWhole();
     return pxs_test::finish("preset_library");
 }

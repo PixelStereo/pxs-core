@@ -52,6 +52,16 @@ std::uint64_t retargetAudio(Store &store, std::uint64_t endpoint, const std::str
 int freeOscPort(const Directory &directory, Direction direction); // 9001, 9002… (inputs: 8001…): none that an endpoint uses
 // The first MIDI port of the machine that no endpoint uses, else the first one; empty when the machine has none. `machine`: the names of
 // the ports of the direction asked (inputs or outputs), in the order the machine has them
+// An OSCQuery device the network announces. It is known by its name, which it keeps when its address moves; else it is added, a device
+// and the endpoint it is patched on (not `manual`: they go with it)
+struct Announced {
+    std::uint64_t endpoint = 0;
+    bool added = false, moved = false; // moved: its host or its port is another
+};
+Announced announced(Registry &registry, const std::string &name, const std::string &host, std::uint16_t port);
+// A device made by hand on a server takes the name the server gives itself. False: nothing changed
+bool nameByServer(Registry &registry, std::uint64_t endpoint, const std::string &name);
+
 std::string freeMidiPort(const Directory &directory, const std::vector<std::string> &machine);
 
 } // namespace pxs::core::device::patching

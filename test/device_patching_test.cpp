@@ -251,8 +251,38 @@ void portsOutOfRange()
     }
 }
 
+// What the network announces is known by its name: found again elsewhere it keeps its ids, and one made by hand is another
+void announcedDevices()
+{
+    Registry registry;
+    Endpoint server;
+    server.kind = Kind::OscQuery;
+    server.name = "Desk";
+    server.host = "10.0.0.9";
+    server.port = 80;
+    const auto manual = registry.put(server);
+    const auto first = pt::announced(registry, "Desk", "10.0.0.1", 5000);
+    CHECK(first.added && !first.moved && first.endpoint != manual);
+    CHECK(registry.devices().size() == 1 && !registry.devices()[0]->manual && registry.devices()[0]->patches[0].endpoint == first.endpoint);
+    const auto again = pt::announced(registry, "Desk", "10.0.0.1", 5000);
+    CHECK(!again.added && !again.moved && again.endpoint == first.endpoint);
+    const auto elsewhere = pt::announced(registry, "Desk", "10.0.0.2", 5000);
+    CHECK(elsewhere.moved && elsewhere.endpoint == first.endpoint && registry.findEndpoint(first.endpoint)->host == "10.0.0.2");
+    CHECK(registry.devices().size() == 1 && registry.findEndpoint(manual)->host == "10.0.0.9");
+
+    Device typed;
+    typed.kind = Kind::OscQuery;
+    typed.name = "10.0.0.9:80";
+    typed.patches = {Patch{manual, Direction::Out, 1, 1, 1}};
+    const auto id = registry.put(typed);
+    CHECK(!pt::nameByServer(registry, manual, "") && !pt::nameByServer(registry, first.endpoint, "Other")); // announced: its name is its key
+    CHECK(pt::nameByServer(registry, manual, "Console") && registry.findDevice(id)->name == "Console");
+    CHECK(!pt::nameByServer(registry, manual, "Console"));
+}
+
 int main()
 {
+    announcedDevices();
     portsOutOfRange();
     store();
     connecting();

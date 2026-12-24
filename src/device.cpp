@@ -1,8 +1,10 @@
 #include <pxs/core/device/device.h>
 
 #include <algorithm>
+#include <charconv>
 #include <set>
 #include <string>
+#include <string_view>
 #include <tuple>
 
 namespace pxs::core::device {
@@ -195,6 +197,50 @@ int Device::footprint() const
 bool Device::operator==(const Device &o) const
 {
     return id == o.id && kind == o.kind && name == o.name && manual == o.manual && addresses == o.addresses && patches == o.patches;
+}
+
+std::string hostPort(const std::string &host, int port)
+{
+    const bool v6 = host.find(':') != std::string::npos;
+    return (v6 ? "[" + host + "]" : host) + ":" + std::to_string(port);
+}
+
+std::optional<HostPort> parseHostPort(const std::string &typed)
+{
+    const auto trimmed = [](std::string_view s) {
+        constexpr std::string_view blanks = " \t\r\n";
+        const auto first = s.find_first_not_of(blanks);
+        return first == s.npos ? std::string_view{} : s.substr(first, s.find_last_not_of(blanks) - first + 1);
+    };
+    const auto number = [&](std::string_view s) -> std::optional<int> {
+        s = trimmed(s);
+        int n = 0;
+        const auto read = std::from_chars(s.data(), s.data() + s.size(), n);
+        if (read.ec != std::errc{} || read.ptr != s.data() + s.size()) return std::nullopt;
+        return n;
+    };
+    const std::string_view s = trimmed(typed);
+    std::string_view host, port;
+    const auto colons = std::count(s.begin(), s.end(), ':');
+    const bool portAlone = !s.empty() && s.find_first_not_of("+-0123456789") == s.npos;
+    if (!s.empty() && s.front() == '[') {
+        const auto end = s.find(']');
+        if (end == s.npos) return std::nullopt;
+        host = s.substr(1, end - 1);
+        port = s.substr(end + 1);
+        if (port.empty()) return HostPort{std::string(trimmed(host)), 0};
+        if (port.front() != ':') return std::nullopt;
+        port.remove_prefix(1);
+    } else if (colons > 1 || (!colons && !portAlone)) { // an IPv6 address without brackets has no port: which colon would it be?
+        return HostPort{std::string(s), 0};
+    } else {
+        const auto colon = s.find(':');
+        if (colons) host = s.substr(0, colon);
+        port = colons ? s.substr(colon + 1) : s;
+    }
+    const auto value = number(port);
+    if (!value || *value < 1 || *value > 65535) return std::nullopt;
+    return HostPort{std::string(trimmed(host)), *value};
 }
 
 bool Endpoint::isVirtual() const { return kind == Kind::Midi && midiPort == kVirtualMidiPort; }

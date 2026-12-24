@@ -30,6 +30,30 @@ std::uint32_t firstCodePoint(const std::string &s)
     return cp;
 }
 
+char tagOf(const Value &v)
+{
+    if (v.isNil()) return 'N';
+    if (const auto *b = v.get<bool>()) return *b ? 'T' : 'F';
+    if (v.get<std::int32_t>()) return 'i';
+    if (v.get<std::int64_t>()) return 'h';
+    if (v.get<double>()) return 'd';
+    if (v.get<std::string>()) return 's';
+    if (v.get<Blob>()) return 'b';
+    return 'f';
+}
+
+ValueList flattened(const ValueList &values) // a vector is as many floats
+{
+    ValueList flat;
+    for (const Value &v : values) {
+        if (const auto *a = v.get<Vec2>()) for (float f : *a) flat.emplace_back(f);
+        else if (const auto *b = v.get<Vec3>()) for (float f : *b) flat.emplace_back(f);
+        else if (const auto *c = v.get<Vec4>()) for (float f : *c) flat.emplace_back(f);
+        else flat.push_back(v);
+    }
+    return flat;
+}
+
 } // namespace
 
 Value fromOsc(const osc::Value &argument)
@@ -77,13 +101,7 @@ osc::Value toOsc(char tag, const Value &value)
 
 std::vector<osc::Value> toOscArguments(const std::string &type, const ValueList &values)
 {
-    ValueList flat; // a vector is as many floats
-    for (const Value &v : values) {
-        if (const auto *a = v.get<Vec2>()) for (float f : *a) flat.emplace_back(f);
-        else if (const auto *b = v.get<Vec3>()) for (float f : *b) flat.emplace_back(f);
-        else if (const auto *c = v.get<Vec4>()) for (float f : *c) flat.emplace_back(f);
-        else flat.push_back(v);
-    }
+    const ValueList flat = flattened(values);
     std::vector<osc::Value> out;
     std::size_t used = 0;
     for (char tag : type) {
@@ -95,6 +113,16 @@ std::vector<osc::Value> toOscArguments(const std::string &type, const ValueList 
         ++used;
     }
     return out;
+}
+
+osc::Message toOscMessage(const std::string &address, const ValueList &values)
+{
+    osc::Message m;
+    m.address = address;
+    const ValueList flat = flattened(values);
+    for (const Value &v : flat) m.types += tagOf(v);
+    m.args = toOscArguments(m.types, flat);
+    return m;
 }
 
 } // namespace pxs::core::tree

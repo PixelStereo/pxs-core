@@ -77,6 +77,8 @@ struct UdpSocket::State {
     Loop &loop;
     Fd v4, v6; // one or both, on the same port
     Address at; // the interface it was opened on
+    Address groups; // and the one its groups are joined on
+    std::uint32_t arrival = 0;
     bool taken = false;
     explicit State(Loop &l) : loop(l) {}
     Handle any() const { return v4 ? v4.get() : v6.get(); }
@@ -124,6 +126,7 @@ Fd boundSocket(int family, const UdpSocket::Options &options, const T &at, int &
             setOption(fd.get(), SOL_SOCKET, SO_REUSEPORT, on);
 #endif
         }
+        if (options.receiveBuffer) setOption(fd.get(), SOL_SOCKET, SO_RCVBUF, options.receiveBuffer);
         prepareFamily(fd.get());
         if (bindTo(fd.get(), at)) return fd;
     }
@@ -136,6 +139,7 @@ Fd openV4(const UdpSocket::Options &options, const Address &at, int &error)
     return boundSocket(AF_INET, options, socketAddress(at), error, [&](Handle fd) {
         const int on = 1;
         if (options.broadcast) setOption(fd, SOL_SOCKET, SO_BROADCAST, on);
+        if (options.arrival) setOption(fd, IPPROTO_IP, IP_PKTINFO, on);
         setOption(fd, IPPROTO_IP, IP_MULTICAST_TTL, static_cast<MulticastByte>(options.multicastTtl));
         if (!at.ip) return;
         in_addr card{};
@@ -173,6 +177,9 @@ bool UdpSocket::open(const Options &options, std::string *error)
     if (!every && !Address::parse(options.interfaceAddress, options.port, at))
         return fail("Not an IP address: " + options.interfaceAddress);
     if (at.v6 && !options.ipv6) return fail("Not an IPv4 address: " + options.interfaceAddress);
+    Address groups = at;
+    if (every && !options.groupInterface.empty() && (!Address::parse(options.groupInterface, 0, groups) || groups.v6))
+        return fail("Not an IPv4 address: " + options.groupInterface);
     Fd v4, v6;
     int code = 0;
     if (at.v6) {
@@ -191,6 +198,7 @@ bool UdpSocket::open(const Options &options, std::string *error)
         if (!v4) return failed(code);
     }
     m->at = at;
+    m->groups = groups;
     m->v4 = std::move(v4);
     m->v6 = std::move(v6);
     const auto watch = [this](Fd State::*which, auto none) {
@@ -202,8 +210,10 @@ bool UdpSocket::open(const Options &options, std::string *error)
                 const auto state = alive.lock();
                 if (!state || !((*state).*which)) return; // `received` closed or destroyed the socket
                 auto from = none;
-                const long n = receiveDatagram(((*state).*which).get(), data.data(), data.size(), from);
+                std::uint32_t card = 0;
+                const long n = receiveDatagram(((*state).*which).get(), data.data(), data.size(), from, card);
                 if (n < 0) return;
+                state->arrival = card;
                 // A copy: the handler may replace itself, or destroy what holds it
                 if (const auto tell = received) tell(data.data(), std::size_t(n), addressOf(from));
             }
@@ -212,6 +222,11 @@ bool UdpSocket::open(const Options &options, std::string *error)
     watch(&State::v4, sockaddr_in{});
     watch(&State::v6, sockaddr_in6{});
     return true;
+}
+
+std::uint32_t UdpSocket::arrivedOn() const
+{
+    return m->arrival;
 }
 
 Address UdpSocket::local() const
@@ -242,7 +257,7 @@ bool UdpSocket::join(const std::string &group, std::string *error)
 {
     Address a;
     if (Address::parse(group, 0, a))
-        if (const Fd &fd = a.v6 ? m->v6 : m->v4; fd && membership(fd.get(), true, a, m->at)) return true;
+        if (const Fd &fd = a.v6 ? m->v6 : m->v4; fd && membership(fd.get(), true, a, m->groups)) return true;
     if (error) *error = "Cannot join " + group;
     return false;
 }
@@ -252,7 +267,7 @@ bool UdpSocket::leave(const std::string &group)
     Address a;
     if (!Address::parse(group, 0, a)) return false;
     const Fd &fd = a.v6 ? m->v6 : m->v4;
-    return fd && membership(fd.get(), false, a, m->at);
+    return fd && membership(fd.get(), false, a, m->groups);
 }
 
 bool UdpSocket::send(const std::uint8_t *data, std::size_t size, const Address &to, std::string *error)

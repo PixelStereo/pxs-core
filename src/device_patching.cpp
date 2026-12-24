@@ -17,6 +17,11 @@ std::string trimmed(const std::string &s)
 
 bool has(const std::vector<Patch> &patches, const Patch &p) { return std::find(patches.begin(), patches.end(), p) != patches.end(); }
 
+bool isOn(const Device &d, std::uint64_t endpoint)
+{
+    return std::any_of(d.patches.begin(), d.patches.end(), [&](const Patch &p) { return p.endpoint == endpoint; });
+}
+
 } // namespace
 
 Endpoint osc(const std::string &host, int port)
@@ -197,6 +202,49 @@ int freeOscPort(const Directory &directory, Direction direction)
     int port = direction == Direction::In ? 8001 : 9001;
     while (taken.count(port) && port < 65535) ++port;
     return port;
+}
+
+Announced announced(Registry &registry, const std::string &name, const std::string &host, std::uint16_t port)
+{
+    for (const Endpoint *e : registry.endpoints()) {
+        if (e->kind != Kind::OscQuery || e->manual || e->name != name) continue;
+        const std::uint64_t id = e->id;
+        const bool moved = e->host != host || e->port != port;
+        if (moved) {
+            Endpoint there = *e;
+            there.host = host;
+            there.port = port;
+            registry.put(std::move(there));
+        }
+        return {id, false, moved};
+    }
+    Endpoint e;
+    e.kind = Kind::OscQuery;
+    e.manual = false;
+    e.name = name;
+    e.host = host;
+    e.port = port;
+    const std::uint64_t id = registry.put(std::move(e));
+    Device d;
+    d.kind = Kind::OscQuery;
+    d.manual = false;
+    d.name = name;
+    d.patches = {Patch{id, Direction::Out, 1, 1, 1}};
+    registry.put(std::move(d));
+    return {id, true, false};
+}
+
+bool nameByServer(Registry &registry, std::uint64_t endpoint, const std::string &name)
+{
+    if (name.empty()) return false;
+    for (const Device *d : registry.devices()) {
+        if (d->kind != Kind::OscQuery || !d->manual || d->name == name || !isOn(*d, endpoint)) continue;
+        Device named = *d;
+        named.name = name;
+        registry.put(std::move(named));
+        return true;
+    }
+    return false;
 }
 
 std::string freeMidiPort(const Directory &directory, const std::vector<std::string> &machine)

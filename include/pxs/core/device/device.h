@@ -98,6 +98,15 @@ struct Endpoint {
     bool operator!=(const Endpoint &o) const { return !(*this == o); }
 };
 
+// "host:port" as it is shown and typed; an IPv6 address is in brackets, "[::1]:9000"
+std::string hostPort(const std::string &host, int port);
+struct HostPort {
+    std::string host; // empty: not said
+    int port = 0;     // 0: not said
+    bool operator==(const HostPort &) const = default;
+};
+std::optional<HostPort> parseHostPort(const std::string &typed); // the two, a host alone, a port alone; none: the port is not one
+
 // The `midiPort` of a virtual MIDI endpoint
 inline constexpr const char *kVirtualMidiPort = "@virtual";
 // The name of a virtual MIDI endpoint's port of that direction, as others see it: "Show Midi In", "Show Midi Out" for the endpoint
