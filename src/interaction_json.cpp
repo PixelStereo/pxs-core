@@ -1,6 +1,7 @@
 // The interactions' JSON (the format of a project file), read with leniency: a value that is not of its type gives the default, every
 // clamp is kept and bounded (kMax… of interaction.h).
 #include "interaction_json.h"
+#include "detail/text.h"
 #include "json_read.h"
 
 #include "json_bounded.h"
@@ -44,15 +45,6 @@ std::uint64_t id(const Json &o, const char *k)
 
 
 bool fits(const std::string &s) { return s.size() <= kMaxText; }
-
-std::string trimmed(const std::string &s)
-{
-    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; };
-    std::size_t b = 0, e = s.size();
-    while (b < e && space(s[b])) ++b;
-    while (e > b && space(s[e - 1])) --e;
-    return s.substr(b, e - b);
-}
 
 template <typename E, std::size_t N> E keyed(const char *const (&keys)[N], const std::string &k, E def)
 {
@@ -200,7 +192,7 @@ Json write(const Stage &s)
 bool read(const Json &o, Stage *out)
 {
     Stage s = Stage::made(filter::kindFromKey(text(o, "type")).value_or(filter::Kind::Average));
-    s.name = trimmed(text(o, "name"));
+    s.name = std::string(detail::trimmed(text(o, "name")));
     s.enabled = boolean(o, "enabled", true);
     for (int w = 0; w < filter::kSettingCount; ++w) {
         const double v = number(o, std::string(1, char('a' + w)).c_str(), s.value(w));

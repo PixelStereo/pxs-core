@@ -22,14 +22,14 @@
 
 #include <csignal>
 #include <cstdio>
-#include <charconv>
 #include <cmath>
-#include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
 using namespace pxs::core;
+using pxs::apps::readDuration;
+using pxs::apps::readWhole;
 using pxs::apps::say;
 
 namespace {
@@ -56,21 +56,6 @@ void runFor(net::Loop &loop, double seconds)
     if (seconds > 0) loop.after(int(std::ceil(seconds * 1000)), [&loop] { loop.stop(); });
     loop.run();
     pxs::apps::onInterrupt(SIG_DFL);
-}
-
-bool readPort(const std::string &word, std::uint16_t &port)
-{
-    const auto end = word.data() + word.size();
-    const auto result = std::from_chars(word.data(), end, port);
-    return result.ec == std::errc{} && result.ptr == end;
-}
-
-bool readDuration(const std::string &word, double &seconds)
-{
-    const auto n = parseNumber(word);
-    if (!n || !std::isfinite(*n) || *n < 0 || *n * 1000 > std::numeric_limits<int>::max()) return false;
-    seconds = *n;
-    return true;
 }
 
 using Json = nlohmann::json;
@@ -136,7 +121,7 @@ int browse(const std::string &command, const std::vector<std::string> &args)
     if (args.size() < 2) return usage();
     const std::string host = args[0];
     std::uint16_t port = 0;
-    if (host.empty() || !readPort(args[1], port) || port == 0) return usage();
+    if (host.empty() || !readWhole(args[1], port) || port == 0) return usage();
     bool json = false;
     std::vector<std::string> listened;
     std::vector<std::pair<std::string, std::string>> writes;
@@ -220,7 +205,7 @@ int link(std::vector<std::string> args)
         args.resize(args.size() - 2);
     }
     std::uint16_t fromPort = 0, toPort = 0;
-    if (args.size() < 6 || args.size() % 2 || !readPort(args[1], fromPort) || !readPort(args[3], toPort) || !fromPort || !toPort)
+    if (args.size() < 6 || args.size() % 2 || !readWhole(args[1], fromPort) || !readWhole(args[3], toPort) || !fromPort || !toPort)
         return usage();
     std::vector<std::pair<std::string, std::string>> links;
     for (std::size_t i = 4; i < args.size(); i += 2) links.emplace_back(args[i], args[i + 1]);
@@ -278,8 +263,8 @@ int main(int argc, char **argv)
             if (a == "--local") options.localOnly = true;
             else if (i + 1 == args.size()) return usage();
             else if (a == "--name") name = args[++i];
-            else if (a == "--osc") { if (!readPort(args[++i], options.oscPort)) return usage(); }
-            else if (a == "--http") { if (!readPort(args[++i], options.httpPort)) return usage(); }
+            else if (a == "--osc") { if (!readWhole(args[++i], options.oscPort)) return usage(); }
+            else if (a == "--http") { if (!readWhole(args[++i], options.httpPort)) return usage(); }
             else if (a == "--seconds") { if (!readDuration(args[++i], seconds)) return usage(); }
             else return usage();
         }

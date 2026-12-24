@@ -1,6 +1,7 @@
 #include <pxs/ui/controls.h>
 
 #include "arrows.h"
+#include "../detail/text.h"
 
 #include <algorithm>
 #include <atomic>
@@ -248,13 +249,8 @@ std::string Number::text() const
 
 bool Number::parse(std::string_view typed, double &out) const
 {
-    const auto trimmed = [](std::string_view words) {
-        while (!words.empty() && words.front() == ' ') words.remove_prefix(1);
-        while (!words.empty() && words.back() == ' ') words.remove_suffix(1);
-        return words;
-    };
-    std::string s(trimmed(typed));
-    const std::string_view unit = trimmed(suffix); // "4s" as well as "4 s"
+    std::string s(core::detail::trimmed(typed));
+    const std::string_view unit = core::detail::trimmed(suffix); // "4s" as well as "4 s"
     if (s.size() > unit.size() && s.compare(s.size() - unit.size(), unit.size(), unit) == 0) s.erase(s.size() - unit.size());
     std::replace(s.begin(), s.end(), ',', '.');
     std::istringstream in(s);

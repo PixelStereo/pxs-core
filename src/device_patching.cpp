@@ -1,19 +1,13 @@
 #include <pxs/core/device/patching.h>
 
+#include "detail/text.h"
+
 #include <algorithm>
 #include <set>
 
 namespace pxs::core::device::patching {
 
 namespace {
-
-std::string trimmed(const std::string &s)
-{
-    const auto space = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
-    auto first = std::find_if_not(s.begin(), s.end(), space);
-    auto last = std::find_if_not(s.rbegin(), std::string::const_reverse_iterator(first), space).base();
-    return std::string(first, last);
-}
 
 bool has(const std::vector<Patch> &patches, const Patch &p) { return std::find(patches.begin(), patches.end(), p) != patches.end(); }
 
@@ -28,7 +22,7 @@ Endpoint osc(const std::string &host, int port)
 {
     Endpoint e;
     e.kind = Kind::Osc;
-    e.host = trimmed(host);
+    e.host = std::string(detail::trimmed(host));
     e.port = port >= 1 && port <= 65535 ? static_cast<std::uint16_t>(port) : 0; // past a port: none, which validate() refuses (it wrapped)
     e.name = e.host + ":" + std::to_string(e.port);
     return e;

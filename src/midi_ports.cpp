@@ -188,6 +188,16 @@ int portIndex(const std::vector<std::string> &names, const std::string &name)
     return -1;
 }
 
+// The ports the system names so. ALSA's numbers count: new ones, a new port
+template <class Port> unsigned portsAlike(Port &p, const std::string &system)
+{
+    unsigned alike = 0;
+    const unsigned n = p.getPortCount();
+    for (unsigned i = 0; i < n; ++i)
+        if (withoutRank(p.getPortName(i)) == withoutRank(system)) ++alike;
+    return alike;
+}
+
 // What the user reads: no MIDI system (Linux without the ALSA sequencer), else RtMidi's words
 std::string message(const RtMidiError &e)
 {
@@ -227,6 +237,7 @@ struct Output::Impl {
     std::unique_ptr<RtMidiOut> port;
     std::string name;
     std::string system; // its name as the system says it, which another port may have too
+    unsigned alike = 0; // how many ports have that name, itself included: one fewer, and it may be the one that went
     bool own = false;  // a virtual port: its name is ours
     bool gone = false; // unplugged: plugged in again, it is another port
     ~Impl()
@@ -253,6 +264,7 @@ bool Output::open(const std::string &name, std::string *error)
         }
         d->name = names[static_cast<std::size_t>(i)];
         d->system = d->port->getPortName(static_cast<unsigned>(i));
+        d->alike = portsAlike(*d->port, d->system);
         d->gone = false;
         d->port->openPort(static_cast<unsigned>(i), clientName());
         if (!d->port->isPortOpen()) {
@@ -314,9 +326,13 @@ bool Output::connected()
     if (!d->port || d->gone) return false;
     if (d->own) return true;
     try {
-        const unsigned n = d->port->getPortCount();
-        for (unsigned i = 0; i < n; ++i)
-            if (withoutRank(d->port->getPortName(i)) == withoutRank(d->system)) return true; // ALSA's numbers count: new ones, a new port
+        // Two controllers of one model have one name: the system does not say which is unplugged. Both are then opened again, by
+        // their names in the list, and the one that is no longer there is refused
+        const unsigned alike = portsAlike(*d->port, d->system);
+        if (alike >= d->alike && alike > 0) {
+            d->alike = alike;
+            return true;
+        }
     } catch (const RtMidiError &) {
         return true; // the list cannot be read: that says nothing of the port
     }

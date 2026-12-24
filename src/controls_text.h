@@ -40,14 +40,4 @@ inline std::uint64_t parseId(const std::string &s)
     return id;
 }
 
-// Its text without the spaces, tabs and line ends around it
-inline std::string trimmed(const std::string &s)
-{
-    const auto blank = [](char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; };
-    std::size_t a = 0, b = s.size();
-    while (a < b && blank(s[a])) ++a;
-    while (b > a && blank(s[b - 1])) --b;
-    return s.substr(a, b - a);
-}
-
 } // namespace pxs::core::controls::text

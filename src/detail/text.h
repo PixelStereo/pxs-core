@@ -17,6 +17,14 @@ inline std::string asciiLower(std::string s)
     return s;
 }
 
+// Without the blanks (space, tab, line ends) around it
+inline std::string_view trimmed(std::string_view s)
+{
+    constexpr std::string_view blanks = " \t\n\r\v\f";
+    const auto first = s.find_first_not_of(blanks);
+    return first == std::string_view::npos ? std::string_view() : s.substr(first, s.find_last_not_of(blanks) - first + 1);
+}
+
 // The value of a hexadecimal digit, -1 for anything else
 inline int hexValue(char c)
 {

@@ -18,13 +18,6 @@ std::string upperAscii(std::string s)
     return s;
 }
 
-std::string lowerAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return s;
-}
-
 } // namespace
 
 Target splitTarget(std::string_view target)
@@ -109,11 +102,11 @@ bool originAllowed(std::string_view origin, const std::vector<std::string> &ownA
         host = std::string(rest.substr(0, rest.find(':')));
     }
     if (host.empty()) return false; // "null": a sandboxed frame of any page sends it
-    host = lowerAscii(host);
+    host = detail::asciiLower(host);
     if (host == "localhost") return true;
     if (host == "::1" || (host.rfind("127.", 0) == 0 && detail::isIpv4(host))) return true; // a loopback address
     for (const std::string &own : ownAddresses)
-        if (lowerAscii(own) == host) return true;
+        if (detail::asciiLower(own) == host) return true;
     return false; // a name too: a rebound DNS name reaches this machine as well
 }
 

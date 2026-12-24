@@ -4,8 +4,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 #if __has_include(<RtMidi.h>)
 #include <RtMidi.h>
 #endif
@@ -112,6 +114,49 @@ void twoPortsOfOneName()
 #endif
 }
 
+// Two controllers of one model, one is unplugged: the one that is gone does not pass for connected
+void oneOfTwoAlikeGoes()
+{
+#if __has_include(<RtMidi.h>)
+    if (!available() || !virtualPorts()) return;
+    try {
+        const auto listed = [] {
+            std::vector<std::string> out;
+            for (const std::string &name : outputNames())
+                if (name.find("pxs-pair") != std::string::npos) out.push_back(name);
+            return out;
+        };
+        const auto wait = [&](std::size_t n) {
+            for (int i = 0; i < 200 && listed().size() != n; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            return listed().size() == n;
+        };
+        RtMidiIn stays(RtMidi::UNSPECIFIED, "other"); // another application's
+        stays.openVirtualPort("pxs-pair");
+        auto goes = std::make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, "other");
+        goes->openVirtualPort("pxs-pair");
+        if (!wait(2)) return; // no MIDI service on this machine
+        const std::vector<std::string> names = listed();
+        std::string why;
+        Output first, second;
+        CHECK(first.open(names[0], &why));
+        CHECK(second.open(names[1], &why));
+        CHECK(first.connected());
+        CHECK(second.connected());
+        goes.reset();
+        CHECK(wait(1));
+        CHECK(!second.connected());
+        CHECK(!first.connected()); // nothing says which: opened again, it is the one left
+        CHECK(first.open(listed()[0], &why));
+        CHECK(first.connected());
+#ifdef __APPLE__ // elsewhere the two have not one name
+        CHECK(!second.open(names[1], &why));
+        CHECK(!why.empty());
+#endif
+    } catch (const RtMidiError &) { // no MIDI system here
+    }
+#endif
+}
+
 // A controller plugged in while another plays: nothing of the other is lost
 void oneThatStaysIsHeard()
 {
@@ -165,6 +210,7 @@ int main()
     virtualPortIsOursWhileHeld();
     listenerWithoutPorts();
     twoPortsOfOneName();
+    oneOfTwoAlikeGoes();
     oneThatStaysIsHeard();
     return pxs_test::finish("midi_ports");
 }

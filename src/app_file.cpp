@@ -1,12 +1,17 @@
 #include <pxs/core/app/file.h>
 
-#include <filesystem>
 #include <fstream>
 
 namespace pxs::core::app {
 
-std::optional<std::string> readFile(const std::string &file)
+std::filesystem::path pathOf(const std::string &utf8)
 {
+    return std::u8string(utf8.begin(), utf8.end());
+}
+
+std::optional<std::string> readFile(const std::string &name)
+{
+    const std::filesystem::path file = pathOf(name);
     std::error_code error;
     if (std::filesystem::is_directory(file, error)) return {}; // some libraries open a folder and read nothing
     std::ifstream in(file, std::ios::binary);
@@ -27,7 +32,7 @@ bool writeFile(const std::string &file, std::string_view text)
         return bool(out);
     };
     std::error_code error;
-    const std::filesystem::path named(file);
+    const std::filesystem::path named = pathOf(file);
     std::filesystem::path target = std::filesystem::canonical(named, error); // a link stays a link: what it points to is replaced
     if (error) target = named;
     const auto status = std::filesystem::status(target, error);

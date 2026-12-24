@@ -15,6 +15,21 @@
 
 namespace pxs::apps {
 
+// A word read whole as that type; false: it is not one, or it does not fit
+template <class T> bool readWhole(const std::string &word, T &value)
+{
+    const auto end = word.data() + word.size();
+    const auto read = std::from_chars(word.data(), end, value);
+    return read.ec == std::errc{} && read.ptr == end;
+}
+inline bool readDuration(const std::string &word, double &seconds) // up to what a timer holds, in milliseconds
+{
+    const auto n = core::parseNumber(word);
+    if (!n || !std::isfinite(*n) || *n < 0 || *n * 1000 > std::numeric_limits<int>::max()) return false;
+    seconds = *n;
+    return true;
+}
+
 // Walks the words. What is missing or is not of its type makes the whole line wrong: ok() is false, and the program says its usage
 class Words {
 public:
@@ -34,12 +49,11 @@ public:
     }
     std::uint16_t port() { return whole<std::uint16_t>(); }
     int number() { return whole<int>(); }
-    double seconds() // up to what a timer holds, in milliseconds
+    double seconds()
     {
-        const auto n = core::parseNumber(text());
-        if (n && std::isfinite(*n) && *n >= 0 && *n * 1000 <= std::numeric_limits<int>::max()) return *n;
-        m_ok = false;
-        return 0;
+        double value = 0;
+        if (!readDuration(text(), value)) m_ok = false;
+        return value;
     }
     void wrong() { m_ok = false; }
     bool ok() const { return m_ok; }
@@ -58,11 +72,8 @@ public:
 private:
     template <class T> T whole()
     {
-        const std::string word = text();
         T value{};
-        const auto end = word.data() + word.size();
-        const auto read = std::from_chars(word.data(), end, value);
-        if (read.ec != std::errc{} || read.ptr != end) m_ok = false;
+        if (!readWhole(text(), value)) m_ok = false;
         return value;
     }
     std::vector<std::string> m_words;
