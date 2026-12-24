@@ -23,7 +23,6 @@ jobs:
           - { name: Linux GCC, os: ubuntu-latest, cxx: g++ }
           - { name: Linux GCC 12, os: ubuntu-24.04, cxx: g++-12 } # Debian 12's, the oldest that pxs-qt builds with
           - { name: Linux Clang, os: ubuntu-latest, cxx: clang++ }
-          - { name: macOS, os: macos-latest, cxx: "" }
           - { name: Windows MSVC, os: windows-latest, cxx: "" }
     steps:
       - uses: actions/checkout@v4
@@ -63,13 +62,53 @@ jobs:
           cmake --build build-package --config Release --parallel
           ctest --test-dir build-package --parallel 4 --build-config Release --output-on-failure
 
+  # Everything macOS checks, on one machine: they are few, and each job waits for its own. One build with every part of the library,
+  # then what the jobs below do on the other systems. A step that fails does not hide the next ones.
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version is the tag
+          submodules: true
+      - uses: dart-lang/setup-dart@v1
+        with: { sdk: stable }
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPXS_CORE_WARNINGS_AS_ERRORS=ON
+          -DPXS_CORE_BUILD_AUDIO=ON -DPXS_CORE_BUILD_RTMIDI=ON -DPXS_CORE_BUILD_SHARED_C=ON
+      - name: Build
+        id: build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --parallel 4 --output-on-failure
+      - name: Install and use as a package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          cmake --install build --prefix "$PWD/prefix"
+          cmake -S test/package -B build-package -DCMAKE_PREFIX_PATH="$PWD/prefix" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-package --parallel
+          ctest --test-dir build-package --parallel 4 --output-on-failure
+      - name: Only the pxs_* functions are exported
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: tools/check_exports.sh build
+      - name: Dart package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: dart
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart test
+        env: { PXS_C_LIBRARY: "${{ github.workspace }}/build/libpxs_c.dylib" }
+
   rtmidi:
     name: RtMidi (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,7 +135,6 @@ jobs:
           - { name: Linux GCC, os: ubuntu-latest, build_type: Release, args: -DCMAKE_CXX_COMPILER=g++ }
           - { name: Linux Clang, os: ubuntu-latest, build_type: Release, args: -DCMAKE_CXX_COMPILER=clang++ }
           - { name: Linux sanitizers, os: ubuntu-latest, build_type: RelWithDebInfo, args: -DCMAKE_CXX_COMPILER=clang++ -DPXS_CORE_SANITIZE=ON }
-          - { name: macOS, os: macos-latest, build_type: Release, args: "" }
           - { name: Windows MSVC, os: windows-latest, build_type: Release, args: "" }
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -136,22 +174,12 @@ jobs:
       - run: ctest --test-dir build --parallel 4 --build-config Release --output-on-failure -R "c_api"
       - name: Only the pxs_* functions are exported
         if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          lib=$(find build -maxdepth 1 \( -name 'libpxs_c.so' -o -name 'libpxs_c.dylib' \) | head -1)
-          test -n "$lib"
-          if [ "$RUNNER_OS" = macOS ]; then symbols=$(nm -gU "$lib" | awk '{print $3}' | sed 's/^_//'); else symbols=$(nm -D --defined-only "$lib" | awk '$2 != "A" {print $3}'); fi # (an absolute symbol is the version node's name)
-          echo "$symbols" | grep -v '^pxs_' | grep -v '^$' && { echo "exports more than pxs_*"; exit 1; } || true
-          test "$(echo "$symbols" | grep -c '^pxs_')" -eq "$(grep -c '^PXS_API' include/pxs/c/pxs.h)"
+        run: tools/check_exports.sh build
 
   # The Dart package, against the real shared library; and its generated bindings must match the header.
   dart:
-    name: Dart package (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    name: Dart package (ubuntu-latest)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -166,9 +194,8 @@ jobs:
         run: dart analyze --fatal-infos
       - working-directory: dart
         run: dart test
-        env: { PXS_C_LIBRARY: "${{ github.workspace }}/build-shared/${{ runner.os == 'macOS' && 'libpxs_c.dylib' || 'libpxs_c.so' }}" }
+        env: { PXS_C_LIBRARY: "${{ github.workspace }}/build-shared/libpxs_c.so" }
       - name: The generated bindings are the header's
-        if: runner.os == 'Linux'
         working-directory: dart
         run: |
           sudo apt-get install -y libclang-dev > /dev/null
