@@ -105,6 +105,10 @@ struct Animation : timeline::Transport {
 // The keys of a track in time order (a point's two axes too: they take the track's holder and their own /x and /y)
 void sortKeys(Track &track);
 
+// Tracks edited while they play keep what was read when the animation started (a first key that is "the current value"), as `playing` has
+// it for the same target. An editor's copy may be older than that start, an undone edit older still
+void keepCaptured(std::vector<Track> &edited, const std::vector<Track> &playing);
+
 // The holders the tracks of these animations drive (0, the application's own, is none)
 std::set<std::uint64_t> referencedHolders(const std::vector<Animation> &animations);
 
@@ -163,8 +167,9 @@ public:
     // after its own filters (NaN for a track that gives none: not interpolated, a colour, a point, or disabled). False: it is over, or
     // was not playing
     bool advance(Animation &a, double dt, Sink &sink, std::vector<double> *values = nullptr);
-    // The transport's action, with what it does around it: a Play or Rewind applies the keys at the start, the "current value" keys capture
-    // the values the animation starts from, and the values are set at once (Play, Rewind, Seek)
+    // The transport's action, with what it does around it: a Play applies the keys where it starts (the start, or where a Rewind or a
+    // Seek put it since it last played), and so does a Rewind while it plays; the "current value" keys capture the values the animation
+    // starts from, and the values are set at once (Play, Rewind, Seek)
     void control(Animation &a, timeline::Action action, double time, timeline::Loop loop, int repeat, Sink &sink,
                  std::vector<double> *values = nullptr); // `values` as in advance, for the values set at once
     // The values the "current value" keys start from are read now (the start of an animation)

@@ -75,10 +75,7 @@ std::string oscType(const ParamInfo &info)
 Node &Tree::add(const std::string &path, std::unique_ptr<Parameter> parameter)
 {
     auto update = beginUpdate();
-    Node &node = add(path);
-    metadataChanged(node.path());
-    retireHandler(node);
-    node.clearBinding();
+    Node &node = declare(path);
     Parameter *p = parameter.get();
     node.m_owner = std::move(parameter);
     node.m_animationAllowed = [p] { return p->info().animatable; };

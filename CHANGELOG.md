@@ -8,6 +8,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - Art-Net's timecode (ArtTimeCode): `timecode::artnet` reads and writes it, a Timecode device may be patched on a DMX endpoint to receive it, and `pxs-timecode-server --artnet-in 6454` follows it.
 - `dmx::Sources` follows sACN's universe synchronization: the levels of a source that synchronizes its universes wait for its Sync packet and change together (`synchronize`, `syncUniverses`, `dmx::Sync`). `dmx::decode` refused those levels: the source was not heard at all.
 - `ui::setDecimalSeparator`: the shared widgets write numbers with the mark the host asks for ('.' or ',').
+- `controls::Hub`: the page names the controls a hand holds (`hb`), so that a control with a physics is not let go under a hand that rests.
 - `device::Inputs` (`device/inputs.h`): which address of which device a received OSC, MIDI or DMX message is for, and its value there. It was pxs-qt's.
 - `net::UdpSocket` and `net::Address` carry IPv6: a socket opened on every card hears and sends both, on the same port (`Options::ipv6`). `Address::parse` reads `fe80::1%en0` and `[::1]`; an application's OSC goes to `[::1]:9000`. `net::OscService` hears OSC over IPv6 and answers there; `addTarget` takes an IPv6 address.
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
@@ -18,8 +19,27 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
 - C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
+- `animation::keepCaptured`: tracks edited while they play keep the values a first key "current value" started from.
+
 ### Fixed
 
+- Sequences: splitting a group of steps keeps what the score said of the group (its scene, its section, the variables that hold it, its release), which was lost
+- Sequences: a step that a variable may hold back, or that is released, is no longer a base to simplify the next one against (`staticRecall`)
+- `timecode::TcClock`: a frame still on its way when a clock stopped following its input no longer moves the clock made here, nor changes its rate
+- Animations: one rewound (or sought) while it was paused still plays what is at that place once it was saved and opened again, or recalled by a preset
+- `device::Registry`: a device that has the name of the endpoint it is on (a MIDI device called as its port, whatever is found on the network) no longer gets that endpoint's id: removing one took the other's place, and a project saved with both was refused when it was opened. `idFor` is no longer public
+- Controls: a minimum typed above the maximum no longer leaves a step wider than the range made of it (a slider that could only be at its two ends until the project was opened again)
+- Controls hub: when a phone sends more than the hub takes in a second, each finger's last word on a pad of several points is kept, not only the last finger's
+- `dmx::encode` (sACN): a source name longer than 63 bytes is cut between two characters. Dart `Osc.decode` reads an address that is not UTF-8 (the network may send anything); it threw another error than its own.
+- `net::Discovery` marks what this very program announces (`mdns::Device::own`), whatever name it was left with: an application that listed the devices of the network knew itself by a name that may now be another's.
+- C interface: `pxs_tree_add_node` for an address already declared replaces what was there. Its ranges were added to the old ones, and what the new declaration left out (a default, the function that writes it) stayed the old one's. C++ `tree::Tree::declare`.
+- `interaction::Runner::setGraph`: a node moved on the graph's page, or edited elsewhere, no longer writes every destination again over what moved its target since. A document loaded still does.
+- `interaction::Runner`: groups that hold each other in a loop go to the top level, as one that would hold itself did; a number far past the last choice of a target is its last choice, not its first.
+- `midi::Listener::rescan`: a controller plugged in or out leaves the others open. They were all closed and opened again, and what they sent meanwhile was lost (a note let go, a fader).
+- `net::Announcer` asks for its name before it announces it (RFC 6762): two applications of one name, a show's main and backup machines, were one device that went back and forth between the two. The second is now "name (machine)". An application is found about a second after it starts.
+- `net::Announcer` and `net::Discovery` follow the network cards: started before the network was there, or a cable plugged later, they were neither found nor finding until the application was started again.
+- `filter`: a Damper with a short response or a strong damping went off to infinity; every setting its editor gives settles now. Hold lets a fade through as a fade, `a` seconds later, not as steps. An Envelope struck again more softly goes on from where it is. A stage switched off then on starts from the value of then, not from what it held (a Toggle keeps its side).
+- `animation::Player`: the keys at the place a Rewind or a Seek put a paused or stopped animation are played by the Play that follows (`timeline::Transport::placed`); they were skipped.
 - `tree::PresetLibrary::updateFromLive` with an `AnimationStore`: an address that is no longer animated loses the animation the preset had for it; the next recall started it again.
 - MIDI ports of the same name (two controllers of one model on macOS) are told apart: the second is "name 2". Each message of the first was heard twice and the second one was never heard, nor sent to.
 - `scenario::Graph::setRules`: a rule that an edit moved (one added or removed before it) keeps its launch that waits and its minimum interval; only a rule at the same place did.

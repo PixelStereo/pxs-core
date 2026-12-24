@@ -94,6 +94,13 @@ static void clocks()
     ++now;
     CHECK(!c.sent());
     CHECK(!c.shown().running);
+
+    // Its input taken away: a frame still on its way from it (another thread's) does not move the clock made here
+    c.generate(TcRate::Fps25, Timecode{1, 0, 0, 0, TcRate::Fps25}, true);
+    c.received(Timecode{2, 0, 0, 0, TcRate::Fps30});
+    now += 1000000000;
+    CHECK_EQ(c.shown().timecode().toString(), std::string("01:00:01:00"));
+    CHECK(c.shown().rate == TcRate::Fps25);
 }
 
 struct FakeAudio : TimecodeRouter::AudioDevice {

@@ -1,6 +1,7 @@
 #include <pxs/core/animation/animation.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace pxs::core::animation {
 
@@ -35,6 +36,23 @@ void sortKeys(Track &track)
         axis.holder = track.holder;
         axis.path = track.path + (c ? "/y" : "/x");
         sortKeys(axis);
+    }
+}
+
+void keepCaptured(std::vector<Track> &edited, const std::vector<Track> &playing)
+{
+    for (Track &t : edited) {
+        t.captured = timeline::kNoValue;
+        t.capturedRgb = timeline::kNoColor;
+        for (Track &axis : t.axes) axis.captured = timeline::kNoValue;
+        for (const Track &was : playing) { // two tracks of one target read the same value, if they read it
+            if (was.holder != t.holder || was.path != t.path || was.color != t.color || was.isPoint() != t.isPoint()) continue;
+            if (std::isfinite(was.captured)) t.captured = was.captured;
+            if (std::isfinite(was.capturedRgb[0])) t.capturedRgb = was.capturedRgb;
+            if (!t.isPoint()) continue;
+            for (std::size_t c = 0; c < 2; ++c)
+                if (std::isfinite(was.axes[c].captured)) t.axes[c].captured = was.axes[c].captured;
+        }
     }
 }
 

@@ -8,6 +8,19 @@
 
 namespace pxs::core::device {
 
+namespace {
+// The key an id is kept for. A device may have the name of the endpoint it is on (a MIDI device called as its port, whatever is found on the
+// network): its key says which of the two it is
+std::string keyOf(const Device &d)
+{
+    return d.key();
+}
+std::string keyOf(const Endpoint &e)
+{
+    return "endpoint/" + e.key();
+}
+} // namespace
+
 void Registry::bind(const std::string &key, std::uint64_t id)
 {
     forget(key);
@@ -47,7 +60,8 @@ std::uint64_t Registry::idFor(const std::string &key)
         const auto device = m_devices.find(id);
         const auto endpoint = m_endpoints.find(id);
         const bool held = device != m_devices.end() || endpoint != m_endpoints.end();
-        const bool sameKey = (device != m_devices.end() && device->second.key() == key) || (endpoint != m_endpoints.end() && endpoint->second.key() == key);
+        const bool sameKey = (device != m_devices.end() && keyOf(device->second) == key) ||
+                             (endpoint != m_endpoints.end() && keyOf(endpoint->second) == key);
         if (!held || sameKey) return id;
         forget(key); // its id is another device's now: a new one
     }
@@ -60,9 +74,9 @@ std::uint64_t Registry::idFor(const std::string &key)
 std::uint64_t Registry::put(Device d)
 {
     if (d.id && m_endpoints.count(d.id)) d.id = 0; // an id is one thing's, a device's or an endpoint's: this one takes the id of its key
-    if (d.id == 0) d.id = idFor(d.key());
+    if (d.id == 0) d.id = idFor(keyOf(d));
     else {
-        keepOnly(d.id, d.key());
+        keepOnly(d.id, keyOf(d));
         m_next = std::max(m_next, d.id + 1);
     }
     const std::uint64_t id = d.id;
@@ -73,9 +87,9 @@ std::uint64_t Registry::put(Device d)
 std::uint64_t Registry::put(Endpoint e)
 {
     if (e.id && m_devices.count(e.id)) e.id = 0; // an id is one thing's, a device's or an endpoint's: this one takes the id of its key
-    if (e.id == 0) e.id = idFor(e.key());
+    if (e.id == 0) e.id = idFor(keyOf(e));
     else {
-        keepOnly(e.id, e.key());
+        keepOnly(e.id, keyOf(e));
         m_next = std::max(m_next, e.id + 1);
     }
     const std::uint64_t id = e.id;

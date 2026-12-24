@@ -56,8 +56,10 @@ struct FakeBackend : Backend {
         calls.push_back("point");
         return true;
     }
-    bool setPoints(std::uint64_t, const std::vector<double> &) override
+    std::vector<double> lastPoints;
+    bool setPoints(std::uint64_t, const std::vector<double> &xy) override
     {
+        lastPoints = xy;
         calls.push_back("points");
         return true;
     }
@@ -614,7 +616,16 @@ void physics()
         if (i == 5) r.say(a, Json{{"t", "rel"}, {"id", "3"}});
     }
     CHECK(!r.backend.calls.empty() && at > 0);
-    r.say(a, Json{{"t", "set"}, {"id", "3"}, {"v", 5}}); // held, and then the hand is gone without a word
+    // Held, and the hand rests: it is not let go while the page says it is there
+    r.say(a, Json{{"t", "set"}, {"id", "3"}, {"v", 5}});
+    for (int second = 0; second < 8; ++second) {
+        r.say(a, Json{{"t", "hb"}, {"ids", {"3"}}});
+        for (int i = 0; i < 62; ++i) r.hub.stepPhysics(r.now += 16);
+        CHECK(r.hub.physicsActive());
+    }
+    r.say(a, Json{{"t", "hb"}});
+    r.say(a, Json{{"t", "hb"}, {"ids", {3, "none", "99"}}});
+    // And then the hand is gone without a word
     CHECK(r.hub.physicsActive());
     r.now += 5000;
     for (int i = 0; i < 2000 && r.hub.physicsActive(); ++i) {
@@ -716,6 +727,18 @@ void theLastWordOfABurst()
     set(b, 1, 0.75);
     r.tick();
     CHECK(value(1) == 0.75);
+    // Two fingers on a pad whose points have a physics: each one's last word is kept, a message names the point its finger moves
+    Control pad;
+    pad.id = 4, pad.name = "Pad", pad.key = "pad", pad.kind = Kind::Points, pad.count = 2;
+    pad.points = {{0, 0}, {0, 0}};
+    pad.physics.mode = pxs::core::physics::Settings::Interpolate, pad.physics.rate = 60;
+    r.backend.list.push_back(pad);
+    for (int i = 0; i < 400; ++i) set(b, 1, 0.75);
+    r.say(b, {{"t", "points"}, {"id", "4"}, {"v", {1, 1, 0, 0}}, {"h", {0}}});
+    r.say(b, {{"t", "points"}, {"id", "4"}, {"v", {0, 0, 0.5, 0.5}}, {"h", {1}}});
+    for (int i = 0; i < 4; ++i) r.tick();
+    for (int i = 0; i < 100; ++i) r.hub.stepPhysics(r.now += 16);
+    CHECK(r.backend.lastPoints == std::vector<double>({1, 1, 0.5, 0.5}));
     // What is not a value set by a hand is dropped past the limit, as before
     for (int i = 0; i < 400; ++i) set(b, 1, 0.5);
     r.say(b, {{"t", "remove"}, {"id", "3"}});

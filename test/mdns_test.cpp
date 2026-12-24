@@ -92,6 +92,54 @@ static void addressesAge()
     CHECK_EQ(says(0xC0A80114, 20000000), 0xC0A80114u);
 }
 
+static std::uint16_t portOf(const Responder &r) // the one its answers give
+{
+    const Bytes p = r.announcement({0xC0A80102});
+    for (const Record &record : parseResponse(p.data(), p.size()))
+        if (record.type == TypeSRV) return record.port;
+    return 0;
+}
+
+// One name for one service of the network (RFC 6762, sections 8 and 9)
+static void names()
+{
+    const std::vector<Service> services{{"_oscjson._tcp", 5678}, {"_osc._udp", 9000}};
+    const std::vector<Service> others{{"_oscjson._tcp", 6000}, {"_osc._udp", 8000}};
+    Responder one("Qlock", "pxs-main", services), same("Qlock", "pxs-main", services), two("QLOCK", "pxs-backup", others);
+    const auto contradicted = [](const Responder &r, const Bytes &p) { return r.contradicted(p.data(), p.size()); };
+    const auto yields = [](const Responder &r, const Bytes &p) { return r.yields(p.data(), p.size()); };
+    const std::vector<std::uint32_t> at{0xC0A80102};
+
+    // The one who has it answers the one who asks, and is heard by it
+    const Bytes asked = two.probe();
+    CHECK(one.asks(asked.data(), asked.size()) && parseResponse(asked.data(), asked.size()).empty());
+    const auto answer = one.answer(asked.data(), asked.size(), kPort, at, 1000);
+    CHECK(answer && !answer->unicast && contradicted(two, answer->packet));
+    CHECK(!contradicted(one, one.announcement(at)) && !contradicted(one, same.announcement(at))); // what it says itself comes back
+    CHECK(!contradicted(two, one.announcement(at, 0)));                                           // a goodbye leaves it free
+    CHECK(!contradicted(one, asked));
+    // Two that ask at the same moment: one goes first, whatever the other services say
+    CHECK(yields(one, two.probe()) && !yields(two, one.probe()));
+    CHECK(!yields(one, one.probe()) && !yields(one, two.announcement(at)));
+    CHECK_EQ(portOf(one), 5678);
+
+    // Another name, never a longer one than a label holds, nor cut inside a character
+    two.rename();
+    CHECK_EQ(two.instance(), std::string("QLOCK (backup)"));
+    CHECK(!contradicted(two, one.announcement(at)) && !one.contradicted(asked.data(), 11));
+    two.rename();
+    CHECK_EQ(two.instance(), std::string("QLOCK (backup) 2"));
+    Responder said("NyxMap (Studio-Mac)", "pxs-studio-mac", services);
+    said.rename();
+    CHECK_EQ(said.instance(), std::string("NyxMap (Studio-Mac) 2"));
+    std::string longName;
+    while (longName.size() < 62) longName += "é";
+    Responder wide(longName + "éé", "pxs-mac", services);
+    CHECK_EQ(wide.instance().size(), 62u);
+    wide.rename();
+    CHECK_EQ(wide.instance(), longName.substr(0, 56) + " (mac)");
+}
+
 static void hostile()
 {
     const Bytes good = buildResponse("x", "h", {{"_oscjson._tcp", 1}}, {0x7F000001}, 120);
@@ -111,6 +159,8 @@ static void hostile()
         parseResponse(p.data(), p.size());
         parseQuestions(p);
         responder.answer(p.data(), p.size(), 1234, {}, i);
+        responder.contradicted(p.data(), p.size());
+        responder.yields(p.data(), p.size());
         browser.handle(p.data(), p.size(), i);
     }
     Bytes loop = {0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0xC0, 12, 0, 12, 0, 1}; // a pointer to itself
@@ -137,6 +187,7 @@ int main()
     sourceOnTheLink();
     exchange();
     addressesAge();
+    names();
     hostile();
     return pxs_test::finish("mdns");
 }

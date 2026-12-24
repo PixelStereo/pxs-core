@@ -239,11 +239,13 @@ double pulseDetection(StageState &st, double a, double b, double x, const Tick &
     return st.y;
 }
 
-// A spring of period `a`, damped by `b` (1: no overshoot), in small steps for stability
+// A spring of period `a`, damped by `b` (1: no overshoot), in steps small enough for it: a stiff or a heavily damped one diverges in
+// steps that suit a slow one
 double damper(StageState &st, double a, double b, double x, const Tick &t)
 {
-    const double w = 2.0 * kPi / a;
-    const int n = std::max(1, int(std::ceil(t.dt / 0.002)));
+    const double w = 2.0 * kPi / std::max(a, 0.005);
+    b = std::min(b, 10.0);
+    const int n = std::max(1, int(std::ceil(t.dt * std::max(500.0, 2.0 * w * (1.0 + b)))));
     const double h = t.dt / n;
     for (int k = 0; k < n; ++k) {
         st.v += (w * w * (x - st.y) - 2.0 * b * w * st.v) * h;
@@ -288,60 +290,55 @@ double remap(const StageView &f, double x)
 }
 
 // A rise from 0 is a trigger, at the level it comes in (its velocity); falling back to 0 releases. Attack is a ramp from where the
-// envelope is (a retrigger does not jump), decay and release fall exponentially (the shape of a hit) and end exactly on their target. A
-// sustain of 0 makes a pulse that ends by itself, held or not.
+// envelope is (a retrigger does not jump: a softer one decays from there), decay and release fall exponentially (the shape of a hit) and
+// end exactly on their target. A sustain of 0 makes a pulse that ends by itself, held or not.
 double envelope(StageState &st, const StageView &f, double x, const Tick &t)
 {
     const double attack = std::max(1e-3, f.a), decay = std::max(1e-3, f.b), release = std::max(1e-3, f.d);
     const double sustain = std::clamp(f.c, 0.0, 1.0);
     const bool gate = x > 1e-3;
     if (gate && !st.high) {
-        st.phase = 1;
         st.peak = std::clamp(x, 0.0, 1.0);
+        st.phase = st.y > st.peak ? 2 : 1;
     } else if (!gate && st.high && st.phase != 0) {
         st.phase = 4;
     }
     st.high = gate;
     auto fall = [&](double to, double time) {
         st.y += (to - st.y) * (1.0 - std::exp(-t.dt * 4.6 / time)); // within 1% in `time`
-        if (std::abs(st.y - to) < 1e-3) st.y = to;
+        if (std::abs(st.y - to) < 1e-3 * st.peak) st.y = to;
     };
+    const double held = sustain * st.peak;
     switch (st.phase) {
     case 1:
-        st.y += t.dt / attack;
-        if (st.y >= 1.0) {
-            st.y = 1.0;
+        st.y += t.dt / attack * st.peak;
+        if (st.y >= st.peak) {
+            st.y = st.peak;
             st.phase = 2;
         }
         break;
     case 2:
-        fall(sustain, decay);
-        if (st.y == sustain) st.phase = sustain > 0 ? 3 : 0;
+        fall(held, decay);
+        if (st.y == held) st.phase = held > 0 ? 3 : 0;
         break;
-    case 3: st.y = sustain; break;
+    case 3: st.y = held; break;
     case 4:
         fall(0.0, release);
         if (st.y == 0.0) st.phase = 0;
         break;
     default: break;
     }
-    return st.y * st.peak;
+    return st.y;
 }
 
-// A rise goes through; a fall waits `a` seconds at the level it fell from, then follows
+// The highest value of the last `a` seconds: a rise goes through, a fall follows that much later (a fade stays a fade)
 double hold(StageState &st, const StageView &f, double x, const Tick &t)
 {
-    if (x >= st.y) {
-        st.y = x;
-        st.v = 0;
-    } else {
-        st.v += t.dt;
-        if (st.v >= f.a) {
-            st.y = x;
-            st.v = 0;
-        }
-    }
-    return st.y;
+    auto &window = st.window; // falling values, each at the last time it was there
+    while (!window.empty() && window.back().second <= x) window.pop_back();
+    window.push_back({t.time, x});
+    while (window.size() > 1 && t.time - window.front().first >= f.a - 1e-9) window.pop_front();
+    return window.front().second;
 }
 
 // The value it had when it last changed, once it stayed `a` seconds: until then, the one it settled on before
@@ -462,6 +459,8 @@ std::optional<double> Chain::step(const StageView *stages, std::size_t count, do
             if (!st.started) begin(st, f, y);
             if (f.kind == Kind::Curve && !m_curveIn) m_curveIn = y; // the first curve's (shown on its lane)
             y = run(st, f, y, tick);
+        } else if (f.kind != Kind::Toggle) {
+            st = State{f.kind}; // on again, it starts from the value of then, not from what it held (a Toggle keeps its side)
         }
         m_stageOut[i] = y; // a stage that is off lets it through
     }

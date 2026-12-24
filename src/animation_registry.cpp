@@ -127,6 +127,7 @@ void Registry::put(const std::string &address, Animation animation, bool rewind)
         animation.clock = 0;
         animation.oscillatorOffset = 0;
         animation.reversed = false;
+        animation.placed = animation.state == timeline::State::Paused;
     }
     // One that is on starts with the next frame; one that was playing, brought back by a preset, starts again from where it was
     if (animation.state == timeline::State::Playing) m_starting.insert(address);
@@ -262,6 +263,7 @@ void Registry::rewindAnimation(const std::string &address)
         a.clock = 0;
         a.oscillatorOffset = 0;
         a.reversed = false;
+        a.placed = a.state == timeline::State::Paused;
         if (a.state == timeline::State::Playing) m_starting.insert(address);
         wake();
     });

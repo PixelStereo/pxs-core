@@ -8,12 +8,15 @@
 #include <pxs/core/tree/model.h>
 
 #include "check.h"
+#include "net/interfaces.h"
+#include "net/socket.h"
 
 #include <atomic>
 #include <barrier>
 #include <chrono>
 #include <cstring>
 #include <cerrno>
+#include <map>
 #include <string>
 #include <vector>
 #include <random>
@@ -170,6 +173,86 @@ static void announceAndDiscover()
     CHECK_EQ(port, 4321);
     announcer.stop();
     CHECK(loop.runUntil([&] { return lost; }, 3000));
+}
+
+// Two of one name (a show's main and backup machines): the second takes another name, and both are found
+static void twoOfOneName()
+{
+    net::Loop loop;
+    const std::string name = "pxs-twin-" + std::to_string(std::random_device{}());
+    std::map<std::string, std::uint16_t> ports;
+    net::Discovery discovery(loop);
+    int told = 0;
+    discovery.found = [&](const mdns::Device &d) {
+        if (d.name.rfind(name, 0) != 0) return;
+        ++told;
+        ports[d.name] = d.port;
+    };
+    CHECK(discovery.start());
+    net::Announcer first(loop), second(loop);
+    CHECK(first.start(name, {{"_oscjson._tcp", 4321}}));
+    CHECK(second.start(name, {{"_oscjson._tcp", 4322}}));
+    CHECK(loop.runUntil([&] { return ports.size() == 2; }, 10000));
+    loop.runUntil([] { return false; }, 1500); // neither goes back and forth
+    CHECK_EQ(told, 2);
+    CHECK_EQ(ports.count(name), 1u);
+    CHECK(ports.size() == 2 && ports.begin()->second != ports.rbegin()->second);
+}
+
+// A program knows what it announces itself, under the name it was left with; the same name and port of another machine are not its own
+static void oneKnowsItself()
+{
+    net::Loop loop;
+    const std::string name = "pxs-self-" + std::to_string(std::random_device{}());
+    std::map<std::string, bool> own;
+    net::Discovery discovery(loop);
+    discovery.found = [&](const mdns::Device &d) {
+        if (d.name.rfind(name, 0) == 0) own[d.name] = d.own;
+    };
+    CHECK(discovery.start());
+    net::Announcer announcer(loop);
+    CHECK(announcer.start(name, {{"_oscjson._tcp", 4321}}));
+    // A machine that has the name already, at 192.0.2.1, says so to the group
+    const net::Fd other = net::makeSocket(AF_INET, SOCK_DGRAM);
+    const auto packet = mdns::buildResponse(name, "pxs-elsewhere", {{"_oscjson._tcp", 4321}}, {0xC0000201}, 120);
+    bool sent = false; // on each card: a machine may have no route of its own to the group
+    for (const net::Interface &card : net::listInterfaces(true)) {
+        in_addr from{};
+        from.s_addr = htonl(card.address);
+        if (net::setOption(other.get(), IPPROTO_IP, IP_MULTICAST_IF, from))
+            sent = net::sendDatagram(other.get(), packet.data(), packet.size(), net::ipv4(0xE00000FB, mdns::kPort)) || sent;
+    }
+    CHECK(sent);
+    CHECK(loop.runUntil([&] { return own.size() == 2; }, 10000));
+    CHECK(own.size() == 2 && !own[name]);
+    for (const auto &[found, isOwn] : own) CHECK_EQ(isOwn, found != name);
+    for (const mdns::Device &d : discovery.devices())
+        if (d.name.rfind(name, 0) == 0) CHECK_EQ(d.own, d.name != name);
+}
+
+// Started before the network is there: announced and found once it is
+static void aNetworkThatComesLater()
+{
+    static bool up = false;
+    static const net::InterfaceList real = net::listInterfaces;
+    net::listInterfaces = [](bool multicastOnly) { return up ? real(multicastOnly) : std::vector<net::Interface>{}; };
+    {
+        net::Loop loop;
+        const std::string name = "pxs-late-" + std::to_string(std::random_device{}());
+        int found = 0;
+        net::Discovery discovery(loop);
+        discovery.found = [&](const mdns::Device &d) { found += d.name == name; };
+        net::Announcer announcer(loop);
+        int complaints = 0;
+        discovery.log = announcer.log = [&](const std::string &s) { complaints += s.find("cannot") != std::string::npos; };
+        CHECK(discovery.start());
+        CHECK(announcer.start(name, {{"_oscjson._tcp", 4321}}));
+        CHECK(!loop.runUntil([&] { return found > 0; }, 2500));
+        up = true;
+        CHECK(loop.runUntil([&] { return found > 0; }, 10000));
+        CHECK(found == 1 && complaints == 0);
+    }
+    net::listInterfaces = real;
 }
 
 static void queuedWritesRunOnTheOwner()
@@ -687,5 +770,8 @@ int main(int argc, char **argv)
 #endif
     serveAndConsume();
     announceAndDiscover();
+    twoOfOneName();
+    oneKnowsItself();
+    aNetworkThatComesLater();
     return pxs_test::finish("net");
 }

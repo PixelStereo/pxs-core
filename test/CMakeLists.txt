@@ -79,6 +79,7 @@ endif()
 # The sockets, when they are built: server, client, announcement and discovery on this machine
 if(TARGET pxs-core::net)
     pxs_core_test(net pxs-core::net)
+    target_include_directories(net_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
     pxs_core_test(net_udp pxs-core::net)
     add_test(NAME net_polling COMMAND net_test polling)
     set_tests_properties(net net_polling PROPERTIES TIMEOUT 120)

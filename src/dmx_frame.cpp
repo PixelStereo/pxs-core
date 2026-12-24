@@ -1,8 +1,11 @@
 #include <pxs/core/dmx/frame.h>
 
+#include "detail/text.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <string_view>
 #include <utility>
 
 namespace pxs::core::dmx {
@@ -75,7 +78,8 @@ Bytes encode(const Frame &f)
     }
     const int total = 126 + n; // the three PDUs' lengths follow from it
     Bytes d = sacnPacket(std::size_t(total), RootData, 2, f.cid);
-    place(d, 44, f.name.data(), std::min<std::size_t>(f.name.size(), 63));
+    const std::string_view name = detail::cutUtf8(f.name, 63);
+    place(d, 44, name.data(), name.size());
     d[108] = static_cast<std::uint8_t>(f.priority);
     put(d, 109, f.sync);
     d[111] = f.sequence;

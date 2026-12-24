@@ -107,7 +107,7 @@ struct StageState {
     double y = 0, v = 0, slow = 0, prev = 0; // its value, its speed (Damper), its slow average (Pulse), the last input
     int phase = 0;                           // Envelope: 0 idle, 1 attack, 2 decay, 3 sustain, 4 release
     double peak = 1;                         // Envelope: the level the trigger came in at (its velocity)
-    std::deque<std::pair<double, double>> window{}; // Average, Delay: (time, value)
+    std::deque<std::pair<double, double>> window{}; // Average, Delay, Hold: (time, value)
     double quiet = 0;                               // Physics: seconds since a value came
     physics::Body body{};                           // Physics: the mass (one number)
 };
@@ -123,7 +123,8 @@ public:
     // A value from the source; not a number: ignored
     void input(double raw);
     // One frame of `dt` seconds (a stall is taken as a quarter of a second at most): the filters move on. The result (none: nothing
-    // came in yet). The state of a stage is made again when it is another kind of filter than in the last frame.
+    // came in yet). The state of a stage is made again when it is another kind of filter than in the last frame, or when it was off (but
+    // a Toggle, which keeps its side).
     std::optional<double> step(const StageView *stages, std::size_t count, double dt);
     std::optional<double> step(const std::vector<StageView> &stages, double dt) { return step(stages.data(), stages.size(), dt); }
     std::optional<double> step(const std::vector<Stage> &stages, double dt);

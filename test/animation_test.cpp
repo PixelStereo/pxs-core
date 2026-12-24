@@ -186,6 +186,14 @@ void roundTripKinds()
     const auto snap = animationSnapshotFromJson(snapshotToJson(anim));
     CHECK(snap.has_value() && snap->state == timeline::State::Playing && near(snap->clock, 1.5));
     CHECK(!animationSnapshotFromJson(toJson(anim))); // a definition is not a snapshot
+    // Rewound while it was paused: what is at the start is still to play, once the project is opened again too
+    anim.state = timeline::State::Paused;
+    anim.control(timeline::Action::Rewind);
+    const auto rewound = animationSnapshotFromJson(snapshotToJson(anim));
+    CHECK(anim.placed && rewound && rewound->placed);
+    anim.control(timeline::Action::Play);
+    const auto playing = animationSnapshotFromJson(snapshotToJson(anim));
+    CHECK(playing && !playing->placed);
 }
 
 void rejected()
@@ -397,6 +405,35 @@ void holders()
     CHECK(referencedHolders({}).empty());
 }
 
+// The captured values follow the target, not the row: one track removed, one moved, one sent elsewhere
+void capturesKept()
+{
+    std::vector<Track> playing(3);
+    playing[0].path = "/gone";
+    playing[0].captured = 1;
+    playing[1].holder = 2;
+    playing[1].path = "/level";
+    playing[1].captured = 0.5;
+    playing[2].path = "/tint";
+    playing[2].color = true;
+    playing[2].capturedRgb = {0.1, 0.2, 0.3};
+    std::vector<Track> edited{playing[2], playing[1], playing[1]};
+    edited[0].capturedRgb = timeline::kNoColor;
+    edited[1].captured = 9; // from a start before this one
+    edited[2].path = "/elsewhere";
+    keepCaptured(edited, playing);
+    CHECK((edited[0].capturedRgb == std::array<double, 3>{0.1, 0.2, 0.3}));
+    CHECK(edited[1].captured == 0.5);
+    CHECK(std::isnan(edited[2].captured));
+    Track point;
+    point.path = "/pan";
+    point.axes.resize(2);
+    std::vector<Track> moved{point};
+    point.axes[1].captured = 0.7;
+    keepCaptured(moved, {point});
+    CHECK(std::isnan(moved[0].axes[0].captured) && moved[0].axes[1].captured == 0.7);
+}
+
 void keyAtTheStart()
 {
     Track t;
@@ -408,6 +445,51 @@ void keyAtTheStart()
     Player player;
     player.control(a, timeline::Action::Play, 0, timeline::Loop::Loop, 0, sink);
     CHECK(sink.events.size() == 1); // a Play from the start applies the key at 0
+}
+
+// Put somewhere while it does not play, what is there comes with the Play that follows, once
+void keysWhereItIsPut()
+{
+    using timeline::Action;
+    Track t;
+    t.path = "x";
+    t.mode = Mode::Events;
+    t.keys = {key(0, 1), key(1, 2)};
+    Animation a = oneTrack(t);
+    Recorder sink;
+    Player player;
+    const auto control = [&](Action action, double time = 0) { player.control(a, action, time, timeline::Loop::Loop, 0, sink); };
+    const auto fired = [&] {
+        std::vector<double> values;
+        for (const auto &event : sink.events) values.push_back(event.v);
+        sink.clear();
+        return values;
+    };
+    control(Action::Play);
+    player.advance(a, 0.5, sink);
+    control(Action::Pause);
+    CHECK(fired() == std::vector<double>{1});
+    control(Action::Play);
+    CHECK(fired().empty()); // a pause goes on from where it was
+    control(Action::Pause);
+    control(Action::Rewind);
+    CHECK(fired().empty()); // not yet
+    control(Action::Play);
+    player.advance(a, 0.5, sink);
+    CHECK(fired() == std::vector<double>{1});
+    control(Action::Pause);
+    control(Action::Play);
+    CHECK(fired().empty()); // once
+    control(Action::Stop);
+    control(Action::Seek, 1);
+    control(Action::Play);
+    player.advance(a, 0.5, sink);
+    CHECK(fired() == std::vector<double>{2});
+    control(Action::Pause);
+    control(Action::Seek, 0);
+    control(Action::Stop);
+    control(Action::Play);
+    CHECK(fired() == std::vector<double>{1}); // from the start, not twice
 }
 
 void currentValue()
@@ -480,6 +562,7 @@ void colorsAndPoints()
 
 int main()
 {
+    capturesKept();
     {
         Track t;
         t.keys = {key(0, 0), key(1, 2)};
@@ -502,6 +585,7 @@ int main()
     eventsOfEveryKind();
     holders();
     keyAtTheStart();
+    keysWhereItIsPut();
     currentValue();
     filtered();
     colorsAndPoints();

@@ -96,6 +96,19 @@ inline bool splitGroup(Sequence &sequence, int row, std::uint64_t folder = 0)
         action.next = folder ? Continue::Wait : Continue::AutoFollow;
         action.folder = folder ? folder : group.folder;
     }
+    // The score names the group and holds it, not what is inside: its section and its part go to the steps that were in the same ones as
+    // the first, the rest to the first
+    const auto was = actions.front();
+    for (auto &action : actions) {
+        if (action.section != was.section) continue;
+        action.section = group.section;
+        action.control.holds[0] = group.control.holds[0];
+        if (action.group != was.group) continue;
+        action.group = group.group;
+        action.control.holds[1] = group.control.holds[1];
+    }
+    actions.front().scene = group.scene;
+    actions.front().control = group.control;
     actions.front().runtimeId = group.runtimeId;
     actions.front().preWait += group.preWait;
     actions.front().at = group.at;

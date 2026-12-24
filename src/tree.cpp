@@ -73,6 +73,17 @@ Node &Tree::add(const std::string &path)
     return *node;
 }
 
+Node &Tree::declare(const std::string &path)
+{
+    auto update = beginUpdate();
+    Node &node = add(path);
+    metadataChanged(node.path());
+    retireHandler(node);
+    node.clearBinding();
+    node.m_kind = Kind::Parameter;
+    return node;
+}
+
 void Node::setChoices(const std::vector<std::string> &choices)
 {
     range.resize(1);
@@ -104,10 +115,7 @@ Node &Tree::addAction(const std::string &path, const std::string &type, std::fun
                       const std::string &description)
 {
     auto update = beginUpdate();
-    Node &node = add(path);
-    metadataChanged(node.path());
-    retireHandler(node);
-    node.clearBinding();
+    Node &node = declare(path);
     node.m_kind = Kind::Action;
     if (node.label.empty()) node.label = node.name();
     node.type = type.empty() ? "N" : type;
@@ -121,10 +129,7 @@ Node &Tree::addAction(const std::string &path, const std::string &type, std::fun
 Node &Tree::addSignal(const std::string &path, const std::string &type, const std::string &description)
 {
     auto update = beginUpdate();
-    Node &node = add(path);
-    metadataChanged(node.path());
-    retireHandler(node);
-    node.clearBinding();
+    Node &node = declare(path);
     node.m_kind = Kind::Signal;
     if (node.label.empty()) node.label = node.name();
     node.type = type.empty() ? "N" : type;

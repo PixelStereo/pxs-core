@@ -85,6 +85,7 @@ struct Transport {
     double clock = 0;            // seconds played since its start (or since its loop mode last changed)
     double oscillatorOffset = 0; // keeps the time played continuous when the clock is rebased
     bool reversed = false;       // the first pass goes backwards (a loop mode changed during a ping-pong's way back)
+    bool placed = false;         // a Rewind or a Seek put it here while it was not playing: what is at this very place is still to play
 
     double passDuration() const; // the duration, never shorter than kMinDuration
     double length() const;       // the time it plays from the start (infinity: endless)

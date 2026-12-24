@@ -112,6 +112,51 @@ void twoPortsOfOneName()
 #endif
 }
 
+// A controller plugged in while another plays: nothing of the other is lost
+void oneThatStaysIsHeard()
+{
+#if __has_include(<RtMidi.h>)
+    if (!available() || !virtualPorts()) return;
+    try {
+        RtMidiOut plays(RtMidi::UNSPECIFIED, "other"), comes(RtMidi::UNSPECIFIED, "other");
+        plays.openVirtualPort("pxs-plays");
+        const auto listed = [](const std::string &part) {
+            for (int i = 0; i < 200; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
+                for (const std::string &name : inputNames())
+                    if (name.find(part) != std::string::npos) return true;
+            return false;
+        };
+        if (!listed("pxs-plays")) return; // no MIDI service on this machine
+        std::atomic<int> heard{0};
+        Listener listener;
+        listener.setCallback([&](const std::string &port, const std::uint8_t *, std::size_t) {
+            if (port.find("pxs-plays") != std::string::npos) ++heard;
+        });
+        listener.setWanted(true);
+        std::atomic<bool> playing{true};
+        int sent = 0;
+        std::thread hand([&] {
+            for (const std::vector<unsigned char> note{0x90, 0, 100}; playing; ++sent) {
+                plays.sendMessage(&note);
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+            }
+        });
+        comes.openVirtualPort("pxs-comes");
+        const bool came = listed("pxs-comes");
+        listener.rescan();
+        playing = false;
+        hand.join();
+        for (int i = 0; i < 100 && heard < sent; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(came);
+        CHECK_EQ(heard.load(), sent);
+        bool both = false;
+        for (const std::string &name : listener.open()) both = both || name.find("pxs-comes") != std::string::npos;
+        CHECK(both);
+    } catch (const RtMidiError &) { // no MIDI system here
+    }
+#endif
+}
+
 } // namespace
 
 int main()
@@ -120,5 +165,6 @@ int main()
     virtualPortIsOursWhileHeld();
     listenerWithoutPorts();
     twoPortsOfOneName();
+    oneThatStaysIsHeard();
     return pxs_test::finish("midi_ports");
 }

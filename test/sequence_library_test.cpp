@@ -50,6 +50,27 @@ int main()
     ok &= require(whole.preWait == 1 && whole.actions[0].preWait == 2 && whole.postWait == 3 && whole.actions[3].postWait == 4,
                   "Grouping keeps the waits inside the groups at both ends");
     ok &= require(whole.description == "scene" && whole.actions[0].description == "light", "Grouping keeps the names inside");
+    // What the score says of a group, once it is split: its scene and its own hold go to its first step, its section to all that were in it
+    Sequence score{};
+    score.steps.resize(4);
+    for (Step &step : score.steps) step.section = "verse";
+    score.steps[2].section = "chorus";
+    score.steps[0].scene = "one";
+    score.steps[1].control.holds[2] = 9;
+    ok &= require(groupTogether(score, 0, 2) && score.steps.size() == 2, "Three steps make a group");
+    Step &named = score.steps[0];
+    named.scene = "two";
+    named.section = "bridge";
+    named.control.holds = {5, 0, 7};
+    named.control.release.seconds = 3;
+    ok &= require(splitGroup(score, 0) && score.steps.size() == 4, "And three steps again");
+    const std::vector<Step> &split = score.steps;
+    ok &= require(split[0].scene == "two" && split[0].control.holds[2] == 7 && split[0].control.release.seconds == 3,
+                  "Splitting keeps the scene, the hold and the release of the group");
+    ok &= require(split[0].section == "bridge" && split[1].section == "bridge" && split[1].scene.empty(), "Splitting keeps the section");
+    ok &= require(split[0].control.holds[0] == 5 && split[1].control.holds[0] == 5 && split[1].control.holds[2] == 9,
+                  "Splitting keeps the hold of the section, and each step's own");
+    ok &= require(split[2].section == "chorus" && split[2].control.holds[0] == 0, "A step of another section stays in it");
     nested.steps[1].at = 12;
     ok &= require(!groupTogether(nested, 0, 1) && nested.steps.size() == 3,
                   "Grouping must not discard a timed cue");
@@ -68,6 +89,11 @@ int main()
     auto faded = recall;
     faded.fade.seconds = 2;
     ok &= require(!staticRecall(faded), "A timed recall cannot be folded into a static delta");
+    auto held = recall;
+    held.control.holds[2] = 5;
+    auto released = recall;
+    released.control.release.mode = CueRelease::Mode::Fade;
+    ok &= require(!staticRecall(held) && !staticRecall(released), "What a variable may hold back or let go is no base for a delta");
     const Sequence a{.id = 1, .name = {}, .closedFolders = {}, .steps = {recall, {.description = {}, .fade = {}, .presetOverrides = {}, .sequence = 2, .actions = {}}}, .clockParam = {}};
     const Sequence b{.id = 2, .name = {}, .closedFolders = {}, .steps = {{.description = {}, .fade = {}, .presetOverrides = {}, .actions = {recall, {.description = {}, .fade = {}, .presetOverrides = {}, .sequence = 3, .actions = {}}}}}, .clockParam = {}};
     const std::vector<Sequence> sequences{a, b};

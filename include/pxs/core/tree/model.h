@@ -145,6 +145,9 @@ public:
     // The node at this address, with its containers made on the way. A name cannot hold a space or any of  # * , ? [ ] { }  in OSC:
     // they become '_'.
     Node &add(const std::string &path);
+    // The same, to be filled by hand from nothing: what was declared at this address before (its handlers, range, default…) is gone, the
+    // nodes it holds stay
+    Node &declare(const std::string &path);
     // The same, declared through a Parameter, which the tree owns: type, access, range, choices and the way to read and write the
     // value come from it
     Node &add(const std::string &path, std::unique_ptr<Parameter> parameter);

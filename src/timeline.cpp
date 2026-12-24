@@ -238,6 +238,7 @@ bool Transport::control(Action action, double time, Loop loopMode, int passes)
         const bool fresh = state == State::Stopped;
         if (fresh) toStart();
         state = State::Playing;
+        placed = false;
         return fresh;
     }
     case Action::Pause:
@@ -246,9 +247,11 @@ bool Transport::control(Action action, double time, Loop loopMode, int passes)
     case Action::Stop:
         state = State::Stopped;
         toStart();
+        placed = false;
         return false;
     case Action::Rewind:
         toStart();
+        placed = state == State::Paused;
         return true;
     case Action::Seek: {
         if (!std::isfinite(time)) return false; // not a place: the clock stays a number
@@ -257,6 +260,7 @@ bool Transport::control(Action action, double time, Loop loopMode, int passes)
             state = State::Paused; // stays where it was sought
             reversed = false;
         }
+        placed = state == State::Paused;
         clock = std::clamp(time, 0.0, std::min(length(), 1e9));
         oscillatorOffset = 0; // an explicit seek sets the phase
         return fresh;

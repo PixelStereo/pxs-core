@@ -22,6 +22,7 @@
 
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -51,6 +52,8 @@ struct Info {
     bool isNumber() const { return type == Type::Float || type == Type::Int; }
     // A number held within the range (a range that is not one, max not above min, holds nothing)
     double within(double v) const { return max > min ? std::clamp(v, min, max) : v; }
+    // The choice a number names, its place among the keys: the nearest one (there is at least one)
+    std::size_t choiceAt(double v) const { return v > 0 ? std::size_t(std::lround(std::min(v, double(choices.size() - 1)))) : 0; }
 };
 
 class Host
@@ -112,7 +115,8 @@ public:
     const std::vector<Interaction> &interactions() const { return m_interactions; }
     const std::vector<Group> &groups() const { return m_groups; }
     // The whole list (undo, a file); ids 0 are given one, names made unique; the state of those that stay is kept (a fader held is not
-    // let go by an edit), unless what drives them changed. With the groups: those of an unknown parent go to the top level
+    // let go by an edit), unless what drives them changed. With the groups: those of an unknown parent, or that would hold
+    // themselves, go to the top level
     void setInteractions(const std::vector<Interaction> &list);
     void setInteractions(const std::vector<Interaction> &list, const std::vector<Group> &groups);
     std::uint64_t addInteraction(const Interaction &it); // its id, 0 when refused (kMaxInteractions are there)

@@ -165,6 +165,7 @@ struct Hub::Impl {
     struct Late {
         std::uint64_t id = 0;
         std::string type, text;
+        std::string points; // the points of a pad the hand moves ("h"): each finger has a last word of its own
     };
     struct Client {
         ClientId id = 0;
@@ -519,8 +520,11 @@ void Hub::Impl::keepLate(Client &c, const std::string &text)
     const std::uint64_t id = idIn(o, "id");
     const bool release = type == "rel"; // one for each finger
     if (!id || (!release && !setsAValue(type))) return;
-    std::erase_if(c.late, [&](const Late &l) { return l.id == id && l.type == type && (!release || l.text == text); });
-    if (c.late.size() < 256) c.late.push_back({id, type, text});
+    const auto hand = o.find("h");
+    const std::string points = type == "points" && hand != o.end() ? jsonbound::dump(*hand) : std::string();
+    std::erase_if(c.late,
+                  [&](const Late &l) { return l.id == id && l.type == type && l.points == points && (!release || l.text == text); });
+    if (c.late.size() < 256) c.late.push_back({id, type, text, points});
 }
 
 void Hub::Impl::takeLate(Client &c)
@@ -627,6 +631,16 @@ void Hub::Impl::take(Client &c, const std::string &text)
     if (type == "rel") {
         c.held.erase(idIn(o, "id"));
         released(idIn(o, "id"), jsonread::integer(o, "i", -1));
+        return;
+    }
+    if (type == "hb") { // a hand that rests on a control moves nothing: it is there all the same
+        const auto ids = o.find("ids");
+        if (ids == o.end() || !ids->is_array()) return;
+        for (std::size_t i = 0; i < ids->size() && i < 64; ++i) {
+            if (!(*ids)[i].is_string()) continue;
+            const auto body = bodies.find(text::parseId((*ids)[i].get<std::string>()));
+            if (body != bodies.end() && body->second.held) body->second.movedAt = now;
+        }
         return;
     }
     if (!setsAValue(type)) {

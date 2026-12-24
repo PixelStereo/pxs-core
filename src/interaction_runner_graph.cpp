@@ -18,15 +18,16 @@ bool Runner::setGraph(const Graph &graph, std::string *error)
 bool Runner::applyGraph(const Graph &graph, std::string *error)
 {
     if (!m_graphProcessor.configure(graph, error)) return false;
-    for (auto at = m_graphTargets.begin(); at != m_graphTargets.end();) {
-        const auto node = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const Graph::Node &n) { return n.id == at->first; });
-        const auto old = std::find_if(m_graph.nodes.begin(), m_graph.nodes.end(), [&](const Graph::Node &n) { return n.id == at->first; });
-        if (node == graph.nodes.end() || old == m_graph.nodes.end() || interaction::toJson(node->settings) != interaction::toJson(old->settings))
-            at = m_graphTargets.erase(at);
-        else ++at;
+    // A destination that stays as it was is not written again for an edit elsewhere (a node moved on its page): what moved its target since
+    // keeps it, as for a Mapping
+    for (const Graph::Node &old : m_graph.nodes) {
+        const auto node = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const Graph::Node &n) { return n.id == old.id; });
+        if (node != graph.nodes.end() && node->kind == old.kind && interaction::toJson(node->settings) == interaction::toJson(old.settings))
+            continue;
+        m_graphTargets.erase(old.id);
+        m_graphLastOutputs.erase(old.id);
     }
     m_graph = graph;
-    m_graphLastOutputs.clear();
     wake();
     return true;
 }
@@ -91,10 +92,8 @@ void Runner::stepGraph(double dt, const std::vector<Event> &events, Audio &audio
             } else if (info.type == Info::Type::Bool) {
                 if ((current >= .5) != (*value >= .5)) wrote = m_host.write(target.holder, target.path, Value(*value >= .5));
             } else if (info.type == Info::Type::Choice && !info.choices.empty()) {
-                const double lastChoice = double(info.choices.size() - 1);
-                const int index = int(std::round(std::clamp(*value, 0., lastChoice)));
-                if (int(std::lround(current)) != index)
-                    wrote = m_host.write(target.holder, target.path, Value(info.choices[std::size_t(index)]));
+                const std::size_t index = info.choiceAt(*value);
+                if (info.choiceAt(current) != index) wrote = m_host.write(target.holder, target.path, Value(info.choices[index]));
             } else if (info.type == Info::Type::Trigger) {
                 const bool above = *value > .5, fire = above && !state.above;
                 state.above = above;

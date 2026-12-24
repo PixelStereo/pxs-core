@@ -74,7 +74,8 @@ int pxs_tree_add_node(pxs_tree *t, const pxs_node *spec)
         std::size_t arguments = 0;
         for (char c : type)
             if (c != '[' && c != ']') ++arguments;
-        tree::Node &n = t->tree.add(spec->path);
+        const auto update = t->tree.beginUpdate();
+        tree::Node &n = t->tree.declare(spec->path);
         n.type = type;
         n.access = spec->access;
         n.description = text(spec->description);
