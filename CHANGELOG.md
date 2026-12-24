@@ -14,6 +14,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `net::UdpSocket` and `net::Address` carry IPv6: a socket opened on every card hears and sends both, on the same port (`Options::ipv6`). `Address::parse` reads `fe80::1%en0` and `[::1]`; an application's OSC goes to `[::1]:9000`. `net::OscService` hears OSC over IPv6 and answers there; `addTarget` takes an IPv6 address.
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
 - C interface: `pxs_remote_write` and `pxs_oscquery_write`, the OSC packet that writes a device's node, with the rule of `net::OscQueryClient`; Dart `PxsRemoteTree.packetFor` and `packetOf`.
+- C interface: `pxs_ui_set_ball_color`, the colour of one ball of a points pad; Dart `PxsUi.setBallColor`.
 - C interface: `pxs_ui_secondary`, a right click (the control goes back to its default); Dart `PxsUi.secondary`.
 
 - **Breaking:** `interaction::SharedChain` takes the filters (`std::vector<Stage>`), not an `Interaction` that holds them; `Processor::step(filters, master, dt)`. Nothing is copied at each frame any more.

@@ -2140,6 +2140,24 @@ class PxsBindings {
   late final _pxs_ui_set_accent = _pxs_ui_set_accentPtr
       .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int)>();
 
+  int pxs_ui_set_ball_color(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    int ball,
+    int color,
+  ) {
+    return _pxs_ui_set_ball_color(ui, control, ball, color);
+  }
+
+  late final _pxs_ui_set_ball_colorPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_ui>, ffi.Int, ffi.Size, ffi.Uint32)
+        >
+      >('pxs_ui_set_ball_color');
+  late final _pxs_ui_set_ball_color = _pxs_ui_set_ball_colorPtr
+      .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int, int)>();
+
   int pxs_ui_set_bounds(
     ffi.Pointer<pxs_ui> ui,
     int control,

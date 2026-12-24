@@ -843,6 +843,11 @@ void testEveryWidget()
         if (!v.empty()) CHECK_EQ(pxs_ui_set_values(u, c, v.data(), v.size()), PXS_OK);
     }
     const auto at = [&all](int kind) { return all[static_cast<std::size_t>(kind)]; };
+    const double balls[]{0.1, 0.2, 0.8, 0.9};
+    CHECK_EQ(pxs_ui_set_values(u, at(PXS_UI_POINTS_PAD), balls, 4), PXS_OK);
+    CHECK_EQ(pxs_ui_set_ball_color(u, at(PXS_UI_POINTS_PAD), 1, 0xFFFF0000), PXS_OK);
+    CHECK_EQ(pxs_ui_set_ball_color(u, at(PXS_UI_POINTS_PAD), 2, 0xFFFF0000), PXS_ERR_ARGUMENT);
+    CHECK_EQ(pxs_ui_set_ball_color(u, at(PXS_UI_KNOB), 0, 0xFFFF0000), PXS_ERR_ARGUMENT);
     const pxs_ui_range hertz{20, 200, 50, 0, 1, 0, 0, " Hz"};
     CHECK_EQ(pxs_ui_set_range(u, at(PXS_UI_RANGE_SLIDER), 0, &hertz), PXS_OK);
     const double both[2] = {150, 40};

@@ -552,6 +552,7 @@ PXS_API int pxs_ui_set_text(pxs_ui *ui, int control, const char *text); /* a tex
 PXS_API char *pxs_ui_text(const pxs_ui *ui, int control);
 PXS_API int pxs_ui_set_flags(pxs_ui *ui, int control, int enabled, int read_only);
 PXS_API int pxs_ui_set_accent(pxs_ui *ui, int control, uint32_t color); /* 0: the theme's */
+PXS_API int pxs_ui_set_ball_color(pxs_ui *ui, int control, size_t ball, uint32_t color); /* a ball of a points pad; 0: its own hue */
 PXS_API int pxs_ui_set_option(pxs_ui *ui, int control, int option, double value);
 PXS_API int pxs_ui_flash(pxs_ui *ui, int control); /* a LED */
 /* The keys of a curve, in time order (2 to 4096 of them) */

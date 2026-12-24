@@ -52,6 +52,14 @@ void main() {
     final pad = ui.add(PxsUiKind.pointsPad);
     ui.setValues(pad, [0.1, 0.2, 0.8, 0.9]);
     expect(ui.values(pad), [0.1, 0.2, 0.8, 0.9]);
+    ui.setBounds(pad, 0, 0, 200, 200);
+    bool red() => ui.paint(all: true)[pad]!.any((c) => c.colorFrom == 0xFFFF0000);
+    expect(red(), isFalse);
+    ui.setBallColor(pad, 1, 0xFFFF0000);
+    expect(red(), isTrue);
+    ui.setBallColor(pad, 1, 0);
+    expect(red(), isFalse);
+    expect(() => ui.setBallColor(pad, 2, 0xFFFF0000), throwsA(isA<PxsException>()));
     ui.dispose();
   });
 

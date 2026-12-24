@@ -268,6 +268,10 @@ class PxsUi implements ffi.Finalizable {
   /// 0xAARRGGBB; 0: the theme's.
   void setAccent(int control, int color) => _check(_b.pxs_ui_set_accent(_p, control, color), 'setting an accent');
 
+  /// One ball of a points pad, 0xAARRGGBB; 0: its own hue. The balls are those [setValues] last gave.
+  void setBallColor(int control, int ball, int color) =>
+      _check(_b.pxs_ui_set_ball_color(_p, control, ball, color), 'setting a ball\'s colour');
+
   void setOption(int control, PxsUiOption option, double value) =>
       _check(_b.pxs_ui_set_option(_p, control, option.index, value), 'setting $option');
 
