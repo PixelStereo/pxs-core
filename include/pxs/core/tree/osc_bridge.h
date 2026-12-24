@@ -18,4 +18,7 @@ osc::Value toOsc(char tag, const Value &value);
 // take no value: their entry is empty); a Vec2/Vec3/Vec4 among the values is as many floats, in order.
 std::vector<osc::Value> toOscArguments(const std::string &type, const ValueList &values);
 
+// The message of an event: its values as they are, each under the tag of its own type (a vector: as many floats)
+osc::Message toOscMessage(const std::string &address, const ValueList &values);
+
 } // namespace pxs::core::tree

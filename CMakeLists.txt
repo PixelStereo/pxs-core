@@ -215,8 +215,8 @@ pxs_core_module(physics
 # routing (where a value goes, what is muted; what a received one is for) are decided here too, over a Store the platform implements
 pxs_core_module(device
     SOURCES src/device.cpp src/device_wire.cpp src/device_json.cpp src/device_registry.cpp src/device_store.cpp
-            src/device_patching.cpp src/device_routing.cpp src/device_inputs.cpp
-    HEADERS include/pxs/core/device/dmx_state.h include/pxs/core/device/device.h include/pxs/core/device/store.h include/pxs/core/device/patching.h
+            src/device_patching.cpp src/device_routing.cpp src/device_inputs.cpp src/device_dmx_board.cpp
+    HEADERS include/pxs/core/device/dmx_state.h include/pxs/core/device/dmx_board.h include/pxs/core/device/device.h include/pxs/core/device/store.h include/pxs/core/device/patching.h
             include/pxs/core/device/routing.h include/pxs/core/device/inputs.h)
 target_include_directories(pxs_core_device SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(pxs_core_device PUBLIC pxs-core::osc pxs-core::midi pxs-core::dmx)

@@ -64,6 +64,7 @@ pxs_core_test(animation_host pxs-core::animation)
 pxs_core_test(device pxs-core::device)
 pxs_core_test(device_patching pxs-core::device)
 pxs_core_test(device_inputs pxs-core::device)
+pxs_core_test(device_dmx_board pxs-core::device)
 pxs_core_test(change_feed pxs-core::feed)
 set_tests_properties(change_feed PROPERTIES PROCESSORS 4) # its writers never rest
 pxs_core_test(onset_analysis pxs-core::interaction)

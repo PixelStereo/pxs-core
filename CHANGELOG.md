@@ -19,6 +19,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
 - C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
+- `device::DmxBoard`: the DMX outputs as endpoints, the levels of the circuits and the universes they make; the message of an event (`tree::toOscMessage`); `hostPort`, `parseHostPort`. They were pxs-qt's.
 - `net::DmxThread`: the DMX outputs streamed on a thread of its own, for an application whose loop may stall. It was pxs-qt's `Sender`. `net::DmxSender` opens an output again when its network card comes (back), and tells when its state changes (`stateChanged`).
 - `animation::keepCaptured`: tracks edited while they play keep the values a first key "current value" started from.
 

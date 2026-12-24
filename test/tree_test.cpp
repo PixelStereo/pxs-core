@@ -481,6 +481,12 @@ void conversionsToTheWire()
     }
     CHECK(got == ValueList({Value(1.0f), Value(2.0f), Value(7)}));
     CHECK(toOscArguments("ff", {Value(1.0f)}).size() == 2);
+
+    // an event: each value under the tag of its own type
+    const auto event = toOscMessage("/cue", {Value(true), Value(false), Value(std::int32_t(3)), Value(std::int64_t(4)), Value(1.5F), Value(2.5), Value("go"),
+                                             Value(Blob{9}), Value(Vec3{1, 2, 3}), Value()});
+    CHECK(event.address == "/cue" && event.types == "TFihfdsbfffN" && event.args.size() == event.types.size());
+    CHECK(std::get<std::int64_t>(event.args[3]) == 4 && std::get<std::string>(event.args[6]) == "go" && std::get<float>(event.args[10]) == 3.0F);
 }
 
 void nodesAreTheTreesOwn()
