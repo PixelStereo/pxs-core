@@ -44,10 +44,10 @@ Point PointsPad::at(std::size_t i) const
 
 void PointsPad::set(std::size_t ball, double x, double y)
 {
-    if (ball >= balls.size() || held(ball) || !std::isfinite(x) || !std::isfinite(y)) return;
+    if (ball >= balls.size() || (held(ball) && !follow) || !std::isfinite(x) || !std::isfinite(y)) return;
     balls[ball].x = x;
     balls[ball].y = y;
-    if (ball < m_before.size()) { // newer than the gesture: a cancel keeps it
+    if (ball < m_before.size() && !held(ball)) { // newer than the gesture: a cancel keeps it
         m_before[ball].x = x;
         m_before[ball].y = y;
     }

@@ -431,11 +431,13 @@ typedef struct pxs_ui pxs_ui;
 typedef enum {
     PXS_UI_KNOB = 0, PXS_UI_SLIDER, PXS_UI_FADER, PXS_UI_STEPPER, PXS_UI_READOUT, PXS_UI_METER, PXS_UI_GRAPH, PXS_UI_LED,
     PXS_UI_TOGGLE, PXS_UI_CHOICE_BUTTONS, PXS_UI_CHOICE_MENU, PXS_UI_PUSH_BUTTON, PXS_UI_TEXT_BOX, PXS_UI_XY_PAD, PXS_UI_POINTS_PAD,
-    PXS_UI_MULTI_SLIDER, PXS_UI_ADSR, PXS_UI_CURVE, PXS_UI_COLOR_SWATCH, PXS_UI_COLOR_PICKER, PXS_UI_SECTION, PXS_UI_FADE_PROGRESS
+    PXS_UI_MULTI_SLIDER, PXS_UI_ADSR, PXS_UI_CURVE, PXS_UI_COLOR_SWATCH, PXS_UI_COLOR_PICKER, PXS_UI_SECTION, PXS_UI_FADE_PROGRESS,
+    PXS_UI_RANGE_SLIDER, PXS_UI_ANGLE, PXS_UI_JOG, PXS_UI_STEP_GRID, PXS_UI_PADS, PXS_UI_PIANO, PXS_UI_TAP_TEMPO, PXS_UI_HOLD_BUTTON,
+    PXS_UI_GRADIENT
 } pxs_ui_kind;
 
 typedef enum {
-    PXS_UI_VERTICAL = 0, /* fader, meter */
+    PXS_UI_VERTICAL = 0, /* fader, meter, range slider */
     PXS_UI_SLIM,         /* fader */
     PXS_UI_SHOW_VALUE,   /* fader */
     PXS_UI_TAP,          /* push button */
@@ -445,8 +447,20 @@ typedef enum {
     PXS_UI_TICKS,        /* slider */
     PXS_UI_ORIGIN,       /* slider: where the fill starts */
     PXS_UI_HORIZONTAL,   /* multi slider */
-    PXS_UI_SECONDS,      /* envelope */
-    PXS_UI_FIELD         /* text box: typed by the hand */
+    PXS_UI_SECONDS,      /* envelope; hold button: how long before it acts */
+    PXS_UI_FIELD,        /* text box: typed by the hand */
+    PXS_UI_SPRING,       /* fader, pad: let go of, it goes back to its default */
+    PXS_UI_ROUND,        /* pad: a disc */
+    PXS_UI_DETENTS,      /* jog wheel: clicks of a turn */
+    PXS_UI_ROWS,         /* step grid, pads */
+    PXS_UI_COLUMNS,      /* step grid, pads */
+    PXS_UI_PLAYHEAD,     /* step grid: the column that plays, -1: none */
+    PXS_UI_SINGLE,       /* step grid: at most one a column */
+    PXS_UI_FIRST_NOTE,   /* piano: the MIDI note of its first key */
+    PXS_UI_KEYS,         /* piano: how many */
+    PXS_UI_VELOCITY,     /* pads, piano: the level says where the key was struck */
+    PXS_UI_MIN_SPAN,     /* range slider: its two numbers stay that far apart */
+    PXS_UI_FOLLOW        /* points pad: a ball in a hand is where it is set, not under the finger (a physics brings it there) */
 } pxs_ui_option;
 
 typedef struct pxs_ui_range {
@@ -473,7 +487,7 @@ typedef enum {
     PXS_UI_LEFT = 0, PXS_UI_RIGHT, PXS_UI_UP, PXS_UI_DOWN, PXS_UI_RESET, PXS_UI_ESCAPE, PXS_UI_ACTIVATE
 } pxs_ui_key_code;
 typedef enum {
-    PXS_UI_EVENT_EDIT = 0, /* value: 0 begin, 1 update, 2 end, 3 cancel; index: the ball of a points pad */
+    PXS_UI_EVENT_EDIT = 0, /* value: 0 begin, 1 update, 2 end, 3 cancel; index: the ball of a points pad, the key of pads and a piano */
     PXS_UI_EVENT_HAPTIC,   /* value: 0 tick, 1 bump */
     PXS_UI_EVENT_REQUEST,  /* value: 0 menu, 1 colour sheet, 2 text */
     PXS_UI_EVENT_TYPE,     /* a value was tapped: open the text entry on its text rect */
@@ -525,11 +539,12 @@ PXS_API int pxs_ui_remove(pxs_ui *ui, int control); /* what was held on it is un
 PXS_API int pxs_ui_set_bounds(pxs_ui *ui, int control, double x, double y, double w, double h);
 PXS_API int pxs_ui_set_label(pxs_ui *ui, int control, const char *label);
 PXS_API int pxs_ui_set_choices(pxs_ui *ui, int control, const char *const *choices, size_t count);
-/* The range of the i-th number; a multi slider has one for all (min, max, step). */
+/* The range of the i-th number; a multi slider has one for all (min, max, step), and a range slider one for both. */
 PXS_API int pxs_ui_set_range(pxs_ui *ui, int control, size_t number, const pxs_ui_range *range);
 /* The numbers from outside, never signalled: knob value, spread; pad x, y; points pad x, y of each ball (their count sets the balls);
  * multi slider each bar (sets the bars); envelope attack, decay, sustain, release; colour r, g, b; fade progress elapsed, delay,
- * duration; anything else its value. */
+ * duration; range slider low, high; jog wheel its position in turns; step grid 0 or 1 for each cell, row after row; pads and piano the
+ * level of each key; gradient position, r, g, b of each colour (sets them, 2 at least); anything else its value. */
 PXS_API int pxs_ui_set_values(pxs_ui *ui, int control, const double *values, size_t count);
 /* How many numbers it has; at most `capacity` are written. */
 PXS_API int pxs_ui_get_values(const pxs_ui *ui, int control, double *values, size_t capacity);
@@ -538,6 +553,7 @@ PXS_API int pxs_ui_set_text(pxs_ui *ui, int control, const char *text); /* a tex
 PXS_API char *pxs_ui_text(const pxs_ui *ui, int control);
 PXS_API int pxs_ui_set_flags(pxs_ui *ui, int control, int enabled, int read_only);
 PXS_API int pxs_ui_set_accent(pxs_ui *ui, int control, uint32_t color); /* 0: the theme's */
+PXS_API int pxs_ui_set_ball_color(pxs_ui *ui, int control, size_t ball, uint32_t color); /* a ball of a points pad; 0: its own hue */
 PXS_API int pxs_ui_set_option(pxs_ui *ui, int control, int option, double value);
 PXS_API int pxs_ui_flash(pxs_ui *ui, int control); /* a LED */
 /* The keys of a curve, in time order (2 to 4096 of them) */
@@ -548,6 +564,9 @@ PXS_API int pxs_ui_set_curve(pxs_ui *ui, int control, int curve);
 
 /* What the host's menu, colour sheet or text entry came back with */
 PXS_API int pxs_ui_choose(pxs_ui *ui, int control, int index);
+/* The colour a sheet is for, r, g, b: a swatch's, a picker's, or the selected one of a gradient. choose_color answers it (a picker
+ * takes set_values). */
+PXS_API int pxs_ui_get_color(const pxs_ui *ui, int control, double out[3]);
 PXS_API int pxs_ui_choose_color(pxs_ui *ui, int control, double r, double g, double b);
 PXS_API int pxs_ui_commit_text(pxs_ui *ui, int control, const char *text);
 PXS_API int pxs_ui_text_rect(const pxs_ui *ui, int control, double out[4]); /* x, y, w, h; empty: it takes no text */

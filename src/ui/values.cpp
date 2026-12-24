@@ -73,6 +73,12 @@ bool Fader::move(Point p, Modifiers m)
     return true;
 }
 
+bool Fader::release(Modifiers m)
+{
+    if (spring && isEditing() && m.pointer == pointer() && value.edit(value.defaultValue)) update();
+    return Control::release(m);
+}
+
 bool Fader::doubleClick(Point p, Modifiers)
 {
     if (isEditing() || !editable() || !body(label).contains(p)) return false;
@@ -106,7 +112,13 @@ void Fader::paint(const Theme &theme, DrawList &out) const
     if (style == Style::Slab) {
         const double radius = std::min(kCorner, std::min(b.w, b.h) / 2);
         slab(out, l, b, radius);
-        filled(out, l, b, radius, at, vertical, halo);
+        const double rest = spring ? value.toTravel(value.defaultValue) : 0;
+        filled(out, l, b, radius, at, vertical, halo, rest);
+        if (spring) { // where it goes back to
+            const double x = b.x + b.w * rest, y = b.bottom() - b.h * rest;
+            out.line(vertical ? Point{b.x + 6, y} : Point{x, b.y + 6}, vertical ? Point{b.right() - 6, y} : Point{x, b.bottom() - 6}, 1.5,
+                     l.text.alpha(0.5));
+        }
         rim(out, l, *this, b, radius);
         if (showValue)
             out.value(vertical ? Rect{b.x + 3, b.bottom() - 20, b.w - 6, 14} : Rect{b.x + 3, b.y, b.w - 6, b.h}, value.text(), t.caption,

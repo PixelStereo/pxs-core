@@ -74,7 +74,7 @@ struct Gallery {
         if (page == 0) {
             const char *help[] = {"Alt + Shift: fine   Shift: fast", "Alt + drag: spread",     "Double-click: reset",
                                   "Click a value: type it",     "Escape: cancel   Tab: next", "T theme   D disabled",
-                                  "R read-only   E live source", "1 to 4: pages"};
+                                  "R read-only   E live source", "1 to 6: pages"};
             for (int i = 0; i < 8; ++i)
                 list.text({496, 40 + 19. * i, 232, 18}, help[i], theme.caption, theme.muted, Align::Right);
         }

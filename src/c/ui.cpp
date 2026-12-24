@@ -4,6 +4,7 @@
 #include <pxs/ui/choices.h>
 #include <pxs/ui/color.h>
 #include <pxs/ui/multi.h>
+#include <pxs/ui/play.h>
 #include <pxs/ui/surface.h>
 #include <pxs/ui/values.h>
 
@@ -153,6 +154,9 @@ ui::Number *number(ui::Control &c)
     if (auto *w = dynamic_cast<ui::ChoiceButtons *>(&c)) return &w->value;
     if (auto *w = dynamic_cast<ui::ChoiceMenu *>(&c)) return &w->value;
     if (auto *w = dynamic_cast<ui::PushButton *>(&c)) return &w->value;
+    if (auto *w = dynamic_cast<ui::AngleDial *>(&c)) return &w->value;
+    if (auto *w = dynamic_cast<ui::TapTempo *>(&c)) return &w->value;
+    if (auto *w = dynamic_cast<ui::HoldButton *>(&c)) return &w->value;
     return nullptr;
 }
 
@@ -164,6 +168,8 @@ std::string *label(ui::Control &c)
     PXS_LABEL(Graph) PXS_LABEL(Led) PXS_LABEL(Toggle) PXS_LABEL(ChoiceButtons) PXS_LABEL(ChoiceMenu) PXS_LABEL(PushButton)
     PXS_LABEL(TextBox) PXS_LABEL(XYPad) PXS_LABEL(PointsPad) PXS_LABEL(MultiSlider) PXS_LABEL(AdsrEditor)
     PXS_LABEL(CurveEditor) PXS_LABEL(ColorSwatch) PXS_LABEL(ColorPicker) PXS_LABEL(Section)
+    PXS_LABEL(RangeSlider) PXS_LABEL(AngleDial) PXS_LABEL(JogWheel) PXS_LABEL(StepGrid) PXS_LABEL(Keys) PXS_LABEL(TapTempo)
+    PXS_LABEL(HoldButton) PXS_LABEL(GradientEditor)
 #undef PXS_LABEL
     return nullptr;
 }
@@ -193,6 +199,15 @@ std::unique_ptr<ui::Control> make(int kind)
     case PXS_UI_COLOR_PICKER: return std::make_unique<ui::ColorPicker>();
     case PXS_UI_SECTION: return std::make_unique<ui::Section>();
     case PXS_UI_FADE_PROGRESS: return std::make_unique<ui::FadeProgress>();
+    case PXS_UI_RANGE_SLIDER: return std::make_unique<ui::RangeSlider>();
+    case PXS_UI_ANGLE: return std::make_unique<ui::AngleDial>();
+    case PXS_UI_JOG: return std::make_unique<ui::JogWheel>();
+    case PXS_UI_STEP_GRID: return std::make_unique<ui::StepGrid>();
+    case PXS_UI_PADS: return std::make_unique<ui::PadGrid>();
+    case PXS_UI_PIANO: return std::make_unique<ui::Piano>();
+    case PXS_UI_TAP_TEMPO: return std::make_unique<ui::TapTempo>();
+    case PXS_UI_HOLD_BUTTON: return std::make_unique<ui::HoldButton>();
+    case PXS_UI_GRADIENT: return std::make_unique<ui::GradientEditor>();
     default: return nullptr;
     }
 }
@@ -212,6 +227,24 @@ std::vector<double> values(const ui::Control &control)
     if (auto *w = dynamic_cast<ui::ColorSwatch *>(&c)) return {w->value.r, w->value.g, w->value.b};
     if (auto *w = dynamic_cast<ui::ColorPicker *>(&c)) return {w->value().r, w->value().g, w->value().b};
     if (auto *w = dynamic_cast<ui::FadeProgress *>(&c)) return {w->elapsed, w->delay, w->duration};
+    if (auto *w = dynamic_cast<ui::RangeSlider *>(&c)) return {w->low.value(), w->high.value()};
+    if (auto *w = dynamic_cast<ui::JogWheel *>(&c)) return {w->position};
+    if (auto *w = dynamic_cast<ui::StepGrid *>(&c)) {
+        std::vector<double> out;
+        for (std::size_t r = 0; r < w->rows(); ++r)
+            for (std::size_t i = 0; i < w->columns(); ++i) out.push_back(w->on(r, i) ? 1 : 0);
+        return out;
+    }
+    if (auto *w = dynamic_cast<ui::Keys *>(&c)) {
+        std::vector<double> out(w->count());
+        for (std::size_t i = 0; i < out.size(); ++i) out[i] = w->level(i);
+        return out;
+    }
+    if (auto *w = dynamic_cast<ui::GradientEditor *>(&c)) {
+        std::vector<double> out;
+        for (const auto &s : w->stops()) out.insert(out.end(), {s.at, s.color.r, s.color.g, s.color.b});
+        return out;
+    }
     if (ui::Number *n = number(c)) return {n->value()};
     return {};
 }
@@ -249,6 +282,23 @@ int assign(ui::Control &c, const double *v, std::size_t n)
         f->elapsed = v[0];
         f->delay = v[1];
         f->duration = v[2];
+    } else if (auto *range = dynamic_cast<ui::RangeSlider *>(&c)) {
+        if (n != 2) return PXS_ERR_ARGUMENT;
+        range->set(v[0], v[1]);
+    } else if (auto *jog = dynamic_cast<ui::JogWheel *>(&c)) {
+        if (n != 1) return PXS_ERR_ARGUMENT;
+        jog->position = v[0];
+    } else if (auto *grid = dynamic_cast<ui::StepGrid *>(&c)) {
+        if (n != grid->rows() * grid->columns()) return PXS_ERR_ARGUMENT;
+        for (std::size_t i = 0; i < n; ++i) grid->set(i / grid->columns(), i % grid->columns(), v[i] >= 0.5);
+    } else if (auto *keys = dynamic_cast<ui::Keys *>(&c)) {
+        if (n != keys->count()) return PXS_ERR_ARGUMENT;
+        for (std::size_t i = 0; i < n; ++i) keys->set(i, v[i]);
+    } else if (auto *gradient = dynamic_cast<ui::GradientEditor *>(&c)) {
+        if (n % 4 || n < 8 || n / 4 > ui::GradientEditor::kMax) return PXS_ERR_ARGUMENT;
+        std::vector<ui::GradientEditor::Stop> stops;
+        for (std::size_t i = 0; i < n; i += 4) stops.push_back({v[i], {unit(v[i + 1]), unit(v[i + 2]), unit(v[i + 3])}});
+        gradient->setStops(std::move(stops));
     } else {
         ui::Number *one = number(c);
         if (!one || n != 1) return PXS_ERR_ARGUMENT;
@@ -305,7 +355,8 @@ int pxs_ui_add(pxs_ui *u, int kind)
         const int id = u->next++;
         c->onEdit = [u, id, c](ui::Edit edit) {
             const auto *pad = dynamic_cast<const ui::PointsPad *>(c);
-            u->push(PXS_UI_EVENT_EDIT, id, static_cast<int>(edit), pad ? static_cast<int>(pad->changed()) : 0);
+            const auto *keys = dynamic_cast<const ui::Keys *>(c);
+            u->push(PXS_UI_EVENT_EDIT, id, static_cast<int>(edit), static_cast<int>(pad ? pad->changed() : keys ? keys->changed() : 0));
         };
         c->onHaptic = [u, id](ui::Haptic h) { u->push(PXS_UI_EVENT_HAPTIC, id, static_cast<int>(h)); };
         c->onRequest = [u, id](ui::Request r) { u->push(PXS_UI_EVENT_REQUEST, id, static_cast<int>(r)); };
@@ -368,6 +419,10 @@ int pxs_ui_set_choices(pxs_ui *u, int control, const char *const *choices, size_
             w.value.setRange(0, last);
             return PXS_OK;
         };
+        if (auto *pads = as<ui::PadGrid>(*e)) {
+            pads->names = std::move(list);
+            return PXS_OK;
+        }
         if (auto *b = as<ui::ChoiceButtons>(*e)) return apply(*b);
         if (auto *m = as<ui::ChoiceMenu>(*e)) return apply(*m);
         return PXS_ERR_REFUSED;
@@ -388,6 +443,11 @@ int pxs_ui_set_range(pxs_ui *u, int control, size_t index, const pxs_ui_range *r
             multi->min = range->min;
             multi->max = range->max;
             multi->step = range->step;
+        } else if (auto *two = as<ui::RangeSlider>(*e)) {
+            if (index) return PXS_ERR_ARGUMENT;
+            for (ui::Number *n : {&two->low, &two->high}) setRange(*n, *range);
+            two->low.defaultValue = two->low.range.min; // the defaults are the ends
+            two->high.defaultValue = two->high.range.max;
         } else if (auto *pad = as<ui::PointsPad>(*e)) {
             if (index / 2 >= pad->balls.size() || range->max <= range->min) return PXS_ERR_ARGUMENT;
             auto &ball = pad->balls[index / 2];
@@ -475,6 +535,18 @@ int pxs_ui_set_accent(pxs_ui *u, int control, uint32_t value)
     return PXS_OK;
 }
 
+int pxs_ui_set_ball_color(pxs_ui *u, int control, size_t ball, uint32_t value)
+{
+    PXS_UI_CONTROL(PXS_ERR_NOT_FOUND);
+    auto *pad = as<ui::PointsPad>(*e);
+    if (!pad || ball >= pad->balls.size()) return PXS_ERR_ARGUMENT;
+    if (value)
+        pad->balls[ball].color = color(value);
+    else
+        pad->balls[ball].color.reset();
+    return PXS_OK;
+}
+
 int pxs_ui_set_option(pxs_ui *u, int control, int option, double value)
 {
     PXS_UI_CONTROL(PXS_ERR_NOT_FOUND);
@@ -483,10 +555,14 @@ int pxs_ui_set_option(pxs_ui *u, int control, int option, double value)
     auto *fader = as<ui::Fader>(*e);
     auto *knob = as<ui::RangeKnob>(*e);
     auto *slider = as<ui::Slider>(*e);
+    auto *xy = as<ui::XYPad>(*e);
+    auto *grid = as<ui::StepGrid>(*e);
+    auto *piano = as<ui::Piano>(*e);
     switch (option) {
     case PXS_UI_VERTICAL:
         if (fader) fader->vertical = on;
         else if (auto *meter = as<ui::Meter>(*e)) meter->vertical = on;
+        else if (auto *range = as<ui::RangeSlider>(*e)) range->vertical = on;
         else return PXS_ERR_REFUSED;
         break;
     case PXS_UI_SLIM:
@@ -527,10 +603,67 @@ int pxs_ui_set_option(pxs_ui *u, int control, int option, double value)
         break;
     case PXS_UI_SECONDS:
         if (auto *adsr = as<ui::AdsrEditor>(*e)) adsr->seconds = value;
+        else if (auto *hold = as<ui::HoldButton>(*e)) hold->seconds = std::max(0., value);
         else return PXS_ERR_REFUSED;
         break;
     case PXS_UI_FIELD:
         if (auto *box = as<ui::TextBox>(*e)) box->field = on;
+        else return PXS_ERR_REFUSED;
+        break;
+    case PXS_UI_SPRING:
+        if (fader) fader->spring = on;
+        else if (xy) xy->spring = on;
+        else return PXS_ERR_REFUSED;
+        break;
+    case PXS_UI_FOLLOW:
+        if (auto *pad = as<ui::PointsPad>(*e)) pad->follow = on;
+        else return PXS_ERR_REFUSED;
+        break;
+    case PXS_UI_ROUND:
+        if (!xy) return PXS_ERR_REFUSED;
+        xy->round = on;
+        break;
+    case PXS_UI_DETENTS:
+        if (auto *jog = as<ui::JogWheel>(*e)) jog->detents = static_cast<int>(std::clamp(value, 0., 1000.));
+        else return PXS_ERR_REFUSED;
+        break;
+    case PXS_UI_ROWS:
+    case PXS_UI_COLUMNS: {
+        const bool rows = option == PXS_UI_ROWS;
+        const auto n = static_cast<std::size_t>(std::clamp(value, 1., 1000.));
+        if (grid) {
+            PXS_TRY(PXS_ERR_INTERNAL, {
+                grid->resize(rows ? n : grid->rows(), rows ? grid->columns() : n);
+                return PXS_OK;
+            })
+        }
+        auto *pads = as<ui::PadGrid>(*e);
+        if (!pads) return PXS_ERR_REFUSED;
+        PXS_TRY(PXS_ERR_INTERNAL, { pads->cancel(); }) // the keys under the fingers would be others
+        (rows ? pads->rows : pads->columns) = std::min(n, ui::PadGrid::kMaxSide);
+        break;
+    }
+    case PXS_UI_PLAYHEAD:
+        if (!grid) return PXS_ERR_REFUSED;
+        grid->playhead = static_cast<int>(std::clamp(value, -1., 1000.));
+        break;
+    case PXS_UI_SINGLE:
+        if (!grid) return PXS_ERR_REFUSED;
+        grid->single = on;
+        break;
+    case PXS_UI_FIRST_NOTE:
+    case PXS_UI_KEYS:
+        if (!piano) return PXS_ERR_REFUSED;
+        PXS_TRY(PXS_ERR_INTERNAL, { piano->cancel(); })
+        if (option == PXS_UI_KEYS) piano->keys = static_cast<std::size_t>(std::clamp(value, 1., 128.));
+        else piano->first = static_cast<int>(std::clamp(value, 0., 127.));
+        break;
+    case PXS_UI_VELOCITY:
+        if (auto *keys = as<ui::Keys>(*e)) keys->velocity = on;
+        else return PXS_ERR_REFUSED;
+        break;
+    case PXS_UI_MIN_SPAN:
+        if (auto *range = as<ui::RangeSlider>(*e)) range->minSpan = std::max(0., value);
         else return PXS_ERR_REFUSED;
         break;
     default: return PXS_ERR_ARGUMENT;
@@ -602,14 +735,29 @@ int pxs_ui_choose(pxs_ui *u, int control, int index)
     })
 }
 
+int pxs_ui_get_color(const pxs_ui *u, int control, double out[3])
+{
+    const Entry *e = u ? u->find(control) : nullptr;
+    if (!e) return PXS_ERR_NOT_FOUND;
+    if (!out) return PXS_ERR_ARGUMENT;
+    ui::Rgb c;
+    if (const auto *swatch = as<ui::ColorSwatch>(*e)) c = swatch->value;
+    else if (const auto *picker = as<ui::ColorPicker>(*e)) c = picker->value();
+    else if (const auto *gradient = as<ui::GradientEditor>(*e)) c = gradient->stops()[static_cast<std::size_t>(gradient->selected())].color;
+    else return PXS_ERR_REFUSED;
+    out[0] = c.r, out[1] = c.g, out[2] = c.b;
+    return PXS_OK;
+}
+
 int pxs_ui_choose_color(pxs_ui *u, int control, double r, double g, double b)
 {
     PXS_UI_CONTROL(PXS_ERR_NOT_FOUND);
     if (!finite(r, g) || !std::isfinite(b)) return PXS_ERR_ARGUMENT;
     PXS_TRY(PXS_ERR_INTERNAL, {
-        auto *swatch = as<ui::ColorSwatch>(*e);
-        if (!swatch) return PXS_ERR_REFUSED;
-        return swatch->choose({std::clamp(r, 0., 1.), std::clamp(g, 0., 1.), std::clamp(b, 0., 1.)}) ? 1 : 0;
+        const ui::Rgb c{std::clamp(r, 0., 1.), std::clamp(g, 0., 1.), std::clamp(b, 0., 1.)};
+        if (auto *swatch = as<ui::ColorSwatch>(*e)) return swatch->choose(c) ? 1 : 0;
+        if (auto *gradient = as<ui::GradientEditor>(*e)) return gradient->choose(c) ? 1 : 0;
+        return PXS_ERR_REFUSED;
     })
 }
 

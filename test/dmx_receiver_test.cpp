@@ -147,12 +147,26 @@ void anotherCard()
     listInterfaces = real;
 }
 
+std::uint16_t freePort(Loop &loop)
+{
+    UdpSocket probe(loop);
+    UdpSocket::Options any;
+    any.ipv6 = false;
+    return probe.open(any) ? probe.local().port : 0;
+}
+
 void onTheLoopback()
 {
     Fixture f;
     std::string error;
-    DmxReceiver::Options options{"127.0.0.1", true, true, 46460, 45570};
-    CHECK(f.receiver.open(options, &error));
+    DmxReceiver::Options options{"127.0.0.1", true, true, 0, 0};
+    bool open = false;
+    for (int i = 0; i < 20 && !open; ++i) { // ports the system had free: a fixed one may be lent to another program
+        options.artNetPort = freePort(f.loop);
+        options.sacnPort = freePort(f.loop);
+        open = f.receiver.open(options, &error);
+    }
+    CHECK(open);
     Loop other;
     DmxReceiver second(other);
     CHECK(second.open(options)); // the ports are shared
@@ -162,7 +176,7 @@ void onTheLoopback()
     UdpSocket::Options from;
     from.interfaceAddress = "127.0.0.1";
     CHECK(sender.open(from));
-    CHECK(sender.send(dmx::encode(frame(false, 3, 1, 42)), {0x7F000001, 46460}) && sender.send(dmx::encode(frame(true, 5, 1, 43)), {0x7F000001, 45570}));
+    CHECK(sender.send(dmx::encode(frame(false, 3, 1, 42)), {0x7F000001, options.artNetPort}) && sender.send(dmx::encode(frame(true, 5, 1, 43)), {0x7F000001, options.sacnPort}));
     for (int i = 0; i < 200 && f.told.size() < 2; ++i) f.loop.runOnce(10);
     CHECK(f.level(false, 3) == 42 && f.level(true, 5) == 43 && f.receiver.stats().otherInterface == 0);
     if (f.receiver.listen({5}, &error)) { // a machine without multicast on its loopback refuses

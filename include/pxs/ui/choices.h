@@ -128,6 +128,7 @@ public:
 
     Rect textRect() const override;
     bool commitText(std::string_view typed) override;
+    std::string entryText() override { return text; }
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:

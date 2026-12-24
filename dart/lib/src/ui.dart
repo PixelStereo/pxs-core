@@ -33,6 +33,15 @@ enum PxsUiKind {
   colorPicker,
   section,
   fadeProgress,
+  rangeSlider,
+  angle,
+  jog,
+  stepGrid,
+  pads,
+  piano,
+  tapTempo,
+  holdButton,
+  gradient,
 }
 
 /// `pxs_ui_option`.
@@ -49,6 +58,18 @@ enum PxsUiOption {
   horizontal,
   seconds,
   field,
+  spring,
+  round,
+  detents,
+  rows,
+  columns,
+  playhead,
+  single,
+  firstNote,
+  keys,
+  velocity,
+  minSpan,
+  follow,
 }
 
 /// `pxs_ui_key_code`.
@@ -248,12 +269,23 @@ class PxsUi implements ffi.Finalizable {
   /// 0xAARRGGBB; 0: the theme's.
   void setAccent(int control, int color) => _check(_b.pxs_ui_set_accent(_p, control, color), 'setting an accent');
 
+  /// One ball of a points pad, 0xAARRGGBB; 0: its own hue. The balls are those [setValues] last gave.
+  void setBallColor(int control, int ball, int color) =>
+      _check(_b.pxs_ui_set_ball_color(_p, control, ball, color), 'setting a ball\'s colour');
+
   void setOption(int control, PxsUiOption option, double value) =>
       _check(_b.pxs_ui_set_option(_p, control, option.index, value), 'setting $option');
 
   void flash(int control) => _check(_b.pxs_ui_flash(_p, control), 'flashing');
 
   bool choose(int control, int index) => _check(_b.pxs_ui_choose(_p, control, index), 'choosing') > 0;
+
+  /// The colour a sheet is for, r, g, b: a swatch's, a picker's, or the selected one of a gradient.
+  List<double> color(int control) => using((arena) {
+    final out = arena<ffi.Double>(3);
+    _check(_b.pxs_ui_get_color(_p, control, out), 'reading a colour');
+    return [out[0], out[1], out[2]];
+  });
 
   bool chooseColor(int control, double r, double g, double b) =>
       _check(_b.pxs_ui_choose_color(_p, control, r, g, b), 'choosing a colour') > 0;

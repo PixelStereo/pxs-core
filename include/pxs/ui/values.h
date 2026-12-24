@@ -18,9 +18,11 @@ public:
     Style style = Style::Slab;
     bool vertical = false;
     bool showValue = false; // the number drawn on the fader: a tile too narrow for a header
+    bool spring = false;    // let go of, it goes back to its default: a pitch bend
 
     bool press(Point p, Modifiers m = {}) override;
     bool move(Point p, Modifiers m = {}) override;
+    bool release(Modifiers m = {}) override;
     bool doubleClick(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
     bool wheel(Point p, double steps, Modifiers m = {}) override;

@@ -119,6 +119,8 @@ public:
     // Where a value is typed (empty: the control takes no text), and what was typed there
     virtual Rect textRect() const { return {}; }
     virtual bool commitText(std::string_view) { return false; }
+    // What a text entry starts from: the number as it is shown, the words of a field
+    virtual std::string entryText();
 
 protected:
     virtual const std::string &captionText() const;
@@ -267,11 +269,14 @@ public:
     std::string label;
     Number x, y;
     double inset = 12; // between the edge and the ends of the travel
+    bool round = false;  // a disc: the point stays inside it
+    bool spring = false; // let go of, it goes back to its default: with round, a joystick
 
     Rect areaRect() const;
 
     bool press(Point p, Modifiers m = {}) override;
     bool move(Point p, Modifiers m = {}) override;
+    bool release(Modifiers m = {}) override;
     bool doubleClick(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
     void paint(const Theme &theme, DrawList &out) const override;
@@ -281,6 +286,7 @@ private:
     Rect dragRect() const override { return areaRect(); }
     void restore() override;
     void drag(Point p);
+    bool put(double tx, double ty); // travels
     double m_pressX = 0, m_pressY = 0;
 protected:
     const std::string &captionText() const override { return label; }

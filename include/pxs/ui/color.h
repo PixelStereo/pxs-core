@@ -3,6 +3,7 @@
 #include <pxs/ui/controls.h>
 
 #include <string>
+#include <vector>
 
 namespace pxs::ui {
 
@@ -68,6 +69,49 @@ private:
     void apply(Point p);
     Hsv m_hsv, m_before;
     bool m_onHue = false;
+};
+
+// Colours along a line. A press on an empty place adds one, a handle is dragged, dragged away it is taken off (two stay); a
+// double click asks the host for its colour, which answers with choose().
+class GradientEditor : public Control
+{
+public:
+    struct Stop {
+        double at = 0; // 0..1
+        Rgb color;
+        bool operator==(const Stop &) const = default;
+    };
+    static constexpr std::size_t kMax = 32;
+    static constexpr double kReach = 12, kAway = 44, kInset = 12;
+
+    std::string label;
+
+    const std::vector<Stop> &stops() const { return m_stops; }
+    void setStops(std::vector<Stop> stops); // from outside: sorted, 2 to kMax of them, else refused
+    int selected() const { return m_selected; }
+    Rgb colorAt(double at) const;
+    bool choose(Rgb c); // of the selected one
+    Rect stripRect() const;
+    Point handle(std::size_t i) const;
+
+    bool press(Point p, Modifiers m = {}) override;
+    bool move(Point p, Modifiers m = {}) override;
+    bool release(Modifiers m = {}) override;
+    bool doubleClick(Point p, Modifiers m = {}) override;
+    bool key(Key k, Modifiers m = {}) override; // left and right move, up and down choose another, Activate asks for its colour
+    void paint(const Theme &theme, DrawList &out) const override;
+
+private:
+    Cursor dragCursor() const override { return Cursor::Horizontal; }
+    Rect dragRect() const override { return body(label); }
+    void restore() override;
+    double travelAt(Point p) const;
+    int handleUnder(Point p) const;
+    void insert(Stop s); // in its place, selected
+    std::vector<Stop> m_stops{{0, {0, 0, 0}}, {1, {1, 1, 1}}}, m_before;
+    Stop m_hand;         // the one in the hand
+    bool m_away = false; // it is off the line
+    int m_selected = 0, m_beforeSelected = 0;
 };
 
 } // namespace pxs::ui

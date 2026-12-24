@@ -199,4 +199,191 @@ void ColorPicker::paint(const Theme &theme, DrawList &out) const
     if (focused) ring(out, l, square, kCorner);
 }
 
+// --- GradientEditor
+
+void GradientEditor::setStops(std::vector<Stop> stops)
+{
+    if (stops.size() < 2 || stops.size() > kMax) return;
+    for (Stop &s : stops) {
+        if (!std::isfinite(s.at) || !std::isfinite(s.color.r) || !std::isfinite(s.color.g) || !std::isfinite(s.color.b)) return;
+        s.at = std::clamp(s.at, 0., 1.);
+    }
+    cancel();
+    std::stable_sort(stops.begin(), stops.end(), [](const Stop &a, const Stop &b) { return a.at < b.at; });
+    m_stops = std::move(stops);
+    m_selected = std::clamp(m_selected, 0, static_cast<int>(m_stops.size()) - 1);
+}
+
+Rgb GradientEditor::colorAt(double at) const
+{
+    if (at <= m_stops.front().at) return m_stops.front().color;
+    for (std::size_t i = 1; i < m_stops.size(); ++i) {
+        const Stop &a = m_stops[i - 1], &b = m_stops[i];
+        if (at > b.at) continue;
+        const double t = b.at > a.at ? (at - a.at) / (b.at - a.at) : 1;
+        return {a.color.r + (b.color.r - a.color.r) * t, a.color.g + (b.color.g - a.color.g) * t, a.color.b + (b.color.b - a.color.b) * t};
+    }
+    return m_stops.back().color;
+}
+
+Rect GradientEditor::stripRect() const
+{
+    const Rect b = body(label);
+    return {b.x, b.y, b.w, std::max(0., b.h - 26)};
+}
+
+Point GradientEditor::handle(std::size_t i) const
+{
+    const Rect r = stripRect();
+    return {r.x + kInset + m_stops[i].at * std::max(0., r.w - 2 * kInset), r.bottom() + 14};
+}
+
+double GradientEditor::travelAt(Point p) const
+{
+    const Rect r = stripRect();
+    return std::clamp((p.x - r.x - kInset) / std::max(1., r.w - 2 * kInset), 0., 1.);
+}
+
+int GradientEditor::handleUnder(Point p) const
+{
+    int best = -1;
+    double nearest = kReach;
+    for (std::size_t i = 0; i < m_stops.size(); ++i) {
+        const double d = std::abs(handle(i).x - p.x);
+        if (d > nearest || (d == nearest && static_cast<int>(i) != m_selected)) continue;
+        nearest = d;
+        best = static_cast<int>(i);
+    }
+    return best;
+}
+
+void GradientEditor::insert(Stop s)
+{
+    const auto it = std::upper_bound(m_stops.begin(), m_stops.end(), s, [](const Stop &a, const Stop &b) { return a.at < b.at; });
+    const auto added = m_stops.insert(it, s); // before begin(): it may move them all
+    m_selected = static_cast<int>(added - m_stops.begin());
+}
+
+void GradientEditor::restore()
+{
+    m_stops = m_before;
+    m_selected = m_beforeSelected;
+    m_away = false;
+}
+
+bool GradientEditor::press(Point p, Modifiers m)
+{
+    if (isEditing() || !editable() || !body(label).contains(p)) return false;
+    const int under = handleUnder(p);
+    if (under < 0 && m_stops.size() >= kMax) return false;
+    m_before = m_stops;
+    m_beforeSelected = m_selected;
+    m_away = false;
+    begin(m.pointer);
+    haptic(Haptic::Tick);
+    if (under >= 0) {
+        m_selected = under;
+        m_hand = m_stops[static_cast<std::size_t>(under)];
+        return true;
+    }
+    m_hand = {travelAt(p), colorAt(travelAt(p))};
+    insert(m_hand);
+    update();
+    return true;
+}
+
+bool GradientEditor::move(Point p, Modifiers m)
+{
+    if (!movable(p, m.pointer)) return false;
+    const Rect b = body(label);
+    const bool away = (p.y < b.y - kAway || p.y > b.bottom() + kAway) && (m_away || m_stops.size() > 2);
+    const Stop next{travelAt(p), m_hand.color};
+    if (away == m_away && (away || next == m_hand)) return true;
+    if (!m_away) m_stops.erase(m_stops.begin() + m_selected);
+    if (away != m_away) haptic(Haptic::Bump);
+    m_away = away;
+    m_hand = next;
+    if (away)
+        m_selected = std::clamp(m_selected, 0, static_cast<int>(m_stops.size()) - 1);
+    else
+        insert(m_hand);
+    update();
+    return true;
+}
+
+bool GradientEditor::release(Modifiers m)
+{
+    if (!isEditing() || m.pointer != pointer()) return false;
+    m_away = false;
+    end();
+    return true;
+}
+
+bool GradientEditor::doubleClick(Point p, Modifiers)
+{
+    const int under = handleUnder(p);
+    if (isEditing() || !editable() || !body(label).contains(p) || under < 0) return false;
+    m_selected = under;
+    if (onRequest) onRequest(Request::ColorSheet);
+    return true;
+}
+
+bool GradientEditor::choose(Rgb c)
+{
+    Stop &s = m_stops[static_cast<std::size_t>(m_selected)];
+    if (isEditing() || !editable() || s.color == c) return false;
+    instant([&] {
+        s.color = c;
+        update();
+    });
+    return true;
+}
+
+bool GradientEditor::key(Key k, Modifiers m)
+{
+    if (k == Key::Escape) return cancel();
+    if (isEditing() || !editable()) return false;
+    const int last = static_cast<int>(m_stops.size()) - 1;
+    if (k == Key::Up || k == Key::Down) {
+        m_selected = std::clamp(m_selected + (k == Key::Up ? 1 : -1), 0, last);
+        return true;
+    }
+    if (k == Key::Activate) {
+        if (onRequest) onRequest(Request::ColorSheet);
+        return true;
+    }
+    if (k != Key::Left && k != Key::Right) return false;
+    instant([&] {
+        Stop s = m_stops[static_cast<std::size_t>(m_selected)];
+        const double at = std::clamp(s.at + (k == Key::Right ? 0.01 : -0.01) * m.speed(), 0., 1.);
+        if (at == s.at) return;
+        m_stops.erase(m_stops.begin() + m_selected);
+        s.at = at;
+        insert(s);
+        update();
+    });
+    return true;
+}
+
+void GradientEditor::paint(const Theme &theme, DrawList &out) const
+{
+    const Look l = look(theme, *this);
+    const Rect r = stripRect();
+    if (r.w < 2 * kInset + 8 || r.h < 8) return;
+    caption(out, l, m_bounds, label);
+    Paint line = Paint::linear({r.x + kInset, r.y}, {r.right() - kInset, r.y}, toColor(m_stops.front().color), toColor(m_stops.back().color));
+    for (const Stop &s : m_stops) line.stops.emplace_back(s.at, toColor(s.color));
+    const double radius = std::min(kCorner, r.h / 2);
+    out.fillRect(r, radius, line);
+    rim(out, l, *this, r, radius);
+    for (std::size_t i = 0; i < m_stops.size(); ++i) {
+        const Point h = handle(i);
+        const bool chosen = static_cast<int>(i) == m_selected && !m_away;
+        out.line({h.x, r.bottom() - 6}, {h.x, h.y}, 2, chosen ? l.accent : l.text.alpha(0.7));
+        if (chosen) out.fillCircle(h, 14, l.accent.alpha(0.3));
+        out.fillCircle(h, 9, chosen ? l.accent : l.text);
+        out.fillCircle(h, 7, toColor(m_stops[i].color));
+    }
+}
+
 } // namespace pxs::ui
