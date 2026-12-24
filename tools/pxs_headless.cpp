@@ -23,6 +23,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cmath>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>

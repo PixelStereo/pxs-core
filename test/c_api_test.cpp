@@ -4,6 +4,7 @@
 #include "check.h"
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <cstring>
 #include <string>
