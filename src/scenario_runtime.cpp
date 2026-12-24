@@ -52,6 +52,45 @@ void Drivers::add(Id id, const animation::Animation &animation)
     }
 }
 
+void Holds::control(Id timeline, const sequence::CueControl &control)
+{
+    if (control.controlled()) m_controls[timeline] = control;
+    else m_controls.erase(timeline);
+}
+
+const sequence::CueControl *Holds::controlOf(Id timeline) const
+{
+    const auto found = m_controls.find(timeline);
+    return found == m_controls.end() ? nullptr : &found->second;
+}
+
+std::optional<double> Holds::gain(Id timeline, double now) const
+{
+    const auto found = m_fades.find(timeline);
+    return found == m_fades.end() ? std::nullopt : std::optional(found->second.gain(now));
+}
+
+void Holds::wrote(const Address &address, Id timeline)
+{
+    const Key key{address.device, address.path};
+    if (timeline && (controlOf(timeline) || fading(timeline))) m_owners[key] = timeline;
+    else m_owners.erase(key);
+}
+
+void Holds::forget(Id timeline)
+{
+    m_controls.erase(timeline);
+    m_fades.erase(timeline);
+    std::erase_if(m_owners, [&](const auto &entry) { return entry.second == timeline; });
+}
+
+void Holds::clear()
+{
+    m_controls.clear();
+    m_fades.clear();
+    m_owners.clear();
+}
+
 std::string presetKey(const Address &address)
 {
     const bool rooted = !address.path.empty() && address.path.front() == '/';

@@ -62,6 +62,48 @@ void drivers()
     CHECK(!drivers.of({5, "/a"}, timelines) && !drivers.of({5, "/b"}, timelines));
 }
 
+void holds()
+{
+    Holds holds;
+    sequence::CueControl held;
+    held.holds[0] = 7;
+    held.release.mode = sequence::CueRelease::Mode::Fade;
+    held.release.seconds = 2;
+    holds.control(1, {}); // depends on nothing
+    CHECK(!holds.controlOf(1));
+    holds.control(1, held);
+    CHECK(holds.controlOf(1) && holds.lost([](const auto &) { return true; }).empty());
+    CHECK(holds.lost([](const auto &) { return false; }) == std::vector<Id>{1});
+    holds.wrote({5, "/a"}, 1);
+    holds.wrote({5, "/b"}, 1);
+    holds.wrote({5, "/c"}, 1);
+    holds.wrote({5, "/c"}, 2); // by a timeline no cue holds
+    holds.wrote({5, "/d"}, 1);
+    const auto read = [](const Address &a) { return a.path == "/d" ? std::nullopt : std::optional(a.path == "/a" ? 10.0 : 4.0); };
+    holds.fade(3, 0, read); // not held
+    holds.fade(1, 100, read);
+    CHECK(!holds.fading(3) && holds.fading(1) && !holds.controlOf(1) && holds.gain(1, 101) == 0.5 && !holds.gain(3, 101));
+    std::vector<std::pair<std::string, double>> written;
+    const auto write = [&](Id id, const Address &a, double value) {
+        written.emplace_back(a.path, value);
+        holds.wrote(a, id);
+    };
+    CHECK(holds.advance(101, write).empty() && written == decltype(written)({{"/a", 5}, {"/b", 2}}));
+    holds.wrote({5, "/b"}, 0); // taken over
+    written.clear();
+    CHECK(holds.advance(102, write) == std::vector<Id>{1} && written == decltype(written)({{"/a", 0}}));
+    holds.forget(1);
+    CHECK(!holds.fading(1) && holds.advance(103, write).empty());
+    // Who is written may stop everything
+    for (const Id id : {Id(1), Id(2)}) {
+        holds.control(id, held);
+        holds.wrote({5, "/" + std::to_string(id)}, id);
+        holds.fade(id, 0, [](const Address &) { return std::optional(1.0); });
+    }
+    int calls = 0;
+    CHECK(holds.advance(1, [&](Id, const Address &, double) { ++calls; holds.clear(); }).empty() && calls == 1);
+}
+
 void presets()
 {
     CHECK(presetKey({3, "/gain"}) == "/3/gain" && presetKey({kVariableHolder, "7"}) == "/" + std::to_string(kVariableHolder) + "/7");
@@ -86,6 +128,7 @@ int main()
 {
     variables();
     drivers();
+    holds();
     presets();
     return pxs_test::finish("scenario_runtime");
 }

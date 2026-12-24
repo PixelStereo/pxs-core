@@ -6,6 +6,8 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace pxs::core::scenario {
 
@@ -57,6 +59,63 @@ private:
     void add(Id id, const animation::Animation &animation);
     std::map<std::pair<Id, std::string>, Id> m_drivers;
     bool m_stale = true;
+};
+
+// The timelines a cue holds: what each depends on, the values it wrote last, and its fade to zero once it is let go. Another cue may take
+// any of these values over: the fade then leaves it alone
+class Holds
+{
+public:
+    void control(Id timeline, const sequence::CueControl &control); // the cue that plays it; one that depends on nothing: none
+    const sequence::CueControl *controlOf(Id timeline) const;       // null: none
+    template <class Permits> std::vector<Id> lost(Permits permits) const // those whose cue may not go on
+    {
+        std::vector<Id> ids;
+        for (const auto &[id, control] : m_controls)
+            if (!permits(control)) ids.push_back(id);
+        return ids;
+    }
+    // Lets it go: the values it wrote last go to zero, as its release says. `read`: a value now (an optional)
+    template <class Read> void fade(Id timeline, double now, Read read)
+    {
+        const auto *control = controlOf(timeline);
+        if (!control) return;
+        Fade fade{now, control->release, {}};
+        for (const auto &[key, owner] : m_owners)
+            if (owner == timeline)
+                if (const auto value = read(Address{key.first, key.second})) fade.values.emplace(key, *value);
+        m_controls.erase(timeline);
+        m_fades.insert_or_assign(timeline, std::move(fade));
+    }
+    bool fading(Id timeline) const { return m_fades.count(timeline) != 0; }
+    std::optional<double> gain(Id timeline, double now) const; // 1 to 0; none: it does not fade
+    // Writes the values of the fades (write(timeline, address, value)), which may change anything here. The timelines that are at zero
+    template <class Write> std::vector<Id> advance(double now, Write write)
+    {
+        std::vector<Id> ids, ended;
+        for (const auto &entry : m_fades) ids.push_back(entry.first);
+        for (const Id id : ids) {
+            const auto found = m_fades.find(id);
+            if (found == m_fades.end()) continue;
+            const Fade fade = found->second;
+            const bool done = fade.advance(now, [&](const Key &key, double value) {
+                const auto owner = m_owners.find(key);
+                if (owner != m_owners.end() && owner->second == id) write(id, Address{key.first, key.second}, value);
+            });
+            if (done) ended.push_back(id);
+        }
+        return ended;
+    }
+    void wrote(const Address &address, Id timeline); // the last to write there; 0, or one that no cue holds: nobody's
+    void forget(Id timeline);                        // it stopped, or went
+    void clear();
+
+private:
+    using Key = std::pair<Id, std::string>;
+    using Fade = sequence::ReleaseFade<Key>;
+    std::map<Id, sequence::CueControl> m_controls;
+    std::map<Id, Fade> m_fades;
+    std::map<Key, Id> m_owners;
 };
 
 // The address of an entry in a preset's times, delays and curves: "/<device>/<path>"
