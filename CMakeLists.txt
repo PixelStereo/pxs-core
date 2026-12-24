@@ -204,6 +204,11 @@ target_include_directories(pxs_core_sequence PRIVATE src)
 target_link_libraries(pxs_core_sequence PUBLIC pxs-core::feed pxs-core::timeline pxs-core::show_control)
 
 pxs_core_module(scenario SOURCES src/scenario.cpp HEADERS include/pxs/core/scenario/scenario.h)
+# A show as it is saved: its timelines, its cues, its rules
+pxs_core_module(scenario_document SOURCES src/scenario_document.cpp HEADERS include/pxs/core/scenario/document.h)
+target_include_directories(pxs_core_scenario_document SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_include_directories(pxs_core_scenario_document PRIVATE src)
+target_link_libraries(pxs_core_scenario_document PUBLIC pxs-core::scenario pxs-core::animation pxs-core::sequence pxs-core::show_control)
 
 # Physics: a control's numbers moved by the hand (Interpolate, Mass-Spring), frame by frame
 pxs_core_module(physics
