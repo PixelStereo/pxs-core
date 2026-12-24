@@ -2,7 +2,26 @@
 
 #include "../json_bounded.h"
 
+#include <pxs/core/oscquery/client.h>
+
 #include <nlohmann/json.hpp>
+
+namespace {
+
+int writePacket(const oscquery::RemoteNode &node, const char *valuesJson, std::uint8_t **out, std::size_t *size)
+{
+    const auto values = oscquery::valuesFromJson(valuesJson);
+    if (!values) return PXS_ERR_MALFORMED;
+    const auto write = oscquery::planWrite(node, *values);
+    if (!write) return PXS_ERR_REFUSED;
+    const core::osc::Bytes bytes = core::osc::encode(write->message);
+    *out = duplicate(bytes);
+    if (!*out) return PXS_ERR_INTERNAL;
+    *size = bytes.size();
+    return PXS_OK;
+}
+
+} // namespace
 
 extern "C" {
 
@@ -292,6 +311,27 @@ int pxs_remote_set_value(pxs_remote *r, const char *path, const char *value_json
     PXS_TRY(PXS_ERR_INTERNAL, {
         if (!r->tree.find(path)) return PXS_ERR_NOT_FOUND;
         return r->tree.setValueJson(path, value_json) ? PXS_OK : PXS_ERR_MALFORMED;
+    })
+}
+
+int pxs_remote_write(const pxs_remote *r, const char *path, const char *values_json, std::uint8_t **out, std::size_t *size)
+{
+    if (!r || !path || !values_json || !out || !size) return PXS_ERR_ARGUMENT;
+    PXS_TRY(PXS_ERR_INTERNAL, {
+        const oscquery::RemoteNode *node = r->tree.find(path);
+        return node ? writePacket(*node, values_json, out, size) : PXS_ERR_NOT_FOUND;
+    })
+}
+
+int pxs_oscquery_write(const char *path, const char *type, const char *values_json, std::uint8_t **out, std::size_t *size)
+{
+    if (!path || !type || !*type || !values_json || !out || !size) return PXS_ERR_ARGUMENT;
+    PXS_TRY(PXS_ERR_INTERNAL, {
+        oscquery::RemoteNode node;
+        node.path = path;
+        node.type = type;
+        node.access = 3;
+        return writePacket(node, values_json, out, size);
     })
 }
 

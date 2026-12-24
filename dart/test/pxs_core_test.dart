@@ -274,6 +274,20 @@ void main() {
       tree.dispose();
     });
 
+    test('a write is the OSC message the node takes', () {
+      final tree = PxsRemoteTree()..load(device);
+      String said(Uint8List? packet) => packet == null ? 'refused' : Osc.decode(packet).single.toString();
+      expect(said(tree.packetFor('/color/tint', [1])), 'OscMessage(/color/tint, f, [1.0])');
+      expect(said(tree.packetFor('/color/tint/enable', [0])), 'OscMessage(/color/tint/enable, F, [false])');
+      expect(said(tree.packetFor('/go', [])), 'OscMessage(/go, N, [null])');
+      expect(tree.packetFor('/color/tint', [1, 2]), isNull);
+      expect(tree.packetFor('/color/tint', [double.nan]), isNull);
+      expect(tree.packetFor('/nothing', [1]), isNull);
+      expect(said(PxsRemoteTree.packetOf('/a', 'is', [2.6, 'x'])), 'OscMessage(/a, is, [3, x])');
+      expect(PxsRemoteTree.packetOf('/a', '', []), isNull);
+      tree.dispose();
+    });
+
     test('values are followed, and the signature is of what the tree is made of', () {
       final tree = PxsRemoteTree()..load(device);
       final before = tree.signature();

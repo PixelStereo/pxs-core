@@ -299,13 +299,19 @@ std::optional<ValueList> valueAnswer(const std::string &json)
     return list;
 }
 
-bool RemoteTree::setValueJson(const std::string &path, const std::string &valueJson)
+std::optional<ValueList> valuesFromJson(const std::string &json)
 {
-    const Json v = jsonbound::parseBounded(valueJson);
-    if (!v.is_array()) return false;
+    const Json v = jsonbound::parseBounded(json);
+    if (!v.is_array()) return std::nullopt;
     ValueList list;
     flatten(v, list);
-    return setValue(path, std::move(list));
+    return list;
+}
+
+bool RemoteTree::setValueJson(const std::string &path, const std::string &valueJson)
+{
+    auto list = valuesFromJson(valueJson);
+    return list && setValue(path, std::move(*list));
 }
 
 std::string RemoteTree::signature() const

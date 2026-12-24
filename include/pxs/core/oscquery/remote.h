@@ -51,6 +51,9 @@ struct RemoteNode {
     bool toParamInfo(tree::ParamInfo *out) const;
 };
 
+// The values of a JSON array, one per argument; nothing: not an array
+std::optional<ValueList> valuesFromJson(const std::string &json);
+
 class RemoteTree {
 public:
     // Replaces everything with a device's answer to GET / (JSON text); false when it is not a node

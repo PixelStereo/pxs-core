@@ -178,6 +178,12 @@ PXS_API int pxs_remote_load(pxs_remote *remote, const char *json);
 PXS_API void pxs_remote_clear(pxs_remote *remote);
 /* A value the device told (LISTEN, ?VALUE): `value_json` is the JSON array, one entry per argument. PXS_OK, PXS_ERR_NOT_FOUND or PXS_ERR_MALFORMED. */
 PXS_API int pxs_remote_set_value(pxs_remote *remote, const char *path, const char *value_json);
+/* The OSC packet that writes `values_json` (a JSON array, one entry per argument) to a node: each argument as the node's type tags say, none for a
+ * momentary action. The bytes are the library's (pxs_free). PXS_OK; PXS_ERR_NOT_FOUND; PXS_ERR_MALFORMED: not an array; PXS_ERR_REFUSED: the node
+ * is not written, or takes another number of values. The tree is not changed: once sent, pxs_remote_set_value says what the node holds. */
+PXS_API int pxs_remote_write(const pxs_remote *remote, const char *path, const char *values_json, uint8_t **out, size_t *size);
+/* The same for a device that has no tree to read: the address and its OSC type tags are given. */
+PXS_API int pxs_oscquery_write(const char *path, const char *type, const char *values_json, uint8_t **out, size_t *size);
 /* One node as JSON (free it): path, name, type (OSC type tags), access, kind ("action", "signal" or ""), description, hasValue, container,
  * children (their names), value and default (arrays), and for a node of one argument "param": type (float, int, bool, choice, text, trigger),
  * label, access, min, max, lo, hi, step, unbounded, signal, action, unit, extendedType, choices, default. NULL when there is no such node. */
