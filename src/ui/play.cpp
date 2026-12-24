@@ -708,7 +708,7 @@ void Piano::paint(const Theme &theme, DrawList &out) const
             const Color down = l.accent.mix(rest, 0.45 * (1 - v));
             const Rect face = dark ? r : Rect{r.x + 0.5, r.y, r.w - 1, r.h};
             out.fillRect(face, radius, v > 0 ? Paint(down) : Paint::linear({r.x, r.y}, {r.x, r.bottom()}, rest.mix(kWhite, dark ? 0.18 : 0), rest));
-            if (dark) out.strokeRect(face.inset(0.5), radius, 1, t.shadow.alpha(0.8));
+            out.strokeRect(face.inset(0.5), radius, 1, dark ? t.shadow.alpha(0.8) : ebony.alpha(0.3));
             if (((note % 12) + 12) % 12 == 0 && r.w >= 14) // middle C, note 60, is C4
                 out.text({r.x, r.bottom() - 17, r.w, 14}, "C" + std::to_string(note / 12 - 1), 9, ebony.alpha(0.65));
             if (focused && i == current()) out.strokeRect(face.inset(1.5), radius, 2, l.accent);
