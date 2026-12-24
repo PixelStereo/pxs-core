@@ -459,7 +459,8 @@ typedef enum {
     PXS_UI_FIRST_NOTE,   /* piano: the MIDI note of its first key */
     PXS_UI_KEYS,         /* piano: how many */
     PXS_UI_VELOCITY,     /* pads, piano: the level says where the key was struck */
-    PXS_UI_MIN_SPAN      /* range slider: its two numbers stay that far apart */
+    PXS_UI_MIN_SPAN,     /* range slider: its two numbers stay that far apart */
+    PXS_UI_FOLLOW        /* points pad: a ball in a hand is where it is set, not under the finger (a physics brings it there) */
 } pxs_ui_option;
 
 typedef struct pxs_ui_range {

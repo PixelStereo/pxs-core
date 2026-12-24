@@ -538,7 +538,7 @@ int pxs_ui_set_accent(pxs_ui *u, int control, uint32_t value)
 int pxs_ui_set_ball_color(pxs_ui *u, int control, size_t ball, uint32_t value)
 {
     PXS_UI_CONTROL(PXS_ERR_NOT_FOUND);
-    auto *pad = dynamic_cast<ui::PointsPad *>(e->control.get());
+    auto *pad = as<ui::PointsPad>(*e);
     if (!pad || ball >= pad->balls.size()) return PXS_ERR_ARGUMENT;
     if (value)
         pad->balls[ball].color = color(value);
@@ -613,6 +613,10 @@ int pxs_ui_set_option(pxs_ui *u, int control, int option, double value)
     case PXS_UI_SPRING:
         if (fader) fader->spring = on;
         else if (xy) xy->spring = on;
+        else return PXS_ERR_REFUSED;
+        break;
+    case PXS_UI_FOLLOW:
+        if (auto *pad = as<ui::PointsPad>(*e)) pad->follow = on;
         else return PXS_ERR_REFUSED;
         break;
     case PXS_UI_ROUND:

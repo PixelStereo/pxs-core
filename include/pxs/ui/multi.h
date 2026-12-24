@@ -29,11 +29,12 @@ public:
     std::string label;
     std::vector<Ball> balls;
     std::function<void(std::size_t)> onBallUp; // a finger let go of that ball
+    bool follow = false; // a ball in a hand is where it is set, not under the finger: a physics brings it there
 
     std::size_t changed() const { return m_changed; } // the ball the last Update is about
     bool held(std::size_t ball) const;
     Point at(std::size_t ball) const;                 // where it is drawn
-    void set(std::size_t ball, double x, double y);   // from outside: a ball in a hand stays with the hand
+    void set(std::size_t ball, double x, double y);   // from outside: a ball in a hand stays with the hand, unless `follow`
 
     bool press(Point p, Modifiers m = {}) override;
     bool move(Point p, Modifiers m = {}) override;

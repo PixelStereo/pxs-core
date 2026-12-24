@@ -866,6 +866,24 @@ void testGradient()
 
 } // namespace
 
+// A ball that a physics brings to the hand is drawn where it is; a lost pointer puts it back
+void aBallThatFollows()
+{
+    PointsPad p;
+    p.setBounds({0, 0, 200, 200});
+    p.balls.resize(1);
+    p.set(0, 0.5, 0.5);
+    CHECK(p.press({20, 20}));
+    const double hand = p.balls[0].x;
+    p.set(0, 0.4, 0.6);
+    CHECK_EQ(p.balls[0].x, hand); // the hand's
+    p.follow = true;
+    p.set(0, 0.4, 0.6);
+    CHECK(p.balls[0].x == 0.4 && p.balls[0].y == 0.6);
+    p.cancel();
+    CHECK(p.balls[0].x == 0.5 && p.balls[0].y == 0.5);
+}
+
 int main()
 {
     FadeProgress progress;
@@ -899,5 +917,6 @@ int main()
     testKeys();
     testTempoAndHold();
     testGradient();
+    aBallThatFollows();
     return pxs_test::finish("ui_widgets");
 }

@@ -831,7 +831,7 @@ void testEveryWidget()
     }
     CHECK_EQ(pxs_ui_add(u, PXS_UI_GRADIENT + 1), PXS_ERR_ARGUMENT);
     // every option on every control: taken or refused, and all of them still draw and give back the values they show
-    for (int option = PXS_UI_VERTICAL; option <= PXS_UI_MIN_SPAN; ++option) {
+    for (int option = PXS_UI_VERTICAL; option <= PXS_UI_FOLLOW; ++option) {
         int taken = 0;
         for (const int c : all) taken += pxs_ui_set_option(u, c, option, 3) == PXS_OK ? 1 : 0;
         CHECK(taken > 0);

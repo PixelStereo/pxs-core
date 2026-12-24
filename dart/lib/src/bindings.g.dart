@@ -3926,7 +3926,10 @@ enum pxs_ui_option {
   PXS_UI_VELOCITY(21),
 
   /// range slider: its two numbers stay that far apart
-  PXS_UI_MIN_SPAN(22);
+  PXS_UI_MIN_SPAN(22),
+
+  /// points pad: a ball in a hand is where it is set, not under the finger (a physics brings it there)
+  PXS_UI_FOLLOW(23);
 
   final int value;
   const pxs_ui_option(this.value);
@@ -3955,6 +3958,7 @@ enum pxs_ui_option {
     20 => PXS_UI_KEYS,
     21 => PXS_UI_VELOCITY,
     22 => PXS_UI_MIN_SPAN,
+    23 => PXS_UI_FOLLOW,
     _ => throw ArgumentError('Unknown value for pxs_ui_option: $value'),
   };
 }
