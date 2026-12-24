@@ -102,7 +102,7 @@ void originsAreChecked()
     // A name that only begins like a loopback address is another machine's
     CHECK(!originAllowed("http://127.evil.com") && !originAllowed("http://127.0.0.1.evil.com:8000"));
     CHECK(!originAllowed("http://127.0.0") && !originAllowed("http://127.0.0.1.") && !originAllowed("http://127.0.0.256"));
-    CHECK(!originAllowed("http://127.0.0.0001") && !originAllowed("http://127..0.1") && !originAllowed("http://127.0.0.1a"));
+    CHECK(!originAllowed("http://127.0.0.0001") && !originAllowed("http://127.0.0.01") && !originAllowed("http://127..0.1") && !originAllowed("http://127.0.0.1a"));
     CHECK(!originAllowed("null") && !originAllowed("http://example.com") && !originAllowed("http://") && !originAllowed("not a url"));
     CHECK(!originAllowed("http://192.168.1.20")); // another machine, unless it is this one
     CHECK(originAllowed("http://192.168.1.20:8000", {"192.168.1.20"}) && originAllowed("http://FE80::1", {}) == false);

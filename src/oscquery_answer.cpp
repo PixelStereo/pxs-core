@@ -7,18 +7,7 @@
 
 namespace pxs::core::oscquery {
 using namespace tree;
-namespace {
-
 using Json = nlohmann::json;
-
-std::string upperAscii(std::string s)
-{
-    for (char &c : s)
-        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    return s;
-}
-
-} // namespace
 
 Target splitTarget(std::string_view target)
 {
@@ -30,7 +19,7 @@ Target splitTarget(std::string_view target)
         query = target.substr(q + 1);
     }
     t.path = detail::percentDecode(path);
-    t.query = upperAscii(detail::percentDecode(query));
+    t.query = detail::asciiUpper(detail::percentDecode(query));
     if (t.path.find('\0') != std::string::npos || t.query.find('\0') != std::string::npos) t.ok = false;
     if (t.path.empty()) t.path = "/";
     return t;

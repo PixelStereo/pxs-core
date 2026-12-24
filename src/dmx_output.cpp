@@ -1,6 +1,7 @@
 #include <pxs/core/dmx/output.h>
 
 #include "json_bounded.h"
+#include "detail/text.h"
 #include "json_read.h"
 
 #include <nlohmann/json.hpp>
@@ -11,27 +12,6 @@
 namespace pxs::core::dmx {
 
 using Json = nlohmann::json;
-
-namespace {
-
-bool isIpv4(const std::string &text)
-{
-    int parts = 0;
-    std::size_t at = 0;
-    while (parts < 4) {
-        const std::size_t from = at;
-        int n = 0;
-        while (at < text.size() && at - from < 3 && text[at] >= '0' && text[at] <= '9') n = n * 10 + (text[at++] - '0');
-        if (at == from || n > 255 || (at - from > 1 && text[from] == '0')) return false;
-        ++parts;
-        if (parts == 4) break;
-        if (at >= text.size() || text[at] != '.') return false;
-        ++at;
-    }
-    return at == text.size();
-}
-
-} // namespace
 
 std::optional<int> Output::wireUniverse(int universe) const
 {
@@ -44,12 +24,12 @@ std::string Output::validate() const
     if (!(rate >= 1 && rate <= maxRate())) return "The rate is 1 to " + std::to_string(int(maxRate())) + " frames a second";
     if (priority < 0 || priority > 200) return "The sACN priority is 0 to 200";
     if (port < 0 || port > 65535) return "The port is 0 to 65535";
-    if (!interfaceAddress.empty() && !isIpv4(interfaceAddress)) return "The network card is an IPv4 address";
+    if (!interfaceAddress.empty() && !detail::isIpv4(interfaceAddress)) return "The network card is an IPv4 address";
     if (delivery == Delivery::Unicast) {
         if (destinations.empty()) return "Unicast needs at least one IPv4 address";
         if (destinations.size() > kMaxDestinations) return "Too many addresses";
         for (const auto &d : destinations)
-            if (!isIpv4(d)) return "Not an IPv4 address: " + d;
+            if (!detail::isIpv4(d)) return "Not an IPv4 address: " + d;
     }
     return {};
 }
