@@ -37,7 +37,7 @@ public:
         bool ipv6 = true;             // on every card: IPv6 too, on the same port, when this machine has it. False: IPv4 alone
         bool shared = false;          // other programs may listen on the port too (the DMX ports); else it is ours alone
         bool arrival = false;         // arrivedOn() says the card of each datagram (IPv4)
-        std::string groupInterface;   // opened on every card: the one its IPv4 groups are joined on; empty: the system's choice
+        std::string groupInterface{}; // opened on every card: the one its IPv4 groups are joined on; empty: the system's choice
         int receiveBuffer = 0;        // bytes the system keeps for it; 0: its choice
         bool broadcast = false;       // may send to a broadcast address
         int multicastTtl = 1;         // how many networks a multicast crosses (1: this one)
