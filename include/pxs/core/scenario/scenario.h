@@ -24,7 +24,7 @@ struct Address {
 class CaptureScope {
 public:
     enum class Mode { Empty, Full, Custom };
-    struct Entry { Address target; double value; };
+    struct Entry { Address target; double value = 0; };
     struct Result { std::vector<Entry> entries; std::vector<Address> missing; };
     Mode mode = Mode::Custom;
     void select(const Address &address, bool included);
@@ -52,6 +52,26 @@ struct Rule {
     Retrigger retrigger = Retrigger::Ignore;
     Edge edge = Edge::Rising;
     bool operator==(const Rule &) const = default;
+};
+
+// Whether the rules lead back to where they start: relays from address to address, or timelines launched by each other's end. Only
+// automatic links count: a gate or a cooldown does not guarantee that it ends
+bool hasFeedback(std::span<const Rule> rules);
+
+// How a variable reads its source: an input range mapped onto an output range, and a response time
+struct Reading {
+    static constexpr int kMaxSmoothing = 60000;
+    bool mapping = false, clamp = true;
+    double inputLow = 0, inputHigh = 1, outputLow = 0, outputHigh = 1;
+    int smoothing = 0; // response time in milliseconds; 0: at once
+    bool operator==(const Reading &) const = default;
+    bool valid() const { return (!mapping || inputLow != inputHigh) && smoothing >= 0 && smoothing <= kMaxSmoothing; }
+    // The same value from the same input, whatever the time it takes
+    bool sameMapping(const Reading &other) const;
+    // What an input reads as; none: not a number
+    std::optional<double> read(double value) const;
+    // Where `last` is on its way to `goal`, `seconds` later. Exactly the goal once it is there
+    double approach(double last, double goal, double seconds) const;
 };
 
 struct Decision {
@@ -99,9 +119,9 @@ private:
 };
 
 struct Sample {
-    Time offset;
+    Time offset = 0;
     Address source;
-    double value;
+    double value = 0;
 };
 
 // Capture order is retained for simultaneous samples. The caller supplies the clock.

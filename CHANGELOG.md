@@ -20,6 +20,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
 - `PresetLibrary::fromJson` reads every preset and scope: past 10,000 presets it dropped the others without a word, and the next save lost them.
+- `scenario/runtime.h`: the variables on their way and the heartbeat of their sources (`VariableInputs`), the timeline that drives an address (`Drivers`), the cues that hold a timeline and their release (`Holds`), how a preset's entries fade (`presetRamp`). They were pxs-qt's.
+- `scenario::Document`: a show as it is saved (timelines, cues, rules, variables, presets, recorded inputs), read whole or refused. It was pxs-qt's; the format is the same.
+- `scenario::hasFeedback` (rules that lead back to where they start) and `scenario::Reading` (how a variable reads its source: mapping, response time). They were pxs-qt's.
 - `device::patching::announced` and `nameByServer`: what a device the network announces becomes in the registry.
 - `net::DmxReceiver`: Art-Net and sACN heard on one network card (the levels, the Sync packets and their groups, the timecode). It was pxs-qt's. `net::UdpSocket` says the card a datagram came by (`arrivedOn`), joins its groups on a card while it listens on all (`groupInterface`), and sizes what it receives (`receiveBuffer`).
 - `device::MidiPorts` (`pxs-core::device_midi`): the MIDI ports of the devices, opened, listened to, and taken back when a controller returns. It was pxs-qt's.

@@ -204,6 +204,13 @@ target_include_directories(pxs_core_sequence PRIVATE src)
 target_link_libraries(pxs_core_sequence PUBLIC pxs-core::feed pxs-core::timeline pxs-core::show_control)
 
 pxs_core_module(scenario SOURCES src/scenario.cpp HEADERS include/pxs/core/scenario/scenario.h)
+# A show as it is saved: its timelines, its cues, its rules
+pxs_core_module(scenario_document SOURCES src/scenario_document.cpp HEADERS include/pxs/core/scenario/document.h)
+target_include_directories(pxs_core_scenario_document SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_include_directories(pxs_core_scenario_document PRIVATE src)
+target_link_libraries(pxs_core_scenario_document PUBLIC pxs-core::scenario pxs-core::animation pxs-core::sequence pxs-core::show_control)
+pxs_core_module(scenario_runtime SOURCES src/scenario_runtime.cpp HEADERS include/pxs/core/scenario/runtime.h)
+target_link_libraries(pxs_core_scenario_runtime PUBLIC pxs-core::scenario_document)
 
 # Physics: a control's numbers moved by the hand (Interpolate, Mass-Spring), frame by frame
 pxs_core_module(physics
@@ -390,7 +397,7 @@ if(PXS_CORE_INSTALL)
     if(TARGET pxs_core_rtmidi AND TARGET pxs_core_midi_ports)
         install(TARGETS pxs_core_rtmidi EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     endif()
-    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_tree_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_physics pxs_core_signal pxs_core_device pxs_core_device_midi pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
+    install(TARGETS pxs_core_osc pxs_core_dmx pxs_core_websocket pxs_core_midi pxs_core_midi_ports pxs_core_controls pxs_core_timeline pxs_core_filter pxs_core_interaction pxs_core_tree_interaction pxs_core_animation pxs_core_sequence pxs_core_scenario pxs_core_scenario_document pxs_core_scenario_runtime pxs_core_physics pxs_core_signal pxs_core_device pxs_core_device_midi pxs_core_feed pxs_core_mdns pxs_core_oscquery pxs_core_timecode pxs_core_value pxs_core_tree_model pxs_core_tree_osc pxs_core_show_control pxs_core_tree pxs_core_c EXPORT pxs-core-targets
             ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     if(TARGET pxs_core_ui)
         install(TARGETS pxs_core_ui EXPORT pxs-core-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})

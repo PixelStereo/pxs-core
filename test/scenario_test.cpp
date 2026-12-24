@@ -6,6 +6,62 @@
 namespace {
 using namespace pxs::core::scenario;
 
+bool feedback()
+{
+    const auto relay = [](Id from, Id to) {
+        Rule r;
+        r.source = {from, "/a"};
+        r.target = {to, "/a"};
+        return r;
+    };
+    const auto after = [](Id completed, Id timeline) {
+        Rule r;
+        r.completed = completed;
+        r.timeline = timeline;
+        return r;
+    };
+    const auto loops = [](std::vector<Rule> rules) { return hasFeedback(rules); };
+    auto launch = relay(2, 1); // launches a timeline: not a relay, whatever its target
+    launch.timeline = 9;
+    return !loops({}) && !loops({relay(1, 2), relay(2, 3), relay(1, 3)}) && loops({relay(1, 1)})
+        && loops({relay(1, 2), relay(2, 3), relay(3, 1)}) && !loops({relay(1, 2), launch})
+        && !loops({after(1, 2), after(2, 3)}) && loops({after(1, 2), after(2, 1)}) && loops({after(4, 4)});
+}
+
+bool readings()
+{
+    Reading r;
+    if (r.read(7) != 7 || r.read(std::numeric_limits<double>::quiet_NaN()) || !r.valid()) return false;
+    r.mapping = true;
+    r.inputLow = 10;
+    r.inputHigh = 20;
+    r.outputLow = 100; // backwards
+    r.outputHigh = 0;
+    if (r.read(10) != 100 || r.read(15) != 50 || r.read(30) != 0) return false;
+    r.clamp = false;
+    if (r.read(30) != -100) return false;
+    Reading other = r;
+    other.smoothing = 500;
+    if (!r.sameMapping(other) || r == other || !other.valid()) return false;
+    other.outputHigh = 1;
+    if (r.sameMapping(other)) return false;
+    // At once without a response time; else closer at each step, then there
+    if (r.approach(0, 1, 0.001) != 1) return false;
+    r.smoothing = 100;
+    double at = 0;
+    for (int i = 0; i < 5; ++i) {
+        const double next = r.approach(at, 1, 0.02);
+        if (next <= at || next >= 1) return false;
+        at = next;
+    }
+    if (r.approach(at, 1, 10) != 1 || r.approach(at, 1, 0) != at) return false;
+    r.smoothing = Reading::kMaxSmoothing + 1;
+    if (r.valid()) return false;
+    r.smoothing = 0;
+    r.inputHigh = r.inputLow;
+    return !r.valid();
+}
+
 bool captureScopes()
 {
     const Address a{1, "/gain"}, b{2, "/gain"}, missing{3, "/gain"};
@@ -91,6 +147,8 @@ bool launchMatrix()
 
 int main()
 {
+    if (!feedback()) return 20;
+    if (!readings()) return 21;
     if (!captureScopes()) return 12;
     if (!launchMatrix()) return 11;
     Graph graph;
