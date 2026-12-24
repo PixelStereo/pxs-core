@@ -75,11 +75,43 @@ void RangeKnob::paint(const Theme &theme, DrawList &out) const
     }
 }
 
+void Slider::paintBar(const Look &l, DrawList &out) const
+{
+    constexpr double corner = 3;
+    const Rect b = m_bounds;
+    if (b.w < 2 * corner || b.h < 2 * corner) return;
+    const Theme &t = l.theme;
+    const auto xOf = [&](double v) { return b.x + value.toTravel(v) * b.w; };
+    const double xv = xOf(value.value());
+    if (gradient.empty()) {
+        const double x0 = xOf(origin);
+        out.fillRect(b, corner, t.dark);
+        out.pushClip(b, corner);
+        out.fillRect({std::min(x0, xv), b.y, std::abs(xv - x0), b.h}, 0, l.accent.alpha(0.82));
+        out.popClip();
+    } else {
+        const double strength = enabled ? 1 : 0.4;
+        Paint scale = Paint::linear({b.x, b.y}, {b.right(), b.y}, gradient.front().second.alpha(strength), gradient.back().second.alpha(strength));
+        for (const auto &[at, colour] : gradient) scale.stops.emplace_back(at, colour.alpha(strength));
+        out.fillRect(b, corner, std::move(scale));
+    }
+    for (int i = 1; i < ticks; ++i) {
+        const double x = b.x + b.w * i / ticks;
+        out.line({x, b.y + 3}, {x, b.bottom() - 3}, 1, kWhite.alpha(0.15));
+    }
+    if (!gradient.empty()) {
+        out.line({xv, b.y + 2}, {xv, b.bottom() - 2}, 3, t.shadow);
+        out.line({xv, b.y + 2}, {xv, b.bottom() - 2}, 1.4, t.text);
+    }
+    out.strokeRect(b.inset(0.5), corner, 1, focused ? l.accent.alpha(0.55) : t.shadow.alpha(0.35));
+}
+
 void Slider::paint(const Theme &theme, DrawList &out) const
 {
     const Look l = look(theme, *this);
     const Theme &t = l.theme;
     const Rect tr = trackRect();
+    if (style == Style::Bar) return paintBar(l, out);
     const double r = tr.h / 2;
     if (tr.w < tr.h) return;
 

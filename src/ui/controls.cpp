@@ -177,9 +177,22 @@ void Number::setRange(double min, double max)
     if (!std::isfinite(max) || max <= min) max = min + 1;
     range.min = min;
     range.max = max;
+    m_limits.reset();
     defaultValue = std::clamp(defaultValue, min, max);
     m_value = std::clamp(m_value, min, max);
     if (step > 0) decimals = std::max(decimals, decimalsOf(min)); // the grid starts at min: it may need more decimals
+}
+
+void Number::setLimits(double lowest, double highest)
+{
+    if (!std::isfinite(lowest) || !std::isfinite(highest)) return;
+    m_limits.emplace(lowest, std::max(lowest, highest));
+    m_value = limited(m_value);
+}
+
+double Number::limited(double v) const
+{
+    return m_limits ? std::clamp(v, m_limits->first, m_limits->second) : std::clamp(v, range.min, range.max);
 }
 
 void Number::setStep(double s)
@@ -193,15 +206,15 @@ double Number::value() const
 {
     if (binding.get) {
         const double v = binding.get();
-        return std::isfinite(v) ? std::clamp(v, range.min, range.max) : range.min;
+        return std::isfinite(v) ? limited(v) : range.min;
     }
-    return std::clamp(m_value, range.min, range.max);
+    return limited(m_value);
 }
 
 void Number::setValue(double v)
 {
     if (!std::isfinite(v)) return;
-    v = std::clamp(v, range.min, range.max);
+    v = limited(v);
     if (binding.set)
         binding.set(v);
     else
@@ -216,7 +229,7 @@ bool Number::edit(double v)
     // on a step, only the noise of the arithmetic is rounded away: the decimals shown must not move a value off its grid
     const double q = std::pow(10., whole ? 0 : stepped ? 12 : std::clamp(decimals, 0, 12));
     if (rounded || whole) v = std::round(v * q) / q;
-    v = std::clamp(v, range.min, range.max);
+    v = limited(v);
     if (v == value()) return false;
     setValue(v);
     return true;
@@ -392,14 +405,18 @@ void RangeKnob::restore()
 // A narrow slider keeps most of its width for the bar
 double Slider::readoutRoom() const { return std::clamp(readoutWidth, 0., std::max(0., m_bounds.w * 0.4)); }
 
+double Slider::inset() const { return style == Style::Bar ? 0 : trackRect().h / 2; } // the handle stays inside the bar
+
 Rect Slider::trackRect() const
 {
+    if (style == Style::Bar) return m_bounds;
     // centred under the caption
     return {m_bounds.x, m_bounds.y + std::max(0., 20 + (m_bounds.h - 36) / 2 - 2), std::max(0., m_bounds.w - readoutRoom() - 8), 16};
 }
 
 Rect Slider::readoutRect() const
 {
+    if (style == Style::Bar) return {};
     const Rect t = trackRect();
     return {m_bounds.right() - readoutRoom(), t.y - 2, readoutRoom(), 20};
 }
@@ -407,8 +424,7 @@ Rect Slider::readoutRect() const
 double Slider::valueAt(double x) const
 {
     const Rect t = trackRect();
-    const double knob = t.h / 2; // the handle stays inside the bar
-    return value.fromTravel((x - t.x - knob) / std::max(1., t.w - 2 * knob));
+    return value.fromTravel((x - t.x - inset()) / std::max(1., t.w - 2 * inset()));
 }
 
 bool Slider::wheel(Point p, double steps, Modifiers m) { return m_bounds.contains(p) && wheelKeys(steps, m); }

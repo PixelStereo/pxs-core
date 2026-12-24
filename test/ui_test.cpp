@@ -450,6 +450,51 @@ void testArrowsOnACoarseStep()
 
 } // namespace
 
+// A bar over the whole bounds: its ends are the range's, and past them the number is only typed
+void testBar()
+{
+    Slider s;
+    s.style = Slider::Style::Bar;
+    s.label = "not drawn, and no row to click";
+    s.value.setRange(0, 100);
+    s.value.setLimits(-50, 400);
+    s.value.decimals = 1;
+    s.setBounds({10, 0, 200, 18});
+    CHECK(s.trackRect().w == 200 && s.captionRect().w == 0 && s.textRect().w == 0);
+    CHECK(s.press({10, 9}));
+    CHECK_EQ(s.value.value(), 0.);
+    CHECK(s.move({110, 9}));
+    CHECK_EQ(s.value.value(), 50.);
+    s.move({900, 9});
+    CHECK_EQ(s.value.value(), 100.);
+    s.release();
+    CHECK(s.commitText("250"));
+    CHECK_EQ(s.value.value(), 250.);
+    CHECK_EQ(s.value.toTravel(s.value.value()), 1.);
+    s.commitText("1000");
+    CHECK_EQ(s.value.value(), 400.);
+    s.value.setValue(-80);
+    CHECK_EQ(s.value.value(), -50.);
+    s.value.setLimits(0, std::nan(""));
+    CHECK_EQ(s.value.value(), -50.);
+    s.value.setRange(0, 100); // a new range has no other limits
+    CHECK_EQ(s.value.value(), 0.);
+    CHECK(!s.value.edit(-5));
+
+    const auto fills = [&s] {
+        DrawList out;
+        s.paint(graphite(), out);
+        for (const Command &c : out.commands()) CHECK(c.kind != Command::Kind::Text && c.kind != Command::Kind::FillCircle);
+        return out.commands();
+    };
+    s.value.setRange(-100, 100);
+    s.value.setValue(-50); // filled from its origin, towards the left
+    const auto filled = fills()[2];
+    CHECK(filled.rect.x == 60 && filled.rect.w == 50);
+    s.gradient = {{0, Color::rgb(0x000000)}, {1, Color::rgb(0xffffff)}};
+    CHECK(fills()[0].paint.stops.size() == 2);
+}
+
 int main()
 {
     testKnobDrag();
@@ -469,5 +514,6 @@ int main()
     testPaint();
     testValuesAreNeverCut();
     testArrowsOnACoarseStep();
+    testBar();
     return pxs_test::finish("ui");
 }

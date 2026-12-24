@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pxs::ui {
@@ -60,7 +61,9 @@ public:
     Binding binding;
 
     void setStep(double step);              // and as many decimals as it needs to be written
-    void setRange(double min, double max); // an empty or non-finite range is made one unit wide
+    void setRange(double min, double max); // an empty or non-finite range is made one unit wide; forgets setLimits
+    // What may be typed or set past the ends of the travel (the bar covers the useful values, the others are typed)
+    void setLimits(double lowest, double highest);
     double value() const;
     void setValue(double v); // from outside: clamped, never signalled; non-finite values are ignored
     bool edit(double v);     // from the user: clamped, rounded if asked; true when it changed
@@ -71,6 +74,8 @@ public:
     bool parse(std::string_view typed, double &out) const; // a number, with or without the suffix
 
 private:
+    double limited(double v) const;
+    std::optional<std::pair<double, double>> m_limits; // none: the range
     double m_value = 0;
 };
 
@@ -224,11 +229,16 @@ protected:
 };
 
 // One number on a bar, its caption at the left and its value at the right. A press jumps to the value, a drag follows.
+// Bar: one flat bar over the whole bounds, for a dense panel; the host writes the caption and the value around it.
 class Slider : public Control
 {
 public:
-    std::string label;
+    enum class Style { Row, Bar };
+
+    std::string label; // Row
     Number value;
+    Style style = Style::Row;
+    std::vector<std::pair<double, Color>> gradient; // Bar: the scale it shows, 0..1 along it, the value a mark on it; none: filled
     double origin = 0;          // where the fill starts
     int ticks = 0;              // divisions drawn on the bar (0: none)
     std::vector<double> snaps;  // values that catch the pointer
@@ -251,12 +261,14 @@ private:
     double m_speed = 1;
     Cursor dragCursor() const override { return Cursor::Horizontal; }
     Rect dragRect() const override { return {trackRect().x, m_bounds.y, trackRect().w, m_bounds.h}; } // the whole row
+    void paintBar(const struct Look &look, DrawList &out) const;
+    double inset() const; // from an end of the bar to an end of the travel
     void restore() override;
     double readoutRoom() const;
     double valueAt(double x) const;
     double m_pressValue = 0;
 protected:
-    const std::string &captionText() const override { return label; }
+    const std::string &captionText() const override { return style == Style::Bar ? Control::captionText() : label; }
     std::vector<Number *> numbers() override { return {&value}; }
 
 };
