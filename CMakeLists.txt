@@ -209,6 +209,8 @@ pxs_core_module(scenario_document SOURCES src/scenario_document.cpp HEADERS incl
 target_include_directories(pxs_core_scenario_document SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_include_directories(pxs_core_scenario_document PRIVATE src)
 target_link_libraries(pxs_core_scenario_document PUBLIC pxs-core::scenario pxs-core::animation pxs-core::sequence pxs-core::show_control)
+pxs_core_module(scenario_runtime SOURCES src/scenario_runtime.cpp HEADERS include/pxs/core/scenario/runtime.h)
+target_link_libraries(pxs_core_scenario_runtime PUBLIC pxs-core::scenario_document)
 
 # Physics: a control's numbers moved by the hand (Interpolate, Mass-Spring), frame by frame
 pxs_core_module(physics
