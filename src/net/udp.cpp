@@ -10,6 +10,28 @@ namespace {
 
 constexpr int kPortAttempts = 8; // to find a port that is free in both families
 
+sockaddr_in socketAddress(const Address &a) { return ipv4(a.ip, a.port); }
+sockaddr_in6 socketAddress(const Address::V6 &v6, std::uint16_t port)
+{
+    sockaddr_in6 a{};
+    a.sin6_family = AF_INET6;
+    a.sin6_port = htons(port);
+    a.sin6_scope_id = v6.scope;
+    std::memcpy(&a.sin6_addr, v6.bytes.data(), v6.bytes.size());
+    return a;
+}
+
+Address addressOf(const sockaddr_in &a) { return {ntohl(a.sin_addr.s_addr), ntohs(a.sin_port)}; }
+Address addressOf(const sockaddr_in6 &a)
+{
+    Address out{0, ntohs(a.sin6_port), Address::V6{}};
+    std::memcpy(out.v6->bytes.data(), &a.sin6_addr, out.v6->bytes.size());
+    out.v6->scope = a.sin6_scope_id;
+    if (!IN6_IS_ADDR_V4MAPPED(&a.sin6_addr)) return out;
+    const auto &b = out.v6->bytes;
+    return {std::uint32_t(b[12]) << 24 | std::uint32_t(b[13]) << 16 | std::uint32_t(b[14]) << 8 | b[15], out.port};
+}
+
 } // namespace
 
 bool Address::parse(const std::string &text, std::uint16_t port, Address &out)
@@ -257,7 +279,9 @@ bool UdpSocket::send(const std::uint8_t *data, std::size_t size, const Address &
     if (!isOpen()) return fail("The socket is not open");
     const Fd &fd = to.v6 ? m->v6 : m->v4;
     if (!fd) return fail(to.v6 ? "This socket has no IPv6" : "This socket has no IPv4");
-    return withSocketAddress(to, [&](const auto &a) { return sendDatagram(fd.get(), data, size, a); }) || fail(systemError());
+    const bool sent = to.v6 ? sendDatagram(fd.get(), data, size, socketAddress(*to.v6, to.port))
+                            : sendDatagram(fd.get(), data, size, socketAddress(to));
+    return sent || fail(systemError());
 }
 
 } // namespace pxs::core::net

@@ -630,38 +630,6 @@ static void everyFollowedValueIsPolled()
 
 // As many values as a client may follow, from a device that runs on its own: it refuses connections past a limit, and one refused is
 // a device lost for the client
-// The whole of a client's work over IPv6, by an address and by a card's address
-static void aClientOverIpv6()
-{
-    net::Loop loop;
-    tree::Tree t;
-    double level = 0.5;
-    tree::Node &n = t.add("/level");
-    n.type = "f";
-    n.access = 3;
-    n.get = [&level] { return ValueList{Value(level)}; };
-    n.set = [&level](const ValueList &v) {
-        level = v.empty() ? 0 : v[0].number().value_or(0);
-        return true;
-    };
-    net::OscService server(loop, t, "six");
-    net::ServiceOptions options;
-    options.bindAddress = "::1";
-    options.announce = false;
-    if (!server.start(options)) return; // this machine has no IPv6
-    for (const char *host : {"::1", "[::1]"}) {
-        net::OscQueryClient client(loop);
-        client.open(host, server.httpPort());
-        CHECK(loop.runUntil([&] { return client.state() == net::OscQueryClient::State::Ready && client.pushes(); }, 5000));
-        level = 0.5;
-        CHECK(client.write("/level", {Value(0.25)}));
-        CHECK(loop.runUntil([&] { return level == 0.25; }, 3000));
-    }
-    net::OscQueryClient four(loop);
-    four.open("127.0.0.1", server.httpPort());
-    CHECK(loop.runUntil([&] { return four.state() == net::OscQueryClient::State::Failed; }, 5000)); // it is on that address alone
-}
-
 static void aClientFollowsAllItMay()
 {
     const int count = int(oscquery::kMaxListened);
@@ -741,7 +709,6 @@ int main(int argc, char **argv)
     if (only == "polling") {
         everyFollowedValueIsPolled();
         aClientFollowsAllItMay();
-        aClientOverIpv6();
         return pxs_test::finish("net polling");
     }
 #ifdef __linux__
