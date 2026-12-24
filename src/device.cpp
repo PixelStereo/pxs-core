@@ -221,6 +221,8 @@ std::optional<HostPort> parseHostPort(const std::string &typed)
     };
     const std::string_view s = trimmed(typed);
     std::string_view host, port;
+    const auto colons = std::count(s.begin(), s.end(), ':');
+    const bool portAlone = !s.empty() && s.find_first_not_of("+-0123456789") == s.npos;
     if (!s.empty() && s.front() == '[') {
         const auto end = s.find(']');
         if (end == s.npos) return std::nullopt;
@@ -229,15 +231,12 @@ std::optional<HostPort> parseHostPort(const std::string &typed)
         if (port.empty()) return HostPort{std::string(trimmed(host)), 0};
         if (port.front() != ':') return std::nullopt;
         port.remove_prefix(1);
-    } else if (std::count(s.begin(), s.end(), ':') > 1) { // an IPv6 address without brackets has no port: which colon would it be?
+    } else if (colons > 1 || (!colons && !portAlone)) { // an IPv6 address without brackets has no port: which colon would it be?
         return HostPort{std::string(s), 0};
-    } else if (const auto colon = s.find(':'); colon != s.npos) {
-        host = s.substr(0, colon);
-        port = s.substr(colon + 1);
-    } else if (!s.empty() && s.find_first_not_of("+-0123456789") == s.npos) {
-        port = s;
     } else {
-        return HostPort{std::string(s), 0};
+        const auto colon = s.find(':');
+        if (colons) host = s.substr(0, colon);
+        port = colons ? s.substr(colon + 1) : s;
     }
     const auto value = number(port);
     if (!value || *value < 1 || *value > 65535) return std::nullopt;
