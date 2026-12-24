@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 
 namespace pxs::core::scenario {
@@ -33,6 +34,70 @@ CaptureScope::Result CaptureScope::capture(std::span<const Address> available,
         for (const auto &[id, path] : m_selected) sample({id, path});
     }
     return result;
+}
+
+namespace {
+
+// Takes away the nodes nothing leads to, one after the other: what is left has a loop
+template <class Key> bool cyclic(const std::multimap<Key, Key> &links)
+{
+    std::map<Key, std::size_t> incoming;
+    for (const auto &[from, to] : links) {
+        incoming.try_emplace(from, 0);
+        ++incoming[to];
+    }
+    std::vector<Key> ready;
+    for (const auto &[node, count] : incoming)
+        if (!count) ready.push_back(node);
+    auto remaining = links.size();
+    while (!ready.empty()) {
+        const auto [first, last] = links.equal_range(ready.back());
+        ready.pop_back();
+        for (auto it = first; it != last; ++it) {
+            --remaining;
+            if (--incoming.at(it->second) == 0) ready.push_back(it->second);
+        }
+    }
+    return remaining != 0;
+}
+
+} // namespace
+
+bool hasFeedback(std::span<const Rule> rules)
+{
+    using Key = std::pair<Id, std::string>;
+    std::multimap<Key, Key> relays;
+    std::multimap<Id, Id> completions;
+    for (const auto &rule : rules) {
+        if (rule.completed) completions.emplace(rule.completed, rule.timeline);
+        else if (!rule.timeline)
+            relays.emplace(Key{rule.source.device, rule.source.path}, Key{rule.target.device, rule.target.path});
+    }
+    return cyclic(relays) || cyclic(completions);
+}
+
+bool Reading::sameMapping(const Reading &other) const
+{
+    Reading same = other;
+    same.smoothing = smoothing;
+    return *this == same;
+}
+
+std::optional<double> Reading::read(double value) const
+{
+    if (mapping) {
+        double ratio = (value - inputLow) / (inputHigh - inputLow);
+        if (clamp) ratio = std::clamp(ratio, 0.0, 1.0);
+        value = std::lerp(outputLow, outputHigh, ratio);
+    }
+    return std::isfinite(value) ? std::optional(value) : std::nullopt;
+}
+
+double Reading::approach(double last, double goal, double seconds) const
+{
+    if (smoothing <= 0) return goal;
+    const double next = std::lerp(last, goal, -std::expm1(-1000 * seconds / smoothing));
+    return std::abs(next - goal) <= 1e-8 * std::max(1.0, std::abs(goal)) ? goal : next;
 }
 
 void Graph::setRules(std::vector<Rule> rules)

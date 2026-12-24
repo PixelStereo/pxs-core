@@ -54,6 +54,26 @@ struct Rule {
     bool operator==(const Rule &) const = default;
 };
 
+// Whether the rules lead back to where they start: relays from address to address, or timelines launched by each other's end. Only
+// automatic links count: a gate or a cooldown does not guarantee that it ends
+bool hasFeedback(std::span<const Rule> rules);
+
+// How a variable reads its source: an input range mapped onto an output range, and a response time
+struct Reading {
+    static constexpr int kMaxSmoothing = 60000;
+    bool mapping = false, clamp = true;
+    double inputLow = 0, inputHigh = 1, outputLow = 0, outputHigh = 1;
+    int smoothing = 0; // response time in milliseconds; 0: at once
+    bool operator==(const Reading &) const = default;
+    bool valid() const { return (!mapping || inputLow != inputHigh) && smoothing >= 0 && smoothing <= kMaxSmoothing; }
+    // The same value from the same input, whatever the time it takes
+    bool sameMapping(const Reading &other) const;
+    // What an input reads as; none: not a number
+    std::optional<double> read(double value) const;
+    // Where `last` is on its way to `goal`, `seconds` later. Exactly the goal once it is there
+    double approach(double last, double goal, double seconds) const;
+};
+
 struct Decision {
     enum class Kind { Crossed, Relay, Start, Stop, Missing, Blocked, Cooldown, Busy, Waiting };
 
