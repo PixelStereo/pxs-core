@@ -18,7 +18,7 @@ struct ServiceOptions {
     bool announce = true;
     bool localOnly = false; // bound to the loopback, nothing announced, no page of another site may read
     bool learnSenders = true;
-    // The interface both sockets are bound to: a numeric IPv4 address, empty for every one (localOnly wins). A port that cannot be opened
+    // The interface both sockets are bound to: a numeric address, empty for every one (localOnly wins). A port that cannot be opened
     // there is an error, not a fallback to another interface.
     std::string bindAddress;
     // HOST_INFO: the EXTENSIONS object (empty: what this service supports, LISTEN and the PATH_ notices), and the members added to it

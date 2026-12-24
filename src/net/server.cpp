@@ -14,24 +14,21 @@ namespace pxs::core::net {
 namespace {
 
 // TCP on every interface, IPv6 and IPv4 ("localhost" is either), or IPv4 alone (the loopback)
-Fd listenOn(std::uint16_t port, bool localOnly, std::optional<std::uint32_t> only, int &error)
+Fd listenOn(std::uint16_t port, bool localOnly, const std::optional<Address> &only, int &error)
 {
     const int off = 0;
     for (const int family : {AF_INET6, AF_INET}) {
-        if ((localOnly || only) && family == AF_INET6) continue;
+        if (localOnly && family == AF_INET6) continue;
+        if (!localOnly && only && (family == AF_INET6) != only->v6.has_value()) continue;
         Fd fd = makeSocket(family, SOCK_STREAM);
         if (!fd) continue;
         claimPort(fd.get());
         bool bound = false;
         if (family == AF_INET6) {
             setOption(fd.get(), IPPROTO_IPV6, IPV6_V6ONLY, off); // Windows keeps IPv4 out unless told
-            sockaddr_in6 a{};
-            a.sin6_family = AF_INET6;
-            a.sin6_port = htons(port);
-            a.sin6_addr = in6addr_any;
-            bound = bindTo(fd.get(), a);
+            bound = bindTo(fd.get(), socketAddress(only ? *only->v6 : Address::V6{}, port));
         } else {
-            bound = bindTo(fd.get(), ipv4(localOnly ? INADDR_LOOPBACK : only.value_or(0), port));
+            bound = bindTo(fd.get(), ipv4(localOnly ? INADDR_LOOPBACK : only ? only->ip : 0, port));
         }
         if (bound && ::listen(fd.get(), 64) == 0) return fd;
         error = lastError();
@@ -275,14 +272,13 @@ bool OscService::start(const ServiceOptions &options)
     const auto say = [this](const std::string &text) {
         if (log) log(text);
     };
-    std::optional<std::uint32_t> only; // an interface of its own
+    std::optional<Address> only; // an interface of its own
     if (!options.bindAddress.empty()) {
-        in_addr a{};
-        if (::inet_pton(AF_INET, options.bindAddress.c_str(), &a) != 1) {
-            say("OSC: '" + options.bindAddress + "' is not an IPv4 address");
+        only.emplace();
+        if (!Address::parse(options.bindAddress, 0, *only)) {
+            say("OSC: '" + options.bindAddress + "' is not an IP address");
             return false;
         }
-        only = ntohl(a.s_addr);
     }
     const std::string where = options.localOnly ? "127.0.0.1" : options.bindAddress;
     std::string why;

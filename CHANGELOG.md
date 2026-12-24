@@ -12,6 +12,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `device::Inputs` (`device/inputs.h`): which address of which device a received OSC, MIDI or DMX message is for, and its value there. It was pxs-qt's.
 - `net::UdpSocket` and `net::Address` carry IPv6: a socket opened on every card hears and sends both, on the same port (`Options::ipv6`). `Address::parse` reads `fe80::1%en0` and `[::1]`; an application's OSC goes to `[::1]:9000`. `net::OscService` hears OSC over IPv6 and answers there; `addTarget` takes an IPv6 address.
 - C interface: `pxs_ui_*`, the shared widgets for a host that is not C++ (provisional); Dart `PxsUi`. `ui::Surface::remove`.
+- `net::OscQueryClient` opens a device by its IPv6 address, or by a name that only has one; `ServiceOptions::bindAddress` may be an IPv6 address.
 - C interface: `pxs_remote_write` and `pxs_oscquery_write`, the OSC packet that writes a device's node, with the rule of `net::OscQueryClient`; Dart `PxsRemoteTree.packetFor` and `packetOf`.
 - C interface: `pxs_ui_secondary`, a right click (the control goes back to its default); Dart `PxsUi.secondary`.
 

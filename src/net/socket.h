@@ -1,6 +1,7 @@
 #pragma once
 // The few socket calls pxs-core::net needs, in one place: POSIX sockets, or Winsock on Windows
 #include <pxs/core/net/loop.h>
+#include <pxs/core/net/udp.h>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -215,6 +216,30 @@ inline sockaddr_in ipv4(std::uint32_t address, std::uint16_t port)
     a.sin_addr.s_addr = htonl(address);
     return a;
 }
+
+inline sockaddr_in socketAddress(const Address &a) { return ipv4(a.ip, a.port); }
+inline sockaddr_in6 socketAddress(const Address::V6 &v6, std::uint16_t port)
+{
+    sockaddr_in6 a{};
+    a.sin6_family = AF_INET6;
+    a.sin6_port = htons(port);
+    a.sin6_scope_id = v6.scope;
+    std::memcpy(&a.sin6_addr, v6.bytes.data(), v6.bytes.size());
+    return a;
+}
+
+inline Address addressOf(const sockaddr_in &a) { return {ntohl(a.sin_addr.s_addr), ntohs(a.sin_port)}; }
+inline Address addressOf(const sockaddr_in6 &a)
+{
+    Address out{0, ntohs(a.sin6_port), Address::V6{}};
+    std::memcpy(out.v6->bytes.data(), &a.sin6_addr, out.v6->bytes.size());
+    out.v6->scope = a.sin6_scope_id;
+    if (!IN6_IS_ADDR_V4MAPPED(&a.sin6_addr)) return out;
+    const auto &b = out.v6->bytes;
+    return {std::uint32_t(b[12]) << 24 | std::uint32_t(b[13]) << 16 | std::uint32_t(b[14]) << 8 | b[15], out.port};
+}
+// `use` with the system's address of this one, of its family
+template <class Use> auto withSocketAddress(const Address &a, const Use &use) { return a.v6 ? use(socketAddress(*a.v6, a.port)) : use(socketAddress(a)); }
 
 template <class T> const sockaddr *generic(const T &a) { return reinterpret_cast<const sockaddr *>(&a); }
 template <class T> sockaddr *generic(T &a) { return reinterpret_cast<sockaddr *>(&a); }

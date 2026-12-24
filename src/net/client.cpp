@@ -89,13 +89,39 @@ std::string encodeTarget(const std::string &path, const std::string &query)
 }
 
 // A non-blocking connection begun; empty when it cannot even start
-Fd connectTo(std::uint32_t address, std::uint16_t port)
+Fd connectTo(Address address, std::uint16_t port)
 {
-    Fd fd = makeSocket(AF_INET, SOCK_STREAM);
+    address.port = port;
+    Fd fd = makeSocket(address.v6 ? AF_INET6 : AF_INET, SOCK_STREAM);
     if (!fd) return {};
-    const sockaddr_in a = ipv4(address, port);
-    if (::connect(fd.get(), generic(a), sizeof a) != 0 && !connectPending(lastError())) return {};
-    return fd;
+    const bool begun = withSocketAddress(address, [&](const auto &a) { return ::connect(fd.get(), generic(a), sizeof a) == 0 || connectPending(lastError()); });
+    return begun ? std::move(fd) : Fd();
+}
+
+// As a request's Host header says it: an IPv6 address between brackets, without the name of our network card
+std::string hostHeader(std::string host, std::uint16_t port)
+{
+    if (host.find(':') != std::string::npos) {
+        if (host.front() == '[') host = host.substr(1, host.find(']') - 1);
+        host = '[' + host.substr(0, host.find('%')) + ']';
+    }
+    return host + ':' + std::to_string(port);
+}
+
+// The address of a name: the IPv4 one when it has both. Blocks
+std::optional<Address> lookUp(const std::string &name)
+{
+    addrinfo hints{}, *found = nullptr;
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (::getaddrinfo(name.c_str(), nullptr, &hints, &found) != 0) return std::nullopt;
+    std::optional<Address> v4, v6;
+    for (const addrinfo *a = found; a; a = a->ai_next) {
+        if (a->ai_family == AF_INET && !v4) v4 = addressOf(*reinterpret_cast<const sockaddr_in *>(a->ai_addr));
+        if (a->ai_family == AF_INET6 && !v6) v6 = addressOf(*reinterpret_cast<const sockaddr_in6 *>(a->ai_addr));
+    }
+    if (found) ::freeaddrinfo(found);
+    return v4 ? v4 : v6;
 }
 
 std::string connectError(Handle fd)
@@ -139,7 +165,7 @@ struct OscQueryClient::Impl {
     oscquery::Follow follow;
     std::string host, name;
     std::uint16_t httpPort = 0, oscPort = 0;
-    std::uint32_t address = 0;
+    Address address;
     bool pushes = false, refreshing = false;
     std::shared_ptr<int> open; // reset by close(): answers of an earlier open() are dropped
     struct Wanted {
@@ -209,7 +235,7 @@ struct OscQueryClient::Impl {
             });
             return;
         }
-        put(r->out, "GET " + encodeTarget(path, query) + " HTTP/1.1\r\nHost: " + host + ':' + std::to_string(httpPort) +
+        put(r->out, "GET " + encodeTarget(path, query) + " HTTP/1.1\r\nHost: " + hostHeader(host, httpPort) +
                         "\r\nConnection: close\r\n\r\n");
         r->done = std::move(done);
         r->missing = std::move(missing);
@@ -323,30 +349,16 @@ struct OscQueryClient::Impl {
 
     void resolve()
     {
-        in_addr literal{};
-        if (::inet_pton(AF_INET, host.c_str(), &literal) == 1) {
-            address = ntohl(literal.s_addr);
-            return start();
-        }
+        if (Address::parse(host, httpPort, address)) return start();
         lookup = loop.after(kLookupMs, [this] { fail("Cannot find " + host); }); // a lookup that never answers is a failure
         // getaddrinfo blocks: on a thread of its own, which answers through the loop (or to nobody, if the client is gone)
         std::thread([post = loop.poster(), run = std::weak_ptr<int>(open), self_ = this, wanted = host] {
-            addrinfo hints{};
-            hints.ai_family = AF_INET;
-            hints.ai_socktype = SOCK_STREAM;
-            addrinfo *found = nullptr;
-            std::uint32_t got = 0;
-            bool ok = false;
-            if (::getaddrinfo(wanted.c_str(), nullptr, &hints, &found) == 0 && found) {
-                got = ntohl(reinterpret_cast<const sockaddr_in *>(found->ai_addr)->sin_addr.s_addr);
-                ok = true;
-            }
-            if (found) ::freeaddrinfo(found);
-            post([run, self_, got, ok] {
+            const auto got = lookUp(wanted);
+            post([run, self_, got] {
                 if (!run.lock() || self_->state != State::Connecting) return;
                 self_->loop.cancel(self_->lookup);
-                if (!ok) return self_->fail("Unknown host " + self_->host);
-                self_->address = got;
+                if (!got) return self_->fail("Unknown host " + self_->host);
+                self_->address = *got;
                 self_->start();
             });
         }).detach();
@@ -386,7 +398,7 @@ struct OscQueryClient::Impl {
         for (auto &b : nonce) b = static_cast<std::uint8_t>(random());
         const std::string key = websocket::makeKey(nonce);
         s->accept = websocket::acceptKey(key);
-        put(s->out, "GET / HTTP/1.1\r\nHost: " + host + ':' + std::to_string(port) +
+        put(s->out, "GET / HTTP/1.1\r\nHost: " + hostHeader(host, port) +
                         "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key +
                         "\r\n\r\n");
         const Handle fd = s->fd.get();
@@ -530,10 +542,12 @@ bool OscQueryClient::write(const std::string &path, const ValueList &values)
     if (m->state != State::Ready || !n || !m->oscPort) return false;
     const auto w = oscquery::planWrite(*n, values);
     if (!w) return false;
-    if (!m->udp) m->udp = makeSocket(AF_INET, SOCK_DGRAM);
+    if (!m->udp) m->udp = makeSocket(m->address.v6 ? AF_INET6 : AF_INET, SOCK_DGRAM);
+    if (!m->udp) return false;
     const osc::Bytes packet = osc::encode(w->message);
-    const sockaddr_in to = ipv4(m->address, m->oscPort);
-    const bool sent = sendDatagram(m->udp.get(), packet.data(), packet.size(), to);
+    Address to = m->address;
+    to.port = m->oscPort;
+    const bool sent = withSocketAddress(to, [&](const auto &a) { return sendDatagram(m->udp.get(), packet.data(), packet.size(), a); });
     if (sent && !w->action && (n->access & 1)) m->tree.setValue(path, w->told);
     return sent;
 }
