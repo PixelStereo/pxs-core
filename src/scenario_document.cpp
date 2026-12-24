@@ -54,7 +54,9 @@ bool readRule(const Json &r, const Document &d, Document::NamedRule &rule)
 {
     if (!enumOf(r, "mode", 3, rule.mode) || !enumOf(r, "retrigger", 3, rule.retrigger) || !enumOf(r, "edge", 2, rule.edge)) return false;
     if (const auto at = r.find("position"); at != r.end()) {
-        if (!at->is_array() || at->size() != 2 || !(rule.position = pointOf((*at)[0], (*at)[1]))) return false;
+        if (!at->is_array() || at->size() != 2) return false;
+        rule.position = pointOf((*at)[0], (*at)[1]);
+        if (!rule.position) return false;
     }
     for (const auto &[key, id] : {std::pair{"timeline", &rule.timeline}, std::pair{"other", &rule.other},
                                   std::pair{"onlyWhile", &rule.onlyWhile}, std::pair{"completed", &rule.completed}}) {
