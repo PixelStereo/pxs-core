@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <thread>
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 using namespace pxs::core;
 using namespace pxs_test;
@@ -297,6 +300,112 @@ void streamsSacn()
     CHECK(sender.state(1).level == net::DmxSender::State::Level::Error && !sender.state(1).error.empty());
 }
 
+// Its rate, whatever is submitted; a partial frame is only as long as what was given (an even number, as Art-Net wants)
+void keepsItsRate()
+{
+    net::Loop loop;
+    Receiver node(loop);
+    net::DmxSender sender(loop);
+    auto output = outputTo(node.port());
+    output.id = 1;
+    output.rate = 20;
+    sender.setOutputs({output});
+    sender.submit({{{1, 1}, {200}}, {{1, 2}, {200}}});
+    loop.runUntil([] { return false; }, 600);
+    CHECK(node.heard.size() >= 8 && node.heard.size() <= 30); // about 20 a second and a universe
+    CHECK(sender.state(1).packets >= node.heard.size());
+    CHECK(!node.heard.empty() && node.heard.back().length == 512);
+    output.transmission = dmx::Transmission::Partial;
+    sender.setOutputs({output});
+    node.heard.clear();
+    sender.submit({{{1, 1}, dmx::Bytes(11, 5)}});
+    CHECK(loop.runUntil([&] { return !node.heard.empty() && node.heard.back().length == 12; }, kPatienceMs));
+
+    // A universe the protocol has not is said, and the others go on
+    sender.submit({{{1, 1}, {7}}, {{1, 40000}, {7}}});
+    CHECK(loop.runUntil([&] { return node.level(0, 1) == 7 && !sender.state(1).error.empty(); }, kPatienceMs));
+}
+
+// Every channel of a universe is ours: its priority says it, there are no others to send
+void sendsNoPrioritiesWhenAllIsOurs()
+{
+    net::Loop loop;
+    Receiver node(loop);
+    net::DmxSender sender(loop);
+    auto output = outputTo(node.port(), dmx::Protocol::Sacn);
+    output.id = 1;
+    sender.submit({{{1, 7}, {200}}}, {{{1, 7}, dmx::Bytes(512, 1)}});
+    sender.setOutputs({output});
+    CHECK(loop.runUntil([&] { return node.heard.size() > 5; }, kPatienceMs));
+    CHECK(std::none_of(node.heard.begin(), node.heard.end(), [](const auto &f) { return f.startCode != 0; }));
+}
+
+// The same outputs from a thread of their own, called from here
+void streamsOnItsThread()
+{
+    net::Loop loop;
+    Receiver node(loop);
+    net::DmxThread sender;
+    using Level = net::DmxSender::State::Level;
+    auto output = outputTo(node.port(), dmx::Protocol::Sacn);
+    output.id = 1;
+    output.rate = 100;
+    sender.submit({{{1, 7}, {200}}}); // before there is an output: kept
+    CHECK(sender.state(1).level == Level::Off);
+    sender.setOutputs({output});
+    CHECK(loop.runUntil([&] { return node.level(7, 1) == 200; }, kPatienceMs));
+    CHECK(loop.runUntil([&] { return sender.state(1).level == Level::Ok && sender.state(1).packets > 0; }, kPatienceMs));
+    CHECK(sender.owns(node.heard.back(), node.from));
+    sender.submit({{{1, 7}, {10}}});
+    CHECK(loop.runUntil([&] { return node.level(7, 1) == 10; }, kPatienceMs));
+
+    // An identity given while it runs is the one that goes out
+    net::DmxSender::Cid cid{};
+    cid.fill(9);
+    sender.setCid(cid);
+    CHECK(sender.cid() == cid);
+    CHECK(loop.runUntil([&] { return std::equal(cid.begin(), cid.end(), node.heard.back().cid.begin(), node.heard.back().cid.end()); }, kPatienceMs));
+    CHECK(sender.owns(node.heard.back(), node.from));
+
+    // Stopped: the stream is ended. It starts again, with nothing of before
+    sender.stop();
+    CHECK(sender.state(1).level == Level::Off);
+    CHECK(loop.runUntil([&] { return node.heard.back().terminated; }, kPatienceMs));
+    output.protocol = dmx::Protocol::ArtNet;
+    output.rate = 44;
+    node.heard.clear();
+    sender.setOutputs({output});
+    sender.submit({{{1, 1}, {77}}});
+    CHECK(loop.runUntil([&] { return node.level(0, 1) == 77; }, kPatienceMs));
+    CHECK(loop.runUntil([&] { return sender.owns(node.heard.back(), node.from); }, kPatienceMs)); // Art-Net: by where it came from
+    auto elsewhere = node.from;
+    ++elsewhere.port;
+    CHECK(!sender.owns(node.heard.back(), elsewhere));
+}
+
+#ifndef _WIN32
+// An output that cannot be opened (no descriptor is left here; in a show, its network card is not there yet) starts once it can be
+void opensAgain()
+{
+    net::Loop loop;
+    Receiver node(loop);
+    net::DmxSender sender(loop);
+    auto output = outputTo(node.port());
+    output.id = 1;
+    rlimit usual{};
+    CHECK(getrlimit(RLIMIT_NOFILE, &usual) == 0);
+    rlimit none = usual;
+    none.rlim_cur = 3; // enough for the loop to wait
+    CHECK(setrlimit(RLIMIT_NOFILE, &none) == 0);
+    sender.submit({{{1, 1}, {50}}});
+    sender.setOutputs({output});
+    CHECK(sender.state(1).level == net::DmxSender::State::Level::Error && !sender.state(1).error.empty());
+    CHECK(setrlimit(RLIMIT_NOFILE, &usual) == 0);
+    CHECK(loop.runUntil([&] { return node.level(0, 1) == 50; }, kPatienceMs));
+    CHECK(sender.state(1).level == net::DmxSender::State::Level::Ok);
+}
+#endif
+
 void checksItsOutputs()
 {
     using dmx::Output;
@@ -330,5 +439,11 @@ int main()
     restsWhenNothingMoves();
     keepsItsProject();
     streamsSacn();
+    keepsItsRate();
+    sendsNoPrioritiesWhenAllIsOurs();
+    streamsOnItsThread();
+#ifndef _WIN32
+    opensAgain();
+#endif
     return finish("dmx_console");
 }
