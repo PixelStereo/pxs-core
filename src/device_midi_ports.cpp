@@ -108,7 +108,7 @@ bool MidiPorts::send(const Endpoint &endpoint, const midi::Bytes &message)
     const auto port = m_outputs.find(keyOf(endpoint));
     if (port == m_outputs.end()) return false;
     const auto out = port->second.out;
-    if (message.size() == 6) {
+    if (message.size() == 6 && message[0] != 0xF0) { // not a system exclusive message of that size
         out->send({message.begin(), message.begin() + 3});
         out->send({message.begin() + 3, message.end()});
     } else if (!message.empty()) {

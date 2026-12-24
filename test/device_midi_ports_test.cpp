@@ -123,6 +123,7 @@ void outputs()
     CHECK(found.news && found.back && found.error.empty() && f.ports.isOpen(same));
     CHECK(f.ports.send(desk, {0xB0, 1, 2}) && f.ports.send(desk, {0xB0, 1, 2, 0xB0, 33, 4}));
     CHECK((f.machine->hardware["Desk"]->sent == std::vector<midi::Bytes>{{0xB0, 1, 2}, {0xB0, 1, 2}, {0xB0, 33, 4}}));
+    CHECK(f.ports.send(desk, {0xF0, 1, 2, 3, 4, 0xF7}) && f.machine->hardware["Desk"]->sent.back().size() == 6); // whole
     CHECK(!f.ports.look(desk).news);
     f.machine->unplug("Desk");
     const auto lost = f.ports.look(desk);
