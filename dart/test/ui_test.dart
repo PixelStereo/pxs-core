@@ -54,4 +54,23 @@ void main() {
     expect(ui.values(pad), [0.1, 0.2, 0.8, 0.9]);
     ui.dispose();
   });
+
+  test('every kind and option of the header has its name here', () {
+    final ui = PxsUi();
+    addTearDown(ui.dispose);
+    final ids = {for (final kind in PxsUiKind.values) kind: ui.add(kind)};
+    var y = 0.0;
+    for (final id in ids.values) {
+      ui.setBounds(id, 0, y += 200, 240, 160);
+    }
+    expect(ui.paint().length, PxsUiKind.values.length);
+    ui.setValues(ids[PxsUiKind.rangeSlider]!, [0.8, 0.2]);
+    expect(ui.values(ids[PxsUiKind.rangeSlider]!), [0.2, 0.8]);
+    ui.setOption(ids[PxsUiKind.stepGrid]!, PxsUiOption.rows, 2);
+    ui.setOption(ids[PxsUiKind.stepGrid]!, PxsUiOption.columns, 8);
+    expect(ui.values(ids[PxsUiKind.stepGrid]!).length, 16);
+    ui.setOption(ids[PxsUiKind.rangeSlider]!, PxsUiOption.minSpan, 0.1);
+    expect(ui.chooseColor(ids[PxsUiKind.gradient]!, 1, 0, 0), isTrue);
+    expect(ui.color(ids[PxsUiKind.gradient]!), [1, 0, 0]);
+  });
 }

@@ -1922,6 +1922,31 @@ class PxsBindings {
   late final _pxs_ui_free = _pxs_ui_freePtr
       .asFunction<void Function(ffi.Pointer<pxs_ui>)>();
 
+  /// The colour a sheet is for, r, g, b: a swatch's, a picker's, or the selected one of a gradient. choose_color answers it (a picker
+  /// takes set_values).
+  int pxs_ui_get_color(
+    ffi.Pointer<pxs_ui> ui,
+    int control,
+    ffi.Pointer<ffi.Double> out,
+  ) {
+    return _pxs_ui_get_color(ui, control, out);
+  }
+
+  late final _pxs_ui_get_colorPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_ui>,
+            ffi.Int,
+            ffi.Pointer<ffi.Double>,
+          )
+        >
+      >('pxs_ui_get_color');
+  late final _pxs_ui_get_color = _pxs_ui_get_colorPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_ui>, int, ffi.Pointer<ffi.Double>)
+      >();
+
   int pxs_ui_get_keys(
     ffi.Pointer<pxs_ui> ui,
     int control,
@@ -2269,7 +2294,7 @@ class PxsBindings {
   late final _pxs_ui_set_option = _pxs_ui_set_optionPtr
       .asFunction<int Function(ffi.Pointer<pxs_ui>, int, int, double)>();
 
-  /// The range of the i-th number; a multi slider has one for all (min, max, step).
+  /// The range of the i-th number; a multi slider has one for all (min, max, step), and a range slider one for both.
   int pxs_ui_set_range(
     ffi.Pointer<pxs_ui> ui,
     int control,
@@ -2334,7 +2359,8 @@ class PxsBindings {
 
   /// The numbers from outside, never signalled: knob value, spread; pad x, y; points pad x, y of each ball (their count sets the balls);
   /// multi slider each bar (sets the bars); envelope attack, decay, sustain, release; colour r, g, b; fade progress elapsed, delay,
-  /// duration; anything else its value.
+  /// duration; range slider low, high; jog wheel its position in turns; step grid 0 or 1 for each cell, row after row; pads and piano the
+  /// level of each key; gradient position, r, g, b of each colour (sets them, 2 at least); anything else its value.
   int pxs_ui_set_values(
     ffi.Pointer<pxs_ui> ui,
     int control,
@@ -3577,7 +3603,7 @@ final class pxs_ui_event extends ffi.Struct {
 }
 
 enum pxs_ui_event_kind {
-  /// value: 0 begin, 1 update, 2 end, 3 cancel; index: the ball of a points pad
+  /// value: 0 begin, 1 update, 2 end, 3 cancel; index: the ball of a points pad, the key of pads and a piano
   PXS_UI_EVENT_EDIT(0),
 
   /// value: 0 tick, 1 bump
@@ -3750,7 +3776,16 @@ enum pxs_ui_kind {
   PXS_UI_COLOR_SWATCH(18),
   PXS_UI_COLOR_PICKER(19),
   PXS_UI_SECTION(20),
-  PXS_UI_FADE_PROGRESS(21);
+  PXS_UI_FADE_PROGRESS(21),
+  PXS_UI_RANGE_SLIDER(22),
+  PXS_UI_ANGLE(23),
+  PXS_UI_JOG(24),
+  PXS_UI_STEP_GRID(25),
+  PXS_UI_PADS(26),
+  PXS_UI_PIANO(27),
+  PXS_UI_TAP_TEMPO(28),
+  PXS_UI_HOLD_BUTTON(29),
+  PXS_UI_GRADIENT(30);
 
   final int value;
   const pxs_ui_kind(this.value);
@@ -3778,6 +3813,15 @@ enum pxs_ui_kind {
     19 => PXS_UI_COLOR_PICKER,
     20 => PXS_UI_SECTION,
     21 => PXS_UI_FADE_PROGRESS,
+    22 => PXS_UI_RANGE_SLIDER,
+    23 => PXS_UI_ANGLE,
+    24 => PXS_UI_JOG,
+    25 => PXS_UI_STEP_GRID,
+    26 => PXS_UI_PADS,
+    27 => PXS_UI_PIANO,
+    28 => PXS_UI_TAP_TEMPO,
+    29 => PXS_UI_HOLD_BUTTON,
+    30 => PXS_UI_GRADIENT,
     _ => throw ArgumentError('Unknown value for pxs_ui_kind: $value'),
   };
 }
@@ -3797,7 +3841,7 @@ enum pxs_ui_modifier {
 }
 
 enum pxs_ui_option {
-  /// fader, meter
+  /// fader, meter, range slider
   PXS_UI_VERTICAL(0),
 
   /// fader
@@ -3827,11 +3871,44 @@ enum pxs_ui_option {
   /// multi slider
   PXS_UI_HORIZONTAL(9),
 
-  /// envelope
+  /// envelope; hold button: how long before it acts
   PXS_UI_SECONDS(10),
 
   /// text box: typed by the hand
-  PXS_UI_FIELD(11);
+  PXS_UI_FIELD(11),
+
+  /// fader, pad: let go of, it goes back to its default
+  PXS_UI_SPRING(12),
+
+  /// pad: a disc
+  PXS_UI_ROUND(13),
+
+  /// jog wheel: clicks of a turn
+  PXS_UI_DETENTS(14),
+
+  /// step grid, pads
+  PXS_UI_ROWS(15),
+
+  /// step grid, pads
+  PXS_UI_COLUMNS(16),
+
+  /// step grid: the column that plays, -1: none
+  PXS_UI_PLAYHEAD(17),
+
+  /// step grid: at most one a column
+  PXS_UI_SINGLE(18),
+
+  /// piano: the MIDI note of its first key
+  PXS_UI_FIRST_NOTE(19),
+
+  /// piano: how many
+  PXS_UI_KEYS(20),
+
+  /// pads, piano: the level says where the key was struck
+  PXS_UI_VELOCITY(21),
+
+  /// range slider: its two numbers stay that far apart
+  PXS_UI_MIN_SPAN(22);
 
   final int value;
   const pxs_ui_option(this.value);
@@ -3849,6 +3926,17 @@ enum pxs_ui_option {
     9 => PXS_UI_HORIZONTAL,
     10 => PXS_UI_SECONDS,
     11 => PXS_UI_FIELD,
+    12 => PXS_UI_SPRING,
+    13 => PXS_UI_ROUND,
+    14 => PXS_UI_DETENTS,
+    15 => PXS_UI_ROWS,
+    16 => PXS_UI_COLUMNS,
+    17 => PXS_UI_PLAYHEAD,
+    18 => PXS_UI_SINGLE,
+    19 => PXS_UI_FIRST_NOTE,
+    20 => PXS_UI_KEYS,
+    21 => PXS_UI_VELOCITY,
+    22 => PXS_UI_MIN_SPAN,
     _ => throw ArgumentError('Unknown value for pxs_ui_option: $value'),
   };
 }

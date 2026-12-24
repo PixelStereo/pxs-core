@@ -70,6 +70,12 @@ const std::string &Control::captionText() const
     return none;
 }
 
+std::string Control::entryText()
+{
+    const std::vector<Number *> all = numbers();
+    return all.size() == 1 ? all.front()->text() : std::string();
+}
+
 bool Control::resetToDefault()
 {
     if (isEditing() || !editable()) return false;
@@ -471,15 +477,26 @@ XYPad::XYPad()
 
 Rect XYPad::areaRect() const
 {
-    return body(label);
+    const Rect b = body(label);
+    if (!round) return b;
+    const double d = std::max(0., std::min(b.w, b.h));
+    return {b.center().x - d / 2, b.center().y - d / 2, d, d};
+}
+
+bool XYPad::put(double tx, double ty)
+{
+    if (round) {
+        const double dx = 2 * tx - 1, dy = 2 * ty - 1, far = std::hypot(dx, dy);
+        if (far > 1) tx = 0.5 + dx / far / 2, ty = 0.5 + dy / far / 2;
+    }
+    const bool changed = x.edit(x.fromTravel(tx));
+    return y.edit(y.fromTravel(ty)) || changed;
 }
 
 void XYPad::drag(Point p)
 {
     const Rect a = areaRect().inset(inset);
-    bool changed = x.edit(x.fromTravel((p.x - a.x) / std::max(1., a.w)));
-    changed = y.edit(y.fromTravel((a.bottom() - p.y) / std::max(1., a.h))) || changed;
-    if (changed) update();
+    if (put((p.x - a.x) / std::max(1., a.w), (a.bottom() - p.y) / std::max(1., a.h))) update();
 }
 
 bool XYPad::press(Point p, Modifiers m)
@@ -497,6 +514,15 @@ bool XYPad::move(Point p, Modifiers m)
     if (!movable(p, m.pointer)) return false;
     drag(p);
     return true;
+}
+
+bool XYPad::release(Modifiers m)
+{
+    if (spring && isEditing() && m.pointer == pointer()) {
+        const bool changed = x.edit(x.defaultValue);
+        if (y.edit(y.defaultValue) || changed) update();
+    }
+    return Control::release(m);
 }
 
 bool XYPad::doubleClick(Point p, Modifiers)
@@ -523,6 +549,7 @@ bool XYPad::key(Key k, Modifiers m)
         }
         Number &n = (k == Key::Left || k == Key::Right) ? x : y;
         nudgeTravel(n, direction(k), step);
+        if (round) put(x.toTravel(x.value()), y.toTravel(y.value()));
     });
     return true;
 }

@@ -819,6 +819,59 @@ void freedFromACallback()
 }
 
 #ifdef PXS_TEST_UI
+void testEveryWidget()
+{
+    pxs_ui *u = pxs_ui_new();
+    std::vector<int> all;
+    for (int kind = PXS_UI_KNOB; kind <= PXS_UI_GRADIENT; ++kind) {
+        const int c = pxs_ui_add(u, kind);
+        CHECK(c > 0);
+        CHECK_EQ(pxs_ui_set_bounds(u, c, 0, 200. * kind, 240, 160), PXS_OK);
+        all.push_back(c);
+    }
+    CHECK_EQ(pxs_ui_add(u, PXS_UI_GRADIENT + 1), PXS_ERR_ARGUMENT);
+    // every option on every control: taken or refused, and all of them still draw and give back the values they show
+    for (int option = PXS_UI_VERTICAL; option <= PXS_UI_MIN_SPAN; ++option) {
+        int taken = 0;
+        for (const int c : all) taken += pxs_ui_set_option(u, c, option, 3) == PXS_OK ? 1 : 0;
+        CHECK(taken > 0);
+    }
+    CHECK_EQ(pxs_ui_paint(u, 1)->drawing_count, all.size());
+    for (const int c : all) {
+        std::vector<double> v(static_cast<std::size_t>(std::max(0, pxs_ui_get_values(u, c, nullptr, 0))));
+        CHECK_EQ(pxs_ui_get_values(u, c, v.data(), v.size()), static_cast<int>(v.size()));
+        if (!v.empty()) CHECK_EQ(pxs_ui_set_values(u, c, v.data(), v.size()), PXS_OK);
+    }
+    const auto at = [&all](int kind) { return all[static_cast<std::size_t>(kind)]; };
+    const pxs_ui_range hertz{20, 200, 50, 0, 1, 0, 0, " Hz"};
+    CHECK_EQ(pxs_ui_set_range(u, at(PXS_UI_RANGE_SLIDER), 0, &hertz), PXS_OK);
+    const double both[2] = {150, 40};
+    CHECK_EQ(pxs_ui_set_values(u, at(PXS_UI_RANGE_SLIDER), both, 2), PXS_OK);
+    double two[2] = {0, 0};
+    pxs_ui_get_values(u, at(PXS_UI_RANGE_SLIDER), two, 2);
+    CHECK(two[0] == 40 && two[1] == 150);
+    CHECK_EQ(pxs_ui_get_values(u, at(PXS_UI_STEP_GRID), nullptr, 0), 9); // three rows, three columns
+    // a pad under a finger says which one it is
+    const char *names[2] = {"Go", "Stop"};
+    CHECK_EQ(pxs_ui_set_choices(u, at(PXS_UI_PADS), names, 2), PXS_OK);
+    pxs_ui_event event{};
+    while (pxs_ui_poll(u, &event) == 1) {}
+    CHECK_EQ(pxs_ui_down(u, 230, 200. * static_cast<int>(PXS_UI_PADS) + 150, 0, PXS_UI_TOUCH, 1, 0), 1);
+    int pad = -1;
+    while (pxs_ui_poll(u, &event) == 1)
+        if (event.kind == PXS_UI_EVENT_EDIT && event.value == 1) pad = event.index;
+    CHECK_EQ(pad, 8);
+    pxs_ui_cancel(u, -1);
+    double rgb[3] = {0, 0, 0};
+    CHECK_EQ(pxs_ui_choose_color(u, at(PXS_UI_GRADIENT), 1, 0.5, 0), 1);
+    CHECK_EQ(pxs_ui_get_color(u, at(PXS_UI_GRADIENT), rgb), PXS_OK);
+    CHECK(rgb[0] == 1 && rgb[1] == 0.5 && rgb[2] == 0);
+    CHECK_EQ(pxs_ui_get_color(u, at(PXS_UI_KNOB), rgb), PXS_ERR_REFUSED);
+    const double one[4] = {0, 1, 1, 1};
+    CHECK_EQ(pxs_ui_set_values(u, at(PXS_UI_GRADIENT), one, 4), PXS_ERR_ARGUMENT);
+    pxs_ui_free(u);
+}
+
 void widgets()
 {
     pxs_ui *u = pxs_ui_new();
@@ -911,6 +964,7 @@ void widgets() {}
 int main()
 {
     widgets();
+    testEveryWidget();
     freedFromACallback();
     general();
     oscRoundTrip();

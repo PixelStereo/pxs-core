@@ -2,6 +2,8 @@
 #include <pxs/ui/choices.h>
 #include <pxs/ui/color.h>
 #include <pxs/ui/multi.h>
+#include <pxs/ui/play.h>
+#include <pxs/ui/surface.h>
 #include <pxs/ui/values.h>
 
 #include "check.h"
@@ -533,6 +535,335 @@ void testSectionCapitals()
     CHECK_EQ(d.commands().front().text, std::string("SC\xC3\x88NE \xC5\x92 \xC3\xB7"));
 }
 
+void testRangeSlider()
+{
+    RangeSlider r;
+    r.setRange(0, 100);
+    r.set(20, 60);
+    r.setBounds({0, 0, 228, 40}); // 200 pixels of travel
+    std::string trace;
+    record(r, trace);
+    CHECK(r.press({14 + 40, 20})); // the low handle
+    r.move({14 + 60, 20});
+    CHECK(near(r.low.value(), 30) && near(r.high.value(), 60));
+    r.move({14 + 190, 20}); // stopped by the other
+    CHECK(near(r.low.value(), 60) && near(r.high.value(), 60));
+    r.cancel();
+    CHECK(near(r.low.value(), 20));
+    CHECK_EQ(trace, std::string("BUUC"));
+    r.press({14 + 80, 20}); // between them: both, as wide as they were
+    r.move({14 + 300, 20});
+    CHECK(near(r.low.value(), 60) && near(r.high.value(), 100));
+    r.move({14 + 60, 20});
+    CHECK(near(r.low.value(), 10) && near(r.high.value(), 50));
+    r.release();
+    r.press({14 + 180, 20}); // outside: the nearest comes
+    CHECK(near(r.high.value(), 90));
+    r.release();
+    r.minSpan = 10;
+    r.press({14 + 20, 20});
+    r.move({14 + 200, 20});
+    CHECK(near(r.low.value(), 80));
+    r.release();
+    r.set(70, 30); // in either order
+    CHECK(near(r.low.value(), 30) && near(r.high.value(), 70));
+    r.key(Key::Down); // the other handle
+    CHECK(r.current() == RangeSlider::Part::High);
+    r.key(Key::Right);
+    CHECK(near(r.high.value(), 72));
+    r.key(Key::Reset);
+    CHECK(near(r.low.value(), 0) && near(r.high.value(), 100));
+    r.set(100, 100); // both at an end: the one that can move is taken
+    r.press({14 + 200, 20});
+    r.move({14 + 100, 20});
+    CHECK(near(r.low.value(), 50));
+    r.release();
+    r.focused = true;
+    checkPaint(r);
+    r.vertical = true;
+    r.setBounds({0, 0, 40, 228});
+    checkPaint(r);
+    r.set(0, 50);
+    r.press({20, 228 - 14});
+    r.move({20, 228 - 14 - 40});
+    CHECK(near(r.low.value(), 20));
+    r.release();
+}
+
+void testAngleAndJog()
+{
+    AngleDial a;
+    a.setBounds({0, 0, 200, 200});
+    a.press({190, 100});
+    CHECK(near(a.value.value(), 90));
+    a.move({100, 10});
+    CHECK(near(a.value.value(), 0));
+    a.move({90, 10}); // past the top, on the other side
+    CHECK(a.value.value() > 350);
+    a.cancel();
+    CHECK(near(a.value.value(), 0));
+    a.key(Key::Left);
+    CHECK(near(a.value.value(), 359));
+    a.key(Key::Right);
+    CHECK(near(a.value.value(), 0));
+    CHECK(a.commitText("45"));
+    CHECK_EQ(a.entryText(), std::string("45\xC2\xB0"));
+    CHECK(near(a.value.value(), 45));
+    checkPaint(a);
+
+    JogWheel j;
+    j.setBounds({0, 0, 200, 200});
+    int ticks = 0;
+    j.onHaptic = [&](Haptic) { ++ticks; };
+    j.press({100, 10});
+    for (int i = 1; i <= 101; ++i) j.move({100 + 90 * std::sin(i * 0.125), 100 - 90 * std::cos(i * 0.125)});
+    CHECK(near(j.position, 101 * 0.125 / 6.283185307179586)); // two turns are two, not none
+    CHECK_EQ(ticks, 48);
+    j.cancel();
+    CHECK(near(j.position, 0));
+    j.key(Key::Left);
+    CHECK(near(j.position, -1. / 24));
+    checkPaint(j);
+    CHECK(j.resetToDefault());
+    CHECK(near(j.position, 0));
+}
+
+void testSprings()
+{
+    Fader f;
+    f.value.setRange(-1, 1);
+    f.spring = true;
+    f.setBounds({0, 0, 200, 40});
+    std::string trace;
+    record(f, trace);
+    f.press({200, 20});
+    CHECK(near(f.value.value(), 1));
+    CHECK(!f.release({false, false, 3})); // another finger
+    CHECK(near(f.value.value(), 1));
+    f.release();
+    CHECK(near(f.value.value(), 0));
+    CHECK_EQ(trace, std::string("BUUE"));
+    checkPaint(f);
+
+    XYPad p;
+    for (Number *n : {&p.x, &p.y}) n->setRange(-1, 1);
+    p.round = p.spring = true;
+    p.setBounds({0, 0, 300, 224}); // a disc in the middle, 100 of radius inside its edge
+    p.press({250, 12});
+    CHECK(near(std::hypot(p.x.value(), p.y.value()), 1, 2e-3));
+    p.move({150 + 50, 112});
+    CHECK(near(p.x.value(), 0.5) && near(p.y.value(), 0));
+    p.release();
+    CHECK(near(p.x.value(), 0) && near(p.y.value(), 0));
+    checkPaint(p);
+}
+
+void testSteps()
+{
+    StepGrid g;
+    g.resize(2, 8);
+    g.setBounds({0, 0, 160, 40});
+    std::string trace;
+    record(g, trace);
+    g.press({10, 10});
+    g.move({150, 10}); // a quick hand skips none
+    g.release();
+    for (std::size_t i = 0; i < 8; ++i) CHECK(g.on(0, i) && !g.on(1, i));
+    g.press({30, 10}); // on: this drag takes off
+    g.move({50, 10});
+    CHECK(!g.on(0, 1) && !g.on(0, 2));
+    g.cancel();
+    CHECK(g.on(0, 1) && g.on(0, 2));
+    g.single = true;
+    g.press({10, 30});
+    g.release();
+    CHECK(g.on(1, 0) && !g.on(0, 0));
+    g.resize(3, 4);
+    CHECK(g.on(1, 0) && g.on(0, 3) && !g.on(2, 0));
+    g.key(Key::Down);
+    g.key(Key::Activate);
+    CHECK(g.on(2, 0));
+    g.playhead = 1;
+    g.focused = true;
+    checkPaint(g);
+    g.resize(0, 5000);
+    CHECK_EQ(g.rows(), std::size_t(1));
+    CHECK_EQ(g.columns(), StepGrid::kMaxColumns);
+    checkPaint(g);
+}
+
+void testKeys()
+{
+    PadGrid pads;
+    pads.setBounds({0, 0, 400, 200});
+    std::string trace;
+    pads.onEdit = [&](Edit e) { trace += "BUEC"[static_cast<int>(e)]; };
+    Surface s;
+    s.add(pads);
+    const auto finger = [](int i) { return Modifiers{false, false, i}; };
+    // the same pad struck fast: no strike is taken for a double tap
+    for (int i = 0; i < 4; ++i) {
+        CHECK(s.down({50, 50}, i * 0.1, Surface::Device::Touch, finger(1)));
+        CHECK(near(pads.level(0), 1));
+        s.up({50, 50}, i * 0.1 + 0.05, finger(1));
+        CHECK(near(pads.level(0), 0));
+    }
+    CHECK_EQ(trace, std::string("BUUEBUUEBUUEBUUE"));
+    trace.clear();
+    s.down({50, 50}, 5, Surface::Device::Touch, finger(1));
+    s.down({350, 150}, 5, Surface::Device::Touch, finger(2));
+    CHECK_EQ(pads.changed(), std::size_t(7));
+    s.down({60, 50}, 5, Surface::Device::Touch, finger(3)); // on the first one again
+    s.up({50, 50}, 6, finger(1));
+    CHECK(near(pads.level(0), 1)); // still under a finger
+    s.cancel(2); // all of them go up, each one told
+    CHECK(near(pads.level(0), 0) && near(pads.level(7), 0));
+    CHECK_EQ(trace, std::string("BUUUUC"));
+    pads.set(3, 0.5);
+    CHECK(near(pads.level(3), 0.5));
+    pads.velocity = true;
+    pads.press({50, 50});
+    CHECK(pads.level(0) > 0.9);
+    pads.release();
+    pads.press({3, 3});
+    CHECK(pads.level(0) < 0.4 && pads.level(0) > 0);
+    pads.enabled = false;
+    pads.move({4, 4});
+    CHECK(near(pads.level(0), 0)); // disabled under the finger: no pad stays on
+    pads.enabled = true;
+    pads.focused = true;
+    checkPaint(pads);
+
+    Piano piano;
+    piano.first = 60;
+    piano.keys = 12; // seven white keys, five black
+    piano.setBounds({0, 0, 140, 100});
+    CHECK(piano.press({10, 90})); // C
+    CHECK(near(piano.level(0), 1));
+    piano.move({30, 90}); // glides to D
+    CHECK(near(piano.level(0), 0) && near(piano.level(2), 1));
+    piano.move({20, 20}); // C sharp, over the two
+    CHECK(near(piano.level(1), 1) && near(piano.level(2), 0));
+    piano.move({20, 300}); // off the keys, and back
+    CHECK(near(piano.level(1), 0));
+    piano.move({130, 90});
+    CHECK(near(piano.level(11), 1));
+    piano.release();
+    CHECK(near(piano.level(11), 0));
+    checkPaint(piano);
+    for (const int first : {61, 127, -3}) {
+        piano.first = first;
+        piano.keys = 1;
+        checkPaint(piano);
+    }
+}
+
+void testTempoAndHold()
+{
+    TapTempo t;
+    t.setBounds({0, 0, 200, 60});
+    double now = 100;
+    t.clock = [&] { return now; };
+    for (int i = 0; i < 5; ++i) {
+        CHECK(t.press({20, 30}));
+        t.release();
+        now += 0.4;
+    }
+    CHECK(near(t.value.value(), 150));
+    now += 10; // a pause: the next taps start over
+    t.tap();
+    CHECK(near(t.value.value(), 150));
+    now += 1;
+    t.tap();
+    CHECK(near(t.value.value(), 60));
+    CHECK(t.tick(0.1));
+    checkPaint(t);
+    t.resetToDefault();
+    CHECK(near(t.value.value(), 120));
+
+    HoldButton h;
+    h.label = "BLACKOUT";
+    h.setBounds({0, 0, 100, 50});
+    std::string trace;
+    record(h, trace);
+    h.press({10, 10});
+    for (int i = 0; i < 9; ++i) h.tick(0.1);
+    CHECK(!h.fired() && h.progress() > 0.8);
+    checkPaint(h);
+    h.release(); // too early
+    CHECK_EQ(trace, std::string("BE"));
+    h.press({10, 10});
+    h.move({500, 10}); // away
+    for (int i = 0; i < 20; ++i) h.tick(0.1);
+    CHECK(!h.fired());
+    h.release();
+    trace.clear();
+    h.press({10, 10});
+    h.tick(60); // a host that stalled does not fire it
+    CHECK(!h.fired());
+    for (int i = 0; i < 20; ++i) h.tick(0.1);
+    CHECK(h.fired());
+    checkPaint(h);
+    h.release();
+    CHECK(!h.fired());
+    CHECK_EQ(trace, std::string("BUUE"));
+    trace.clear();
+    h.key(Key::Activate);
+    h.tick(0.2);
+    h.key(Key::Escape);
+    for (int i = 0; i < 20; ++i) h.tick(0.1);
+    CHECK_EQ(trace, std::string(""));
+    h.key(Key::Activate);
+    for (int i = 0; i < 20; ++i) h.tick(0.1);
+    CHECK_EQ(trace, std::string("BUUE"));
+    CHECK(!h.fired());
+}
+
+void testGradient()
+{
+    GradientEditor g;
+    g.setBounds({0, 0, 224, 60}); // 200 of travel
+    std::string trace;
+    record(g, trace);
+    int sheets = 0;
+    g.onRequest = [&](Request r) { sheets += r == Request::ColorSheet ? 1 : 0; };
+    CHECK(near(g.colorAt(0.25).g, 0.25));
+    g.press({112, 10}); // one more, of the colour that was there
+    CHECK_EQ(g.stops().size(), std::size_t(3));
+    CHECK_EQ(g.selected(), 1);
+    CHECK(near(g.stops()[1].at, 0.5) && near(g.stops()[1].color.r, 0.5));
+    g.move({62, 10});
+    CHECK(near(g.stops()[1].at, 0.25));
+    g.move({62, 300}); // dragged away
+    CHECK_EQ(g.stops().size(), std::size_t(2));
+    g.move({62, 30}); // and back
+    CHECK_EQ(g.stops().size(), std::size_t(3));
+    g.release();
+    CHECK_EQ(trace, std::string("BUUUUE"));
+    CHECK(g.choose({1, 0, 0}));
+    CHECK(near(g.stops()[1].color.r, 1) && near(g.stops()[1].color.g, 0));
+    CHECK(g.doubleClick({62, 40}));
+    CHECK_EQ(sheets, 1);
+    checkPaint(g);
+    // added at the front each time: the one added is the one selected, wherever the others moved
+    g.setStops({{0, {}}, {1, {}}});
+    for (int i = 0; i < 12; ++i) {
+        const double x = 12 + 185 - 14 * i;
+        g.press({x, 10});
+        g.release();
+        CHECK_EQ(g.stops().size(), static_cast<std::size_t>(i + 3));
+        CHECK_EQ(g.selected(), 1);
+        CHECK(near(g.stops()[1].at, (x - 12) / 200));
+    }
+    g.setStops({{0, {}}, {1, {}}});
+    g.press({12, 10});
+    g.move({12, 500}); // two stay
+    CHECK_EQ(g.stops().size(), std::size_t(2));
+    g.cancel();
+    g.setStops({{0.5, {}}});
+    CHECK_EQ(g.stops().size(), std::size_t(2)); // refused
+}
+
 } // namespace
 
 int main()
@@ -561,5 +892,12 @@ int main()
     testCurve();
     testBezier();
     testColor();
+    testRangeSlider();
+    testAngleAndJog();
+    testSprings();
+    testSteps();
+    testKeys();
+    testTempoAndHold();
+    testGradient();
     return pxs_test::finish("ui_widgets");
 }

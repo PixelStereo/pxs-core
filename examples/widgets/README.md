@@ -1,14 +1,15 @@
 # pxs::ui and its gallery
 
-`pxs-core::ui` holds widgets without a toolkit (`include/pxs/ui`). The gallery shows them on four pages (keys 1 to 4).
+`pxs-core::ui` holds widgets without a toolkit (`include/pxs/ui`). The gallery shows them on six pages (keys 1 to 6).
 
 | Header | Widgets |
 |---|---|
-| `controls.h` | RangeKnob (also an encoder: `valueInside`), Slider, XYPad |
-| `values.h` | Fader (slab or slim, lying or standing), Stepper, Readout, Meter, Graph, Led, Section |
+| `controls.h` | RangeKnob (also an encoder: `valueInside`), Slider, XYPad (`round` and `spring`: a joystick) |
+| `values.h` | Fader (slab or slim, lying or standing; `spring`: a pitch bend), Stepper, Readout, Meter, Graph, Led, Section |
 | `choices.h` | Toggle, ChoiceButtons, ChoiceMenu, PushButton (hold or tap), TextBox |
 | `multi.h` | PointsPad, MultiSlider, AdsrEditor, CurveEditor |
-| `color.h` | ColorSwatch, ColorPicker |
+| `play.h` | RangeSlider, AngleDial, JogWheel, StepGrid, PadGrid, Piano, TapTempo, HoldButton |
+| `color.h` | ColorSwatch, ColorPicker, GradientEditor |
 | `surface.h` | Surface: what mouse, fingers and keyboard do to them |
 
 ## Build and run

@@ -2,6 +2,7 @@
 // What every control's drawing shares: the colours of its state, the shadows, the wells and the handles.
 #include <pxs/ui/controls.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -168,17 +169,18 @@ inline void groove(DrawList &out, const Look &l, Point a, Point z, Point from, P
     out.line(from, to, 8, Paint::linear(a, z, l.accent.mix(t.dark, 0.3), l.accent));
 }
 
-// What a fader or a meter has filled, brighter towards its edge, and the edge itself as a line of light
-inline void filled(DrawList &out, const Look &l, Rect r, double radius, double t, bool vertical, double halo)
+// What a fader or a meter has filled from `rest`, brighter towards its edge, and the edge itself as a line of light
+inline void filled(DrawList &out, const Look &l, Rect r, double radius, double t, bool vertical, double halo, double rest = 0)
 {
     out.pushClip(r, radius);
-    const Rect fill = vertical ? Rect{r.x, r.bottom() - r.h * t, r.w, r.h * t} : Rect{r.x, r.y, r.w * t, r.h};
+    const double lo = std::min(rest, t), span = std::abs(t - rest);
+    const Rect fill = vertical ? Rect{r.x, r.bottom() - r.h * (lo + span), r.w, r.h * span} : Rect{r.x + r.w * lo, r.y, r.w * span, r.h};
     const Point from = vertical ? Point{r.x, r.bottom()} : Point{r.x, r.y};
     const Point to = vertical ? Point{r.x, r.y} : Point{r.right(), r.y};
     out.fillRect(fill, 0, Paint::linear(from, to, l.accent.alpha(0.14), l.accent.alpha(0.55)));
     if (t > 0.003) {
-        const Point a = vertical ? Point{r.x, fill.y} : Point{fill.right(), r.y};
-        const Point b = vertical ? Point{r.right(), fill.y} : Point{fill.right(), r.bottom()};
+        const Point a = vertical ? Point{r.x, r.bottom() - r.h * t} : Point{r.x + r.w * t, r.y};
+        const Point b = vertical ? Point{r.right(), a.y} : Point{a.x, r.bottom()};
         out.line(a, b, 10, l.accent.alpha(0.14 * halo));
         out.line(a, b, 6, l.accent.alpha(0.28 * halo));
         out.line(a, b, 2.5, l.accent.mix(kWhite, 0.2));

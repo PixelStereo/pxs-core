@@ -3,6 +3,7 @@
 #include <pxs/ui/choices.h>
 #include <pxs/ui/color.h>
 #include <pxs/ui/multi.h>
+#include <pxs/ui/play.h>
 
 #include <cmath>
 
@@ -257,6 +258,107 @@ Page multi()
     return page;
 }
 
+// What a show is run with
+Page control()
+{
+    Page page;
+    page.title = "Control";
+    page.panels = {{{16, 16, 360, 248}, "Ranges"}, {{384, 16, 360, 248}, "Angle and jog wheel"},
+                   {{16, 276, 360, 228}, "Springs"}, {{384, 276, 360, 228}, "Tempo and safety"}};
+
+    const auto range = [&](Rect r, const char *name, double lo, double hi, const char *suffix) -> RangeSlider & {
+        auto &s = page.add<RangeSlider>(r);
+        s.label = name;
+        s.setRange(0, 100);
+        for (Number *n : {&s.low, &s.high}) {
+            n->decimals = 0;
+            n->suffix = suffix;
+        }
+        s.set(lo, hi);
+        return s;
+    };
+    range({32, 48, 268, 52}, "DIMMER LIMITS", 20, 80, " %");
+    range({32, 120, 268, 52}, "TEN APART", 40, 55, " %").minSpan = 10;
+    auto &band = range({32, 192, 268, 52}, "BAND", 20, 20000, " Hz");
+    band.setRange(20, 20000);
+    band.low.range.scale = band.high.range.scale = DisplayScale::Logarithmic;
+    band.set(120, 4000);
+    range({316, 48, 44, 200}, "", 30, 70, "").vertical = true;
+
+    auto &angle = page.add<AngleDial>({400, 44, 156, 208});
+    angle.label = "PAN";
+    angle.value.setValue(135);
+    auto &jog = page.add<JogWheel>({572, 44, 156, 208});
+    jog.label = "JOG";
+
+    auto &bend = page.add<Fader>({32, 304, 52, 184});
+    bend.label = "BEND";
+    bend.vertical = bend.spring = true;
+    number(bend.value, -1, 1, 0, 2, "");
+    auto &speed = page.add<Fader>({100, 304, 100, 60});
+    speed.label = "NUDGE";
+    speed.spring = true;
+    number(speed.value, -1, 1, 0, 2, "");
+    auto &stick = page.add<XYPad>({212, 304, 148, 184});
+    stick.label = "STICK";
+    stick.round = stick.spring = true;
+    for (Number *n : {&stick.x, &stick.y}) number(*n, -1, 1, 0, 2, "");
+    auto &disc = page.add<XYPad>({100, 380, 100, 108});
+    disc.round = true;
+    for (Number *n : {&disc.x, &disc.y}) number(*n, -1, 1, 0.4, 2, "");
+
+    page.add<TapTempo>({400, 304, 328, 84}).label = "TEMPO";
+    auto &blackout = page.add<HoldButton>({400, 408, 156, 80});
+    blackout.label = "HOLD: BLACKOUT";
+    blackout.accent = Color::rgb(0xff5a4d);
+    auto &reset = page.add<HoldButton>({572, 408, 156, 80});
+    reset.label = "HOLD 2 S: RESET";
+    reset.seconds = 2;
+
+    page.source = [&band, &angle, &jog](double s, bool live) {
+        if (!live) return;
+        if (!band.isEditing()) band.set(band.low.fromTravel(0.2 + 0.15 * std::sin(s)), band.high.fromTravel(0.75 + 0.15 * std::sin(s * 1.4)));
+        if (!angle.isEditing()) angle.value.setValue(std::fmod(s * 40, 360));
+        if (!jog.isEditing()) jog.position = s * 0.2;
+    };
+    return page;
+}
+
+// Steps, pads, keys and colours
+Page play()
+{
+    Page page;
+    page.title = "Play";
+    page.panels = {{{16, 16, 480, 188}, "Step grid"}, {{504, 16, 240, 188}, "Pads"},
+                   {{16, 216, 480, 148}, "Piano"}, {{504, 216, 240, 148}, "One a column"}, {{16, 376, 728, 128}, "Gradient"}};
+
+    auto &steps = page.add<StepGrid>({32, 44, 448, 148});
+    const char *const rows[4] = {"x...x...x...x...", "....x.......x..x", "x.x.x.x.x.x.x.x.", "......x....x...."};
+    for (std::size_t r = 0; r < 4; ++r)
+        for (std::size_t c = 0; c < 16; ++c) steps.set(r, c, rows[r][c] == 'x');
+    auto &pads = page.add<PadGrid>({520, 44, 208, 148});
+    pads.rows = 3;
+    pads.columns = 3;
+    pads.velocity = true;
+    pads.names = {"Intro", "Verse", "Drop", "Wash", "Strobe", "Blind", "Smoke", "Laser"};
+    auto &piano = page.add<Piano>({32, 244, 448, 108});
+    piano.velocity = true;
+    auto &melody = page.add<StepGrid>({520, 244, 208, 108});
+    melody.resize(5, 8);
+    melody.single = true;
+    for (std::size_t c = 0; c < 8; ++c) melody.set((c * 3) % 5, c, true);
+    auto &gradient = page.add<GradientEditor>({32, 404, 696, 88});
+    gradient.setStops({{0, {0.07, 0.05, 0.25}}, {0.35, {0.75, 0.1, 0.45}}, {0.7, {1, 0.55, 0.15}}, {1, {1, 0.95, 0.7}}});
+    // no sheet here: the next hue
+    gradient.onRequest = [&gradient, hue = 0.](Request) mutable { gradient.choose(toRgb({hue = std::fmod(hue + 0.17, 1.), 0.8, 1})); };
+
+    page.source = [&steps, &melody](double s, bool) {
+        steps.playhead = static_cast<int>(std::fmod(s * 8, 16));
+        melody.playhead = static_cast<int>(std::fmod(s * 4, 8));
+    };
+    return page;
+}
+
 } // namespace
 
 std::vector<Page> makePages()
@@ -266,5 +368,7 @@ std::vector<Page> makePages()
     pages.push_back(values());
     pages.push_back(choices());
     pages.push_back(multi());
+    pages.push_back(control());
+    pages.push_back(play());
     return pages;
 }

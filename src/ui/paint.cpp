@@ -110,19 +110,32 @@ void XYPad::paint(const Theme &theme, DrawList &out) const
     const Rect a = areaRect();
     if (a.w < 32 || a.h < 32) return;
 
-    out.text({m_bounds.x + 2, m_bounds.y, m_bounds.w * 0.45, 16}, label, t.caption, l.muted, Align::Left, Weight::Bold);
-    out.value({m_bounds.x + m_bounds.w * 0.45, m_bounds.y, m_bounds.w * 0.55 - 2, 16}, x.text() + "   " + y.text(), t.caption, l.text,
-              Align::Right);
+    if (!label.empty()) { // else that row is the pad's
+        out.text({m_bounds.x + 2, m_bounds.y, m_bounds.w * 0.45, 16}, label, t.caption, l.muted, Align::Left, Weight::Bold);
+        out.value({m_bounds.x + m_bounds.w * 0.45, m_bounds.y, m_bounds.w * 0.55 - 2, 16}, x.text() + "   " + y.text(), t.caption, l.text,
+                  Align::Right);
+    }
 
-    board(out, l, *this, a, 4);
+    const double corner = round ? a.w / 2 : kCorner;
+    if (round) {
+        slab(out, l, a, corner);
+        for (const double f : {0.33, 0.66}) out.arc(a.center(), corner * f, 0, 2 * kPi, 1, t.light.alpha(0.5));
+        rim(out, l, *this, a, corner);
+    } else {
+        board(out, l, *this, a, 4);
+    }
     const Rect in = a.inset(inset);
     const Point at{in.x + x.toTravel(x.value()) * in.w, in.bottom() - y.toTravel(y.value()) * in.h};
 
     // A pool of light around the point, and the two axes through it
     const double reach = std::min(in.w, in.h) * 0.6;
-    out.fillRect(a, kCorner, Paint::radial(at, reach, l.accent.alpha(0.24 * l.halo), l.accent.alpha(0)));
-    out.line({at.x, a.y + 3}, {at.x, a.bottom() - 3}, 1, l.accent.alpha(0.45));
-    out.line({a.x + 3, at.y}, {a.right() - 3, at.y}, 1, l.accent.alpha(0.45));
+    out.fillRect(a, corner, Paint::radial(at, reach, l.accent.alpha(0.24 * l.halo), l.accent.alpha(0)));
+    if (round) {
+        out.line(a.center(), at, 3, l.accent.alpha(0.45));
+    } else {
+        out.line({at.x, a.y + 3}, {at.x, a.bottom() - 3}, 1, l.accent.alpha(0.45));
+        out.line({a.x + 3, at.y}, {a.right() - 3, at.y}, 1, l.accent.alpha(0.45));
+    }
     cap(out, l, *this, at, isEditing() ? kHotCap : kCap, l.accent, isEditing());
 }
 
