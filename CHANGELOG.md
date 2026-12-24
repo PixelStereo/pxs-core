@@ -16,6 +16,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - C interface: `pxs_remote_write` and `pxs_oscquery_write`, the OSC packet that writes a device's node, with the rule of `net::OscQueryClient`; Dart `PxsRemoteTree.packetFor` and `packetOf`.
 - `ui::PointsPad::follow`: a ball in a hand is where the application's physics brings it, not under the finger.
 - C interface: `pxs_ui_set_ball_color`, the colour of one ball of a points pad; Dart `PxsUi.setBallColor`.
+- `ui::Slider::Style::Bar`, one flat bar for a dense panel, with an optional gradient; `ui::Number::setLimits`, what may be typed past the ends of a bar.
 - C interface: `pxs_ui_secondary`, a right click (the control goes back to its default); Dart `PxsUi.secondary`.
 
 - **Breaking:** `interaction::SharedChain` takes the filters (`std::vector<Stage>`), not an `Interaction` that holds them; `Processor::step(filters, master, dt)`. Nothing is copied at each frame any more.
