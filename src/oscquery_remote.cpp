@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <utility>
 
 namespace pxs::core::oscquery {
 using namespace tree;
@@ -247,7 +248,7 @@ bool RemoteNode::toParamInfo(ParamInfo *out) const
             path.compare(path.size() - suffix.size(), suffix.size(), suffix) == 0)
             info.colorComponent = k;
     }
-    *out = info;
+    *out = std::move(info);
     return true;
 }
 

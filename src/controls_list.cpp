@@ -7,6 +7,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 namespace pxs::core::controls {
 
@@ -217,7 +218,7 @@ Updated update(std::vector<Control> &list, std::uint64_t id, const Control &chan
         out.newKey = c.key;
     }
     sanitizeChange(c, *it);
-    *it = c;
+    *it = std::move(c);
     tidyGroups(list);
     return out;
 }

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 
 namespace pxs::core::controls {
 namespace {
@@ -490,7 +491,7 @@ void Control::applyProps(std::string_view json)
             next.push_back(b);
         }
         if (!next.empty()) {
-            balls = next;
+            balls = std::move(next);
             count = static_cast<int>(balls.size());
         }
     }

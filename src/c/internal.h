@@ -109,7 +109,7 @@ inline core::Value fromC(const pxs_value &v)
     case PXS_INT64: return core::Value(static_cast<std::int64_t>(v.integer));
     case PXS_FLOAT: return core::Value(static_cast<float>(v.number));
     case PXS_DOUBLE: return core::Value(v.number);
-    case PXS_STRING: return core::Value(std::string(reinterpret_cast<const char *>(v.data), v.data ? v.size : 0));
+    case PXS_STRING: return core::Value(v.data ? std::string(reinterpret_cast<const char *>(v.data), v.size) : std::string());
     case PXS_VEC2: return core::Value(core::Vec2{v.vec[0], v.vec[1]});
     case PXS_VEC3: return core::Value(core::Vec3{v.vec[0], v.vec[1], v.vec[2]});
     case PXS_VEC4: return core::Value(core::Vec4{v.vec[0], v.vec[1], v.vec[2], v.vec[3]});
