@@ -24,7 +24,7 @@ struct Address {
 class CaptureScope {
 public:
     enum class Mode { Empty, Full, Custom };
-    struct Entry { Address target; double value; };
+    struct Entry { Address target; double value = 0; };
     struct Result { std::vector<Entry> entries; std::vector<Address> missing; };
     Mode mode = Mode::Custom;
     void select(const Address &address, bool included);
@@ -119,9 +119,9 @@ private:
 };
 
 struct Sample {
-    Time offset;
+    Time offset = 0;
     Address source;
-    double value;
+    double value = 0;
 };
 
 // Capture order is retained for simultaneous samples. The caller supplies the clock.

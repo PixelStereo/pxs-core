@@ -30,8 +30,8 @@ public:
 
 private:
     struct Reception {
-        Time time;
-        bool lasting;
+        Time time = 0;
+        bool lasting = false;
     };
     std::map<Id, Reception> m_received;
     std::map<Id, double> m_targets;
