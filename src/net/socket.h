@@ -295,7 +295,7 @@ template <class T> long receiveDatagram(Handle h, void *data, std::size_t size, 
     if (receive(h, &message, &read, nullptr, nullptr) != 0) return -1;
     for (WSACMSGHDR *c = WSA_CMSG_FIRSTHDR(&message); c; c = WSA_CMSG_NXTHDR(&message, c))
         if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
-            IN_PKTINFO info;
+            IN_PKTINFO info{};
             std::memcpy(&info, WSA_CMSG_DATA(c), sizeof info);
             card = info.ipi_ifindex;
         }
@@ -314,7 +314,7 @@ template <class T> long receiveDatagram(Handle h, void *data, std::size_t size, 
     if (read < 0) return read;
     for (cmsghdr *c = CMSG_FIRSTHDR(&message); c; c = CMSG_NXTHDR(&message, c))
         if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
-            in_pktinfo info;
+            in_pktinfo info{};
             std::memcpy(&info, CMSG_DATA(c), sizeof info);
             card = static_cast<std::uint32_t>(info.ipi_ifindex);
         }

@@ -72,7 +72,8 @@ MidiPorts::~MidiPorts()
 std::string MidiPorts::open(const Endpoint &endpoint)
 {
     if (!m_system->available()) return "Built without MIDI";
-    const Endpoint e = endpoint; // the devices may change while a port opens
+    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the devices may change while a port opens, and `endpoint` go with them
+    const Endpoint e = endpoint;
     const std::string key = keyOf(e);
     if (isOpen(e)) return {};
     std::string error;
@@ -91,7 +92,7 @@ bool MidiPorts::isOpen(const Endpoint &endpoint) const { return m_outputs.count(
 
 MidiPorts::Look MidiPorts::look(const Endpoint &endpoint)
 {
-    const Endpoint e = endpoint;
+    const Endpoint e = endpoint; // NOLINT(performance-unnecessary-copy-initialization): as in open()
     const auto port = m_outputs.find(keyOf(e));
     const bool had = port != m_outputs.end();
     if (had && (e.isVirtual() || port->second.out->connected())) return {};
