@@ -19,10 +19,12 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 - `pxs-headless serve` is `pxs-timecode-server`: same options, same addresses.
 - C interface: `pxs_oscquery_origin_allowed`, the rule of `net::OscQueryServer` for a host with a WebSocket server of its own; Dart `PxsTree.oscQueryOriginAllowed`.
 
+- `net::DmxThread`: the DMX outputs streamed on a thread of its own, for an application whose loop may stall. It was pxs-qt's `Sender`. `net::DmxSender` opens an output again when its network card comes (back), and tells when its state changes (`stateChanged`).
 - `animation::keepCaptured`: tracks edited while they play keep the values a first key "current value" started from.
 
 ### Fixed
 
+- `net::DmxSender`: an output whose network card was not there, or went, never sent again; the per-channel sACN priorities are no longer sent when every channel is ours
 - Sequences: splitting a group of steps keeps what the score said of the group (its scene, its section, the variables that hold it, its release), which was lost
 - Sequences: a step that a variable may hold back, or that is released, is no longer a base to simplify the next one against (`staticRecall`)
 - `timecode::TcClock`: a frame still on its way when a clock stopped following its input no longer moves the clock made here, nor changes its rate
