@@ -621,7 +621,7 @@ int pxs_ui_set_option(pxs_ui *u, int control, int option, double value)
         break;
     case PXS_UI_INERTIA:
         if (!xy) return PXS_ERR_REFUSED;
-        xy->inertia = std::clamp(value, 0., 1.);
+        xy->swing = value > 0 ? pxs::core::physics::swinging(value) : pxs::core::physics::Settings{};
         break;
     case PXS_UI_ROUND:
         if (!xy) return PXS_ERR_REFUSED;

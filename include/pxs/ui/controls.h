@@ -285,9 +285,9 @@ public:
     double inset = 12; // between the edge and the ends of the travel
     bool round = false;  // a disc: the point stays inside it
     bool spring = false; // let go of, it goes back to its default: with round, a joystick
-    // How it goes back: 0, at once; above, pulled by a spring from the speed of the hand, up to 1, where it swings the longest.
+    // How it goes back: none, at once; physics::swinging(inertia), pulled by a spring from the speed of the hand.
     // The gesture lasts until it rests: Updates all along, one End. Pressed on its way, it is caught.
-    double inertia = 0;
+    core::physics::Settings swing;
 
     Rect areaRect() const;
 
@@ -307,7 +307,7 @@ private:
     void restore() override;
     void drag(Point p);
     bool put(double tx, double ty); // travels
-    bool springs() const { return spring && inertia > 0; }
+    bool springs() const { return spring && swing.on(); }
     bool rest(); // at its default
     void land(); // caught on its way: that gesture is over
     core::physics::Body m_body; // travels

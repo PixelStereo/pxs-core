@@ -585,10 +585,7 @@ bool XYPad::tick(double dt)
     }
     if (!editable()) return cancel();
 
-    core::physics::Settings s;
-    s.mode = core::physics::Settings::MassSpring;
-    s.tension = 120;
-    s.friction = 22 - 19 * std::min(inertia, 1.); // 22: no swing at all with that tension
+    const core::physics::Settings s = core::physics::homing(swing.clamped());
     m_body.target = {x.toTravel(x.defaultValue), y.toTravel(y.defaultValue)};
     bool moving = springs();
     const int steps = static_cast<int>(std::ceil(dt * 240));

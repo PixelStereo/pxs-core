@@ -719,16 +719,16 @@ void testInertia()
         for (int i = 0; i < 30; ++i) p.tick(1. / 60);
         CHECK(p.release());
     };
-    p.inertia = 0.01;
+    p.swing = pxs::core::physics::swinging(0.01);
     pull();
     CHECK(p.isEditing() && near(p.x.value(), 1)); // on its way: the same gesture
     CHECK(fly(120) < 0.02);                       // no swing
     CHECK_EQ(trace.substr(0, 2), std::string("BU"));
     CHECK_EQ(trace.find('E'), trace.size() - 1); // one gesture
-    p.inertia = 0.5;
+    p.swing = pxs::core::physics::swinging(0.5);
     pull();
     const double some = fly(300);
-    p.inertia = 1;
+    p.swing = pxs::core::physics::swinging(1);
     pull();
     const double more = fly(600);
     CHECK(some > 0.02 && more > some);
