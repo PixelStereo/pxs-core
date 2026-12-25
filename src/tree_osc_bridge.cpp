@@ -92,7 +92,7 @@ osc::Value toOsc(char tag, const Value &value)
         }
     case 'c': return osc::Value(firstCodePoint(value.text()));
     case 'r':
-    case 'm': return osc::Value(static_cast<std::uint32_t>(wholeNumber(value, i64lo, i64hi)));
+    case 'm': return osc::Value(static_cast<std::uint32_t>(wholeNumber(value, 0, std::numeric_limits<std::uint32_t>::max())));
     case 'T':
     case 'F': return osc::Value(value.truthy());
     default: return osc::Value(); // N, I and the unknown tags carry no data
