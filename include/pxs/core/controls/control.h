@@ -27,6 +27,7 @@ inline constexpr int kFiltersMax = 8; // stages on one tile
 // the finger last was and settles there after some bounces: friction slows it, the walls bounce it). All of it in the 0..1 of each number's
 // range. The physics itself is physics::Settings; this adds how a control saves it
 struct Physics : physics::Settings {
+    bool home = false; // let go of, its numbers go back to the control's default, not to where the finger last was
     std::string toJson() const;
     void apply(std::string_view json); // each setting that is a finite number, within its range
 };
