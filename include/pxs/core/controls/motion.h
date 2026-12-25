@@ -65,9 +65,10 @@ inline bool step(const Control &c, Body &b, double dt)
     b.target.resize(b.pos.size(), 0.0);
     for (std::size_t i = 0; i < each.size(); ++i) {
         const Physics &p = of(c, i);
-        each[i] = p;
+        const physics::Settings &settings = p;
+        each[i] = settings;
         if (!p.home || b.holds(i)) continue;
-        each[i] = physics::homing(p);
+        each[i] = physics::homing(settings);
         double lo = 0, hi = 1;
         rangeOf(c, i, &lo, &hi);
         b.target[i] = physics::toUnit(c.def, lo, hi);
