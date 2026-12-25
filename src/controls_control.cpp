@@ -74,7 +74,7 @@ std::vector<interaction::Stage> filtersOf(const Json &array)
 std::string Physics::toJson() const
 {
     return jsonbound::dump(
-        Json{{"mode", mode}, {"friction", friction}, {"attraction", attraction}, {"tension", tension}, {"wall", wall}, {"rate", rate}});
+        Json{{"mode", mode}, {"friction", friction}, {"attraction", attraction}, {"tension", tension}, {"wall", wall}, {"rate", rate}, {"home", home}});
 }
 
 void Physics::apply(std::string_view json)
@@ -91,6 +91,7 @@ void Physics::apply(std::string_view json)
     number("tension", 0, physics::kTensionMax, tension);
     number("wall", 0, physics::kWallMax, wall);
     number("rate", physics::kRateMin, physics::kRateMax, rate);
+    if (const auto it = p.find("home"); it != p.end() && it->is_boolean()) home = it->get<bool>();
 }
 
 std::string Ball::cleanAddress(const std::string &a)

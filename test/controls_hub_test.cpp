@@ -633,6 +633,16 @@ void physics()
         r.hub.stepPhysics(r.now);
     }
     CHECK(!r.hub.physicsActive());
+    // Home: let go, it goes back to its default
+    r.backend.at(3)->physics.home = true;
+    r.backend.at(3)->def = 2;
+    r.say(a, Json{{"t", "set"}, {"id", "3"}, {"v", 9}});
+    for (int i = 0; i < 2000 && r.hub.physicsActive(); ++i) {
+        r.now += 16;
+        r.hub.stepPhysics(r.now);
+        if (i == 60) r.say(a, Json{{"t", "rel"}, {"id", "3"}});
+    }
+    CHECK(!r.hub.physicsActive() && std::abs(r.backend.at(3)->value - 2) < 0.1);
     // A control that has no physics is set straight
     r.say(a, Json{{"t", "set"}, {"id", "1"}, {"v", 2}});
     CHECK(r.backend.calls.back() == "set 1 200");

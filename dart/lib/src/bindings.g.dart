@@ -3929,7 +3929,10 @@ enum pxs_ui_option {
   PXS_UI_MIN_SPAN(22),
 
   /// points pad: a ball in a hand is where it is set, not under the finger (a physics brings it there)
-  PXS_UI_FOLLOW(23);
+  PXS_UI_FOLLOW(23),
+
+  /// pad with PXS_UI_SPRING: 0 at once, up to 1 it swings longer before it rests; needs pxs_ui_tick
+  PXS_UI_INERTIA(24);
 
   final int value;
   const pxs_ui_option(this.value);
@@ -3959,6 +3962,7 @@ enum pxs_ui_option {
     21 => PXS_UI_VELOCITY,
     22 => PXS_UI_MIN_SPAN,
     23 => PXS_UI_FOLLOW,
+    24 => PXS_UI_INERTIA,
     _ => throw ArgumentError('Unknown value for pxs_ui_option: $value'),
   };
 }

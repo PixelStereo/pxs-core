@@ -99,6 +99,18 @@ void ranges()
     CHECK(Settings{} == Settings{}.clamped());
 }
 
+void swings()
+{
+    for (const double inertia : {0., 0.3, 1.}) CHECK(std::abs(inertiaOf(swinging(inertia)) - inertia) < 1e-9);
+    CHECK(inertiaOf(swinging(7)) == 1 && inertiaOf(swinging(-1)) == 0 && inertiaOf(swinging(std::nan(""))) == 0 && inertiaOf(Settings{}) == 0);
+    CHECK(swinging(0.5) == swinging(0.5).clamped());
+    Settings loose;
+    loose.mode = Settings::MassSpring;
+    CHECK(loose.tension == 0 && homing(loose).tension > 0);
+    loose.tension = 40;
+    CHECK(homing(loose) == loose);
+}
+
 } // namespace
 
 int main()
@@ -108,5 +120,6 @@ int main()
     massSpring();
     eachNumber();
     ranges();
+    swings();
     return pxs_test::finish("physics");
 }

@@ -25,6 +25,13 @@ struct Settings {
     Settings clamped() const; // each setting within its range (below), the mode one of the three
 };
 
+// What a control let go of goes back to its default with: a mass on a spring, from 0 (no swing) to 1 (the longest one); and the inertia
+// of settings, as an editor shows it
+Settings swinging(double inertia);
+double inertiaOf(const Settings &s);
+// The settings that go back somewhere: a Mass-Spring without a tension would never come home, it gets swinging()'s
+Settings homing(Settings s);
+
 // The ranges of the settings (what an editor offers, what clamped() keeps)
 inline constexpr double kFrictionMax = 30, kAttractionMax = 400, kTensionMax = 400, kWallMax = 1, kRateMin = 0.5, kRateMax = 60;
 

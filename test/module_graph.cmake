@@ -32,7 +32,7 @@ foreach(leaf osc dmx websocket midi scenario signal physics feed mdns timecode v
     check_module(${leaf})
 endforeach()
 if(TARGET pxs-core::ui)
-    check_module(ui timeline)
+    check_module(ui timeline physics)
 endif()
 check_module(tree_model value)
 check_module(timeline value)

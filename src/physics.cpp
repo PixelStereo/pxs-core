@@ -19,6 +19,30 @@ Settings Settings::clamped() const
     return s;
 }
 
+namespace {
+constexpr double kHomeTension = 120, kNoSwing = 22, kLongest = 3; // that friction stops that tension without a swing
+}
+
+Settings swinging(double inertia)
+{
+    Settings s;
+    s.mode = Settings::MassSpring;
+    s.tension = kHomeTension;
+    s.friction = kNoSwing - (kNoSwing - kLongest) * (inertia > 0 ? std::min(inertia, 1.) : 0.);
+    return s;
+}
+
+double inertiaOf(const Settings &s)
+{
+    return s.mode == Settings::MassSpring ? std::clamp((kNoSwing - s.friction) / (kNoSwing - kLongest), 0., 1.) : 0;
+}
+
+Settings homing(Settings s)
+{
+    if (s.mode == Settings::MassSpring && s.tension <= 0) s.tension = kHomeTension;
+    return s;
+}
+
 double toUnit(double value, double lo, double hi) { return hi > lo ? std::clamp((value - lo) / (hi - lo), 0.0, 1.0) : 0.0; }
 
 double fromUnit(double unit, double lo, double hi) { return lo + std::clamp(unit, 0.0, 1.0) * (hi - lo); }

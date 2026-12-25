@@ -323,6 +323,27 @@ void bodies()
     for (int i = 0; i < 400 && moving; ++i) moving = motion::step(slider, body, 0.01);
     CHECK(!moving);
     CHECK(std::abs(body.pos[0] - 1) < 0.01);
+
+    // Home: held, it follows the hand; let go, it goes back to the control's default, with or without a tension of its own
+    for (const double tension : {0., 120.}) {
+        Control pad = made(Kind::Pad);
+        pad.min = 0, pad.max = 10, pad.def = 5;
+        static_cast<pxs::core::physics::Settings &>(pad.physics) = pxs::core::physics::swinging(0.8);
+        pad.physics.tension = tension;
+        pad.physics.home = true;
+        const Control again = Control::fromJson(pad.toJson());
+        CHECK(again.physics.home && again.physics == pad.physics);
+        motion::Body thrown;
+        thrown.pos = {0.5, 0.5}, thrown.vel = {0, 0}, thrown.target = {1, 0}, thrown.held = true;
+        for (int i = 0; i < 400; ++i) motion::step(pad, thrown, 0.016);
+        CHECK(std::abs(thrown.pos[0] - 1) < 0.01 && std::abs(thrown.pos[1]) < 0.01);
+        thrown.held = false;
+        moving = true;
+        double lowest = 1;
+        for (int i = 0; i < 1000 && moving; ++i) moving = motion::step(pad, thrown, 0.016), lowest = std::min(lowest, thrown.pos[0]);
+        CHECK(!moving && std::abs(thrown.pos[0] - 0.5) < 0.01 && std::abs(thrown.pos[1] - 0.5) < 0.01);
+        CHECK(lowest < 0.45); // it swung past it
+    }
 }
 
 } // namespace
