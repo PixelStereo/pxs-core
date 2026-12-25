@@ -1,6 +1,7 @@
 #pragma once
 // The presentation controllers: state, interaction and drawing of each widget, without a toolkit. The host gives them its
 // bounds and normalized events, and replays what paint() describes. Text entry, focus traversal and accessibility stay the host's.
+#include <pxs/core/physics/physics.h>
 #include <pxs/core/tree/display_range.h>
 #include <pxs/ui/draw.h>
 
@@ -284,6 +285,9 @@ public:
     double inset = 12; // between the edge and the ends of the travel
     bool round = false;  // a disc: the point stays inside it
     bool spring = false; // let go of, it goes back to its default: with round, a joystick
+    // How it goes back: 0, at once; above, pulled by a spring from the speed of the hand, up to 1, where it swings the longest.
+    // The gesture lasts until it rests: Updates all along, one End. Pressed on its way, it is caught.
+    double inertia = 0;
 
     Rect areaRect() const;
 
@@ -292,6 +296,9 @@ public:
     bool release(Modifiers m = {}) override;
     bool doubleClick(Point p, Modifiers m = {}) override;
     bool key(Key k, Modifiers m = {}) override;
+    bool resetToDefault() override;
+    bool tick(double dt) override;
+    bool animating() const override { return isEditing() && (m_flying || springs()); } // held, its speed is measured
     void paint(const Theme &theme, DrawList &out) const override;
 
 private:
@@ -300,6 +307,11 @@ private:
     void restore() override;
     void drag(Point p);
     bool put(double tx, double ty); // travels
+    bool springs() const { return spring && inertia > 0; }
+    bool rest(); // at its default
+    void land(); // caught on its way: that gesture is over
+    core::physics::Body m_body; // travels
+    bool m_flying = false;
     double m_pressX = 0, m_pressY = 0;
 protected:
     const std::string &captionText() const override { return label; }

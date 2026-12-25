@@ -70,6 +70,7 @@ enum PxsUiOption {
   velocity,
   minSpan,
   follow,
+  inertia,
 }
 
 /// `pxs_ui_key_code`.

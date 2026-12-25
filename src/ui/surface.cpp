@@ -31,6 +31,7 @@ void Surface::remove(Control &c)
             it = next;
         }
     }
+    if (c.isEditing()) c.cancel(); // still on its way, let go of
     if (m_focus == &c) m_focus = nullptr;
     if (m_tap && m_tap->control == &c) m_tap.reset();
     c.hovered = c.focused = false;

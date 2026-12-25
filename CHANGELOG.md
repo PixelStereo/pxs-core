@@ -5,6 +5,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- `ui::XYPad::inertia`: with `spring`, the point let go of goes back to its default on a spring, from the speed of the hand, swings and rests; pressed on its way, it is caught. C `PXS_UI_INERTIA`, Dart `PxsUiOption.inertia`.
 - `pxs::ui`: a value set at once (a double click, a key, a typed number) says `Edit::Update` between Begin and End, as a drag does. An application that listens to Update alone missed them.
 - `pxs::ui`, new widgets (`play.h`): `RangeSlider` (two numbers on one bar), `AngleDial` (an angle without an end), `JogWheel`, `StepGrid`, `PadGrid` and `Piano` (several fingers, velocity), `TapTempo`, `HoldButton` (acts once held). `color.h`: `GradientEditor`. `Fader::spring` and `XYPad::spring` go back to their default when let go of; `XYPad::round` is a disc. All are in the C interface and the Dart package (`pxs_ui_get_color` is new), and on two new pages of the gallery.
 - Art-Net's timecode (ArtTimeCode): `timecode::artnet` reads and writes it, a Timecode device may be patched on a DMX endpoint to receive it, and `pxs-timecode-server --artnet-in 6454` follows it.

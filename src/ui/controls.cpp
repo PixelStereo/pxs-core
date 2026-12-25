@@ -520,9 +520,12 @@ void XYPad::drag(Point p)
 
 bool XYPad::press(Point p, Modifiers m)
 {
+    if (editable() && areaRect().contains(p)) land();
     if (isEditing() || !editable() || !areaRect().contains(p)) return false;
     m_pressX = x.value();
     m_pressY = y.value();
+    m_body.pos = {x.toTravel(m_pressX), y.toTravel(m_pressY)};
+    m_body.vel = {0, 0};
     begin(m.pointer);
     drag(p);
     return true;
@@ -537,15 +540,76 @@ bool XYPad::move(Point p, Modifiers m)
 
 bool XYPad::release(Modifiers m)
 {
+    if (m_flying) return false;
     if (spring && isEditing() && m.pointer == pointer()) {
-        const bool changed = x.edit(x.defaultValue);
-        if (y.edit(y.defaultValue) || changed) update();
+        if (springs()) {
+            m_body.pos = {x.toTravel(x.value()), y.toTravel(y.value())};
+            m_flying = true; // tick() ends the gesture
+            return true;
+        }
+        if (rest()) update();
     }
     return Control::release(m);
 }
 
+bool XYPad::rest()
+{
+    const bool changed = x.edit(x.defaultValue);
+    return y.edit(y.defaultValue) || changed;
+}
+
+void XYPad::land()
+{
+    if (!m_flying) return;
+    m_flying = false;
+    end();
+}
+
+bool XYPad::resetToDefault()
+{
+    if (editable()) land();
+    return Control::resetToDefault();
+}
+
+bool XYPad::tick(double dt)
+{
+    if (!isEditing() || !(dt > 0)) return false;
+    dt = std::min(dt, 0.1); // a host that stalled
+    const std::vector<double> now{x.toTravel(x.value()), y.toTravel(y.value())};
+    if (!m_flying) {
+        if (!springs()) return false;
+        const double part = 1 - std::exp(-dt / 0.04); // the speed of the last moments: a hand that stopped throws nothing
+        for (std::size_t i = 0; i < 2; ++i) m_body.vel[i] += part * ((now[i] - m_body.pos[i]) / dt - m_body.vel[i]);
+        m_body.pos = now;
+        return false;
+    }
+    if (!editable()) return cancel();
+
+    core::physics::Settings s;
+    s.mode = core::physics::Settings::MassSpring;
+    s.tension = 120;
+    s.friction = 22 - 19 * std::min(inertia, 1.); // 22: no swing at all with that tension
+    m_body.target = {x.toTravel(x.defaultValue), y.toTravel(y.defaultValue)};
+    bool moving = springs();
+    const int steps = static_cast<int>(std::ceil(dt * 240));
+    for (int i = 0; i < steps && moving; ++i) {
+        moving = core::physics::step(m_body, s, dt / steps);
+        const double dx = 2 * m_body.pos[0] - 1, dy = 2 * m_body.pos[1] - 1, far = std::hypot(dx, dy);
+        if (round && far > 1) { // it bounces on the disc
+            const double nx = dx / far, ny = dy / far, out = m_body.vel[0] * nx + m_body.vel[1] * ny;
+            m_body.pos = {0.5 + nx / 2, 0.5 + ny / 2};
+            if (out > 0) m_body.vel = {m_body.vel[0] - (1 + s.wall) * out * nx, m_body.vel[1] - (1 + s.wall) * out * ny};
+        }
+    }
+    const bool changed = moving ? put(m_body.pos[0], m_body.pos[1]) : rest();
+    if (changed) update();
+    if (!moving) land();
+    return changed;
+}
+
 bool XYPad::doubleClick(Point p, Modifiers)
 {
+    if (editable() && areaRect().contains(p)) land();
     if (isEditing() || !editable() || !areaRect().contains(p)) return false;
     instant([&] {
         x.edit(x.defaultValue);
@@ -557,6 +621,7 @@ bool XYPad::doubleClick(Point p, Modifiers)
 bool XYPad::key(Key k, Modifiers m)
 {
     if (k == Key::Escape) return cancel();
+    if (editable()) land();
     if (!editable() || isEditing()) return false;
     if (k != Key::Reset && !direction(k)) return false;
     const double step = 0.01 * m.speed(); // Shift takes larger steps on the pad, Alt+Shift smaller
@@ -575,6 +640,7 @@ bool XYPad::key(Key k, Modifiers m)
 
 void XYPad::restore()
 {
+    m_flying = false;
     x.setValue(m_pressX);
     y.setValue(m_pressY);
 }

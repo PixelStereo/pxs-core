@@ -4,7 +4,7 @@
 
 | Header | Widgets |
 |---|---|
-| `controls.h` | RangeKnob (also an encoder: `valueInside`), Slider, XYPad (`round` and `spring`: a joystick) |
+| `controls.h` | RangeKnob (also an encoder: `valueInside`), Slider, XYPad (`round` and `spring`: a joystick; `inertia`: it swings back) |
 | `values.h` | Fader (slab or slim, lying or standing; `spring`: a pitch bend), Stepper, Readout, Meter, Graph, Led, Section |
 | `choices.h` | Toggle, ChoiceButtons, ChoiceMenu, PushButton (hold or tap), TextBox |
 | `multi.h` | PointsPad, MultiSlider, AdsrEditor, CurveEditor |

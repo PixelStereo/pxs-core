@@ -692,6 +692,109 @@ void testSprings()
     checkPaint(p);
 }
 
+void testInertia()
+{
+    XYPad p;
+    for (Number *n : {&p.x, &p.y}) n->setRange(-1, 1);
+    p.spring = true;
+    p.setBounds({0, 0, 224, 224}); // 200 of travel
+    std::string trace;
+    record(p, trace);
+    const auto fly = [&](int most) { // frames until it rests; how far it went past its default
+        double past = 0;
+        int n = 0;
+        while (p.animating() && n < most) {
+            p.tick(1. / 60);
+            past = std::max(past, -p.x.value());
+            CHECK(!p.round || std::hypot(p.x.value(), p.y.value()) <= 1 + 2e-3);
+            ++n;
+        }
+        CHECK(n < most);
+        CHECK(p.x.value() == p.x.defaultValue && p.y.value() == p.y.defaultValue);
+        CHECK(!p.isEditing());
+        return past;
+    };
+    const auto pull = [&] {
+        p.press({212, 112}); // x: 1
+        for (int i = 0; i < 30; ++i) p.tick(1. / 60);
+        CHECK(p.release());
+    };
+    p.inertia = 0.01;
+    pull();
+    CHECK(p.isEditing() && near(p.x.value(), 1)); // on its way: the same gesture
+    CHECK(fly(120) < 0.02);                       // no swing
+    CHECK_EQ(trace.substr(0, 2), std::string("BU"));
+    CHECK_EQ(trace.find('E'), trace.size() - 1); // one gesture
+    p.inertia = 0.5;
+    pull();
+    const double some = fly(300);
+    p.inertia = 1;
+    pull();
+    const double more = fly(600);
+    CHECK(some > 0.02 && more > some);
+
+    // thrown: the hand's speed carries it on
+    p.press({112, 112});
+    for (int i = 1; i <= 6; ++i) {
+        p.move({112 + 10. * i, 112});
+        p.tick(1. / 60);
+    }
+    const double left = p.x.value();
+    p.release();
+    p.tick(1. / 60);
+    CHECK(p.x.value() > left);
+
+    // caught on its way: a gesture ends, another begins
+    trace.clear();
+    CHECK(p.press({162, 112}));
+    CHECK_EQ(trace, std::string("EBU"));
+    CHECK(near(p.x.value(), 0.5));
+    CHECK(p.cancel());
+    CHECK(!p.animating());
+
+    // a reset, a double click and a key catch it too; Escape puts it back where the hand took it
+    pull();
+    p.tick(1. / 60);
+    CHECK(p.resetToDefault());
+    CHECK(!p.animating() && p.x.value() == 0);
+    pull();
+    CHECK(p.doubleClick({112, 112}));
+    CHECK(!p.animating() && p.x.value() == 0);
+    pull();
+    CHECK(p.key(Key::Reset));
+    CHECK(!p.animating() && p.x.value() == 0);
+    pull();
+    p.tick(1. / 60);
+    CHECK(p.key(Key::Escape));
+    CHECK(!p.animating() && p.x.value() == 0);
+    pull();
+    p.readOnly = true;
+    CHECK(p.tick(1. / 60));
+    CHECK(!p.isEditing());
+    p.readOnly = false;
+
+    // a disc it bounces in, a frame that lasted a second, a default elsewhere
+    p.round = true;
+    p.x.defaultValue = 0.5;
+    p.press({112, 12});
+    p.move({60, 20});
+    p.tick(1. / 60);
+    p.release();
+    p.tick(1);
+    CHECK(std::isfinite(p.x.value()));
+    fly(600);
+
+    // taken off its surface on its way: nothing is left open
+    Surface s;
+    s.add(p);
+    p.round = false;
+    CHECK(s.down({212, 112}, 0, Surface::Device::Mouse));
+    s.up({212, 112}, 0.5);
+    CHECK(p.isEditing());
+    s.remove(p);
+    CHECK(!p.isEditing());
+}
+
 void testSteps()
 {
     StepGrid g;
@@ -948,6 +1051,7 @@ int main()
     testRangeSlider();
     testAngleAndJog();
     testSprings();
+    testInertia();
     testSteps();
     testKeys();
     testTempoAndHold();

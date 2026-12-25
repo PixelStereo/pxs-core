@@ -302,6 +302,7 @@ Page control()
     auto &stick = page.add<XYPad>({212, 304, 148, 184});
     stick.label = "STICK";
     stick.round = stick.spring = true;
+    stick.inertia = 0.6;
     for (Number *n : {&stick.x, &stick.y}) number(*n, -1, 1, 0, 2, "");
     auto &disc = page.add<XYPad>({100, 380, 100, 108});
     disc.round = true;

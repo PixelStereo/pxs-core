@@ -619,6 +619,10 @@ int pxs_ui_set_option(pxs_ui *u, int control, int option, double value)
         if (auto *pad = as<ui::PointsPad>(*e)) pad->follow = on;
         else return PXS_ERR_REFUSED;
         break;
+    case PXS_UI_INERTIA:
+        if (!xy) return PXS_ERR_REFUSED;
+        xy->inertia = std::clamp(value, 0., 1.);
+        break;
     case PXS_UI_ROUND:
         if (!xy) return PXS_ERR_REFUSED;
         xy->round = on;
