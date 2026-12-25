@@ -15,8 +15,8 @@ using Json = nlohmann::json;
 
 std::optional<int> Output::wireUniverse(int universe) const
 {
-    if (universe < 1 || universe > (sacn() ? 63999 : 32768)) return {};
-    return sacn() ? universe : universe - 1;
+    if (universe < (sacn() ? 1 : 0) || universe > (sacn() ? 63999 : 32767)) return {};
+    return universe;
 }
 
 std::string Output::validate() const

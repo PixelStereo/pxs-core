@@ -121,7 +121,7 @@ void dmxOut()
     d.patches = {last};
     CHECK(d.validate().empty());
     Patch bad = last;
-    bad.universe = 0;
+    bad.universe = -1;
     d.patches = {bad};
     CHECK(!d.validate().empty());
     bad.universe = 1;

@@ -49,7 +49,7 @@ std::optional<Kind> kindFromKey(std::string_view key);
 const char *key(Direction d); // "in", "out"
 std::optional<Direction> directionFromKey(std::string_view key);
 
-// The universes and channels of DMX, application numbering: a universe is 1..kMaxUniverse, a channel 1..512
+// The universes and channels of DMX: a universe is the protocol's own number (Art-Net 0..32767, sACN 1..kMaxUniverse), a channel 1..512
 inline constexpr int kMaxUniverse = 63999;
 inline constexpr int kChannelCount = 512;
 
@@ -113,7 +113,7 @@ inline constexpr const char *kVirtualMidiPort = "@virtual";
 // "Show Midi"; empty for an endpoint that is not virtual
 std::string virtualPortName(const Endpoint &e, Direction d);
 
-// Where a device is connected: on the endpoint `endpoint`, in or out (`direction`); a DMX circuit on the universe (application numbering:
+// Where a device is connected: on the endpoint `endpoint`, in or out (`direction`); a DMX circuit on the universe (the protocol's number:
 // the platform converts it to the protocol's) from the channel `start`; an audio device's channel `channel` (1: its first)
 struct Patch {
     std::uint64_t endpoint = 0;

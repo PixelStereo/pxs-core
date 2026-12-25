@@ -32,7 +32,7 @@ public:
     void receiveOsc(std::uint16_t port, const osc::Message &message);
     // A message heard on the port of this endpoint. A fine control change is said at each of its halves
     void receiveMidi(std::uint64_t endpoint, const midi::Message &message);
-    // The levels of a universe (application numbering, channel 1 at index 0). `heard`: this patch listens to where they come from.
+    // The levels of a universe (the protocol's number, channel 1 at index 0). `heard`: this patch listens to where they come from.
     // Only what changed is said
     void receiveDmx(int universe, const std::uint8_t *levels, std::size_t size, const std::function<bool(const Patch &)> &heard);
 
