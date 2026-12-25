@@ -44,6 +44,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- An OSC color (`r`) or MIDI message (`m`) out of the unsigned 32-bit range is held to it: -1 went out as 0xFFFFFFFF.
 - `net::DmxSender`: an output whose network card was not there, or went, never sent again; the per-channel sACN priorities are no longer sent when every channel is ours
 - Sequences: splitting a group of steps keeps what the score said of the group (its scene, its section, the variables that hold it, its release), which was lost
 - Sequences: a step that a variable may hold back, or that is released, is no longer a base to simplify the next one against (`staticRecall`)
