@@ -451,6 +451,13 @@ void conversionsToTheWire()
     CHECK(std::get<std::string>(toOsc('s', Value(7))) == "7");
     CHECK(std::get<std::uint32_t>(toOsc('c', Value("\xC3\xA9"))) == 0xE9u); // the first character of the text
     CHECK(std::get<std::uint32_t>(toOsc('r', Value(std::int64_t(4286595264LL)))) == 4286595264u);
+    for (const char tag : {'r', 'm'}) {
+        constexpr auto max = std::numeric_limits<std::uint32_t>::max();
+        CHECK(std::get<std::uint32_t>(toOsc(tag, Value(-1))) == 0u);
+        CHECK(std::get<std::uint32_t>(toOsc(tag, Value(0))) == 0u);
+        CHECK(std::get<std::uint32_t>(toOsc(tag, Value(std::int64_t(max)))) == max);
+        CHECK(std::get<std::uint32_t>(toOsc(tag, Value(std::int64_t(max) + 1))) == max);
+    }
     CHECK(std::get<bool>(toOsc('T', Value(1))) && !std::get<bool>(toOsc('F', Value(0))));
     CHECK(std::holds_alternative<std::monostate>(toOsc('N', Value(1))));
     CHECK(std::get<osc::Blob>(toOsc('b', Value(Blob{1, 2}))) == osc::Blob({1, 2}));
