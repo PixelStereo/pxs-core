@@ -9,6 +9,7 @@
 #include "check.h"
 
 #include <cmath>
+#include <vector>
 
 using namespace pxs::ui;
 
@@ -525,6 +526,39 @@ void testNoChoiceDuringAGesture()
     CHECK(c.release());
 }
 
+// What sets a value at once (a double tap, a key) says it as a drag does: a host that listens to Update alone must see it
+void testInstantIsUpdated()
+{
+    const auto said = [](Control &c, auto gesture) {
+        std::vector<Edit> edits;
+        c.onEdit = [&](Edit e) { edits.push_back(e); };
+        CHECK(gesture());
+        c.onEdit = nullptr;
+        return edits;
+    };
+    const std::vector<Edit> once{Edit::Begin, Edit::Update, Edit::End};
+    XYPad pad;
+    pad.setBounds({0, 0, 120, 120});
+    pad.x.defaultValue = pad.y.defaultValue = 0.5;
+    pad.x.setValue(0.9);
+    pad.y.setValue(0.1);
+    CHECK(said(pad, [&] { return pad.doubleClick({60, 60}); }) == once);
+    CHECK(near(pad.x.value(), 0.5) && near(pad.y.value(), 0.5));
+    CHECK(said(pad, [&] { return pad.key(Key::Left); }) == once);
+    CHECK(said(pad, [&] { return pad.key(Key::Reset); }) == once);
+    Slider slider;
+    slider.setBounds({0, 0, 120, 40});
+    CHECK(said(slider, [&] { return slider.key(Key::Up); }) == once);
+    RangeKnob knob;
+    knob.setBounds({0, 0, 90, 110});
+    CHECK(said(knob, [&] { return knob.key(Key::Up); }) == once);
+    ChoiceButtons choice; // says it itself: once all the same
+    choice.choices.assign(3, "x");
+    choice.value.setRange(0, 2);
+    choice.setBounds({0, 0, 160, 60});
+    CHECK(said(choice, [&] { return choice.choose(1); }) == once);
+}
+
 void testSectionCapitals()
 {
     Section s;
@@ -899,6 +933,7 @@ int main()
     testStepGrid();
     testCancelKeepsWhatCameFromOutside();
     testNoChoiceDuringAGesture();
+    testInstantIsUpdated();
     testSectionCapitals();
     testFader();
     testStepper();

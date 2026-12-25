@@ -23,6 +23,7 @@ void Control::begin(int pointer)
 
 void Control::update() const
 {
+    m_updated = true;
     if (onEdit) onEdit(Edit::Update);
 }
 
@@ -36,7 +37,9 @@ void Control::end()
 void Control::instant(const std::function<void()> &change)
 {
     if (onEdit) onEdit(Edit::Begin);
+    m_updated = false;
     change();
+    if (!m_updated) update(); // End only closes the gesture: the value is said the way a drag says it
     if (onEdit) onEdit(Edit::End);
 }
 

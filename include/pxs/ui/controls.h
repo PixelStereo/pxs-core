@@ -159,6 +159,7 @@ protected:
 private:
     int m_pointer = 0;
     bool m_editing = false;
+    mutable bool m_updated = false; // since instant() began
 };
 
 // What opens something (a menu, a sheet, a text entry): pressed, it waits for the finger to leave it inside; dragged away,

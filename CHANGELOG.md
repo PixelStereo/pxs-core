@@ -5,6 +5,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- `pxs::ui`: a value set at once (a double click, a key, a typed number) says `Edit::Update` between Begin and End, as a drag does. An application that listens to Update alone missed them.
 - `pxs::ui`, new widgets (`play.h`): `RangeSlider` (two numbers on one bar), `AngleDial` (an angle without an end), `JogWheel`, `StepGrid`, `PadGrid` and `Piano` (several fingers, velocity), `TapTempo`, `HoldButton` (acts once held). `color.h`: `GradientEditor`. `Fader::spring` and `XYPad::spring` go back to their default when let go of; `XYPad::round` is a disc. All are in the C interface and the Dart package (`pxs_ui_get_color` is new), and on two new pages of the gallery.
 - Art-Net's timecode (ArtTimeCode): `timecode::artnet` reads and writes it, a Timecode device may be patched on a DMX endpoint to receive it, and `pxs-timecode-server --artnet-in 6454` follows it.
 - `dmx::Sources` follows sACN's universe synchronization: the levels of a source that synchronizes its universes wait for its Sync packet and change together (`synchronize`, `syncUniverses`, `dmx::Sync`). `dmx::decode` refused those levels: the source was not heard at all.

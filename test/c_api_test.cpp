@@ -927,7 +927,7 @@ void widgets()
     phases.clear();
     while (pxs_ui_poll(u, &event) == 1)
         if (event.kind == PXS_UI_EVENT_EDIT && event.control == static_cast<uint32_t>(knob)) phases.push_back(event.value);
-    CHECK((phases == std::vector<int>{0, 2})); // begin, end: the value is read then, as for a choice
+    CHECK((phases == std::vector<int>{0, 1, 2})); // as a drag says it
     CHECK_EQ(pxs_ui_paint(u, 0)->drawing_count, 1U);
     CHECK_EQ(pxs_ui_secondary(u, 95, 40), 0);
     CHECK_EQ(pxs_ui_secondary(u, NAN, 40), PXS_ERR_ARGUMENT);
