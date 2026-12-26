@@ -3,8 +3,7 @@
 // protocol's group (Art-Net's broadcast, sACN's multicast), the network card, a port, a rate, an sACN priority and source name, full or
 // partial frames. No socket: net::DmxSender streams it.
 //
-// Universes are numbered from 1 in the application, as on the consoles; the protocol's own numbering (Art-Net from 0, sACN from 1) is
-// only in `wireUniverse`.
+// Universes have the protocol's own numbers everywhere: Art-Net's 15-bit port address from 0, sACN's universe from 1.
 #include <pxs/core/dmx/frame.h>
 
 #include <cstdint>
@@ -50,7 +49,7 @@ std::string toJson(const Output &output);
 // What is missing or not of its type takes its default, a number is held in its range; nothing for a text that is not an object
 std::optional<Output> outputFromJson(std::string_view json);
 
-// The levels to send: by output and application universe (from 1), 512 at most
+// The levels to send: by output and universe (the protocol's number), 512 at most
 using Universes = std::map<std::pair<std::uint64_t, int>, Bytes>;
 
 } // namespace pxs::core::dmx

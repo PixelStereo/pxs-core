@@ -37,7 +37,7 @@ public:
     // The level of a circuit (8 or 16 bits) as its universe has it, on the first output there that the fixture is patched on; none: it has none
     std::optional<int> level(const Registry &registry, std::uint64_t device, const std::string &path);
 
-    // By output and application universe, computed when something changed: 512 bytes each
+    // By output and universe, computed when something changed: 512 bytes each
     const dmx::Universes &universes();
     bool takeChanged(); // universes() changed since this was last asked
 

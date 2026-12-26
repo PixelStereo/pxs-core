@@ -62,13 +62,14 @@ dmx::Output outputTo(int port, dmx::Protocol protocol = dmx::Protocol::ArtNet)
     return output;
 }
 
-// Two fixtures on one output: "front" (a dimmer and a color, universe 1 from 10), "spot" (pan on 16 bits, no dimmer, universe 2 from 1)
+// Two fixtures on one output: "front" (a dimmer and a color, the first universe from 10), "spot" (pan on 16 bits, no dimmer, the next one from 1)
 DmxConsole::Patch patch(int port, dmx::Protocol protocol = dmx::Protocol::ArtNet)
 {
     DmxConsole::Patch p;
     const auto output = p.addOutput(outputTo(port, protocol));
-    p.addFixture("Front", output, 1, 10, {"dimmer", "red", "green", "blue"});
-    p.addFixture("Spot", output, 2, 1, {"pan:16", "lamp"});
+    const int first = protocol == dmx::Protocol::Sacn ? 1 : 0;
+    p.addFixture("Front", output, first, 10, {"dimmer", "red", "green", "blue"});
+    p.addFixture("Spot", output, first + 1, 1, {"pan:16", "lamp"});
     return p;
 }
 
@@ -154,7 +155,7 @@ void isPlayedFromAController()
     const double early = level("/front/dimmer");
     CHECK(early > 0 && early < 0.8);            // on its way: the filter's window is a second
     for (int i = 0; i < 12; ++i) app.step(0.1); // no other message: the filter goes on by itself
-    CHECK(near(level("/front/dimmer"), 0.8, 1e-6) && onStage(1, 10) == 204);
+    CHECK(near(level("/front/dimmer"), 0.8, 1e-6) && onStage(0, 10) == 204);
 
     // Another controller, a note, another channel: not it
     midi(console, midi::controlChange(1, 8, 0.1));
@@ -173,7 +174,7 @@ void isPlayedFromAController()
          interaction::eventsOf(osc::Message{"/remote/color", "fff", {osc::Value(1.0f), osc::Value(0.4f), osc::Value(0.0f)}}))
         app.interactions().feed(event);
     app.step(0.02);
-    CHECK(onStage(1, 11) == 255 && onStage(1, 12) == 102 && onStage(1, 13) == 0);
+    CHECK(onStage(0, 11) == 255 && onStage(0, 12) == 102 && onStage(0, 13) == 0);
 
     // Pick-up: a real fader that is not where the light is waits to pass by it
     CHECK(app.map(interaction::fromController(20), "/spot/lamp") != 0);
@@ -310,7 +311,7 @@ void keepsItsRate()
     output.id = 1;
     output.rate = 20;
     sender.setOutputs({output});
-    sender.submit({{{1, 1}, {200}}, {{1, 2}, {200}}});
+    sender.submit({{{1, 0}, {200}}, {{1, 1}, {200}}});
     loop.runUntil([] { return false; }, 600);
     CHECK(node.heard.size() >= 8 && node.heard.size() <= 30); // about 20 a second and a universe
     CHECK(sender.state(1).packets >= node.heard.size());
@@ -318,11 +319,11 @@ void keepsItsRate()
     output.transmission = dmx::Transmission::Partial;
     sender.setOutputs({output});
     node.heard.clear();
-    sender.submit({{{1, 1}, dmx::Bytes(11, 5)}});
+    sender.submit({{{1, 0}, dmx::Bytes(11, 5)}});
     CHECK(loop.runUntil([&] { return !node.heard.empty() && node.heard.back().length == 12; }, kPatienceMs));
 
     // A universe the protocol has not is said, and the others go on
-    sender.submit({{{1, 1}, {7}}, {{1, 40000}, {7}}});
+    sender.submit({{{1, 0}, {7}}, {{1, 40000}, {7}}});
     CHECK(loop.runUntil([&] { return node.level(0, 1) == 7 && !sender.state(1).error.empty(); }, kPatienceMs));
 }
 
@@ -375,7 +376,7 @@ void streamsOnItsThread()
     output.rate = 44;
     node.heard.clear();
     sender.setOutputs({output});
-    sender.submit({{{1, 1}, {77}}});
+    sender.submit({{{1, 0}, {77}}});
     CHECK(loop.runUntil([&] { return node.level(0, 1) == 77; }, kPatienceMs));
     CHECK(loop.runUntil([&] { return sender.owns(node.heard.back(), node.from); }, kPatienceMs)); // Art-Net: by where it came from
     auto elsewhere = node.from;
@@ -397,7 +398,7 @@ void opensAgain()
     rlimit none = usual;
     none.rlim_cur = 3; // enough for the loop to wait
     CHECK(setrlimit(RLIMIT_NOFILE, &none) == 0);
-    sender.submit({{{1, 1}, {50}}});
+    sender.submit({{{1, 0}, {50}}});
     sender.setOutputs({output});
     CHECK(sender.state(1).level == net::DmxSender::State::Level::Error && !sender.state(1).error.empty());
     CHECK(setrlimit(RLIMIT_NOFILE, &usual) == 0);
@@ -410,12 +411,13 @@ void checksItsOutputs()
 {
     using dmx::Output;
     Output output = outputTo(0);
-    CHECK(output.validate().empty() && output.wireUniverse(1) == 0 && output.effectivePort() == dmx::kArtNetPort);
-    CHECK(!output.wireUniverse(0) && !output.wireUniverse(32769));
+    CHECK(output.validate().empty() && output.wireUniverse(0) == 0 && output.effectivePort() == dmx::kArtNetPort);
+    CHECK(output.wireUniverse(32767) == 32767 && !output.wireUniverse(-1) && !output.wireUniverse(32768));
     output.rate = 45;
     CHECK(!output.validate().empty()); // too fast for Art-Net, not for sACN
     output.protocol = dmx::Protocol::Sacn;
     CHECK(output.validate().empty() && output.wireUniverse(1) == 1 && output.wireUniverse(63999) == 63999 && !output.wireUniverse(64000));
+    CHECK(!output.wireUniverse(0));
     for (const char *wrong : {"", "1.2.3", "1.2.3.4.5", "256.1.1.1", "1.2.3.04", "1..2.3", "a.b.c.d", "1.2.3.4 "}) {
         output.destinations = {wrong};
         CHECK(!output.validate().empty());

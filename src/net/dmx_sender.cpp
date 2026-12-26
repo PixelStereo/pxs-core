@@ -51,7 +51,7 @@ struct DmxSender::Link {
     dmx::Output settings;
     UdpSocket socket;
     std::vector<Address> to;             // none: sACN's group, by universe
-    std::map<int, std::uint8_t> streams; // the universes on their way (application's numbering) and their sequence
+    std::map<int, std::uint8_t> streams; // the universes on their way and their sequence
     int timer = 0;                       // its rounds, while it is open
     int checks = 0;                      // whether it works
     bool tried = false, left = false;    // since the last check: a datagram was sent, and one at least left

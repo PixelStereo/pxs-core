@@ -180,7 +180,7 @@ std::string Device::validate() const
     }
     for (const Patch &p : patches) {
         if (kind != Kind::Dmx) continue;
-        if (p.universe < 1 || p.universe > kMaxUniverse) return "The universe is not within 1 to " + std::to_string(kMaxUniverse);
+        if (p.universe < 0 || p.universe > kMaxUniverse) return "The universe is not within 0 to " + std::to_string(kMaxUniverse);
         if (p.start < 1 || p.start > kChannelCount) return "The start address is not within 1 to 512";
         for (const Address &a : addresses)
             if (dmxChannels(*this, p, a).first == 0) return "The circuit " + a.path + " does not fit in the universe from channel " + std::to_string(p.start);

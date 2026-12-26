@@ -181,7 +181,7 @@ std::string Registry::patchProblem(const Device &d) const
         if (!e) continue; // not there yet: the device is offline until it is
         if (!allowed(d.kind, e->kind, p.direction))
             return std::string(name(d.kind)) + " cannot be patched on " + name(e->kind) + (p.direction == Direction::In ? " in" : " out");
-        if (d.kind == Kind::Dmx && (p.universe < 1 || p.universe > kMaxUniverse)) return "The universe is not within 1 to " + std::to_string(kMaxUniverse);
+        if (d.kind == Kind::Dmx && (p.universe < 0 || p.universe > kMaxUniverse)) return "The universe is not within 0 to " + std::to_string(kMaxUniverse);
         if (d.kind == Kind::Dmx && (p.start < 1 || p.start > kChannelCount)) return "The start address is not within 1 to 512";
         if (e->kind == Kind::Audio && p.channel < 1) return "The audio channel is not 1 or more";
     }

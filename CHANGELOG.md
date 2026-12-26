@@ -5,6 +5,7 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- **Breaking:** DMX universes have the protocol's own numbers everywhere (`dmx::Universes`, `device::Patch`, `Output::wireUniverse`): Art-Net from 0, sACN from 1. An Art-Net patch saved before means one universe higher.
 - `ui::XYPad::swing`: with `spring`, the point let go of goes back to its default on a spring, from the speed of the hand, swings and rests; pressed on its way, it is caught. `physics::swinging(inertia)` gives its settings. C `PXS_UI_INERTIA`, Dart `PxsUiOption.inertia`.
 - `controls::Physics::home` (`"home"` in its JSON): let go of, the numbers of a control go back to its default, not to where the finger last was.
 - `pxs::ui`: a value set at once (a double click, a key, a typed number) says `Edit::Update` between Begin and End, as a drag does. An application that listens to Update alone missed them.
