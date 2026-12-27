@@ -544,8 +544,7 @@ static void eachCardSaysItsOwnAddress()
     constexpr std::uint32_t kElsewhere = 0xC6336401; // 198.51.100.1, on a card that is not there
     net::listInterfaces = [](bool multicastOnly) {
         std::vector<net::Interface> cards = real(multicastOnly);
-        std::erase_if(cards,
-                      [](const net::Interface &i) { return mdns::isLoopback(i.address); }); // this machine alone hears it, and is told all
+        for (net::Interface &i : cards) i.index = 1; // the real ones as one card, the loopback too: a machine of the CI may have no other
         if (!multicastOnly) cards.insert(cards.begin(), {kElsewhere, 0xFFFFFF00, 4242});
         return cards;
     };

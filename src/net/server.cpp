@@ -13,6 +13,10 @@ namespace pxs::core::net {
 
 namespace {
 
+// What the system may hold for a client: with the megabytes that Linux lets it have, a slow reader showed no progress for too long, and was
+// taken for one that sleeps
+constexpr int kSendBuffer = 64 << 10;
+
 // TCP on every interface, IPv6 and IPv4 ("localhost" is either), or IPv4 alone (the loopback)
 Fd listenOn(std::uint16_t port, bool localOnly, std::optional<std::uint32_t> only, int &error)
 {
@@ -167,6 +171,7 @@ struct OscService::State {
             Fd fd = acceptFrom(listener.get());
             if (!fd) return;
             if (clients.size() >= oscquery::kMaxConnections) continue; // a flood must not take the application's memory
+            setOption(fd.get(), SOL_SOCKET, SO_SNDBUF, kSendBuffer);
             const int id = nextClient++;
             const Handle raw = fd.get();
             Client &c = clients[id];
