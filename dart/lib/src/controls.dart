@@ -206,6 +206,14 @@ class PxsPhysics {
         return _read(p.ref);
       });
 
+  /// The settings of a number that goes back to its default once let go of: a Mass-Spring without a tension gets one.
+  PxsPhysics homing() => using((arena) {
+        final p = arena<pxs_physics>();
+        _write(p.ref);
+        Pxs.bindings.pxs_physics_homing(p);
+        return _read(p.ref);
+      });
+
   void _write(pxs_physics o) {
     o.mode = mode;
     o.friction = friction;

@@ -1,6 +1,6 @@
 #pragma once
-// The frames of a WebSocket (RFC 6455) as a small server or client needs them: text, binary and control frames, no fragmentation,
-// no extensions. A client's frames are masked, a server's are not. No dependency beyond the C++20 standard library.
+// The frames of a WebSocket (RFC 6455) as a small server or client needs them: text, binary and control frames, no extensions; one
+// frame at a time (decode), or whole messages whatever frames they came in (Reader). A client's frames are masked, a server's are not. No dependency beyond the C++20 standard library.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -41,6 +41,17 @@ DecodeStatus decode(const std::uint8_t *data, std::size_t size, std::uint64_t ma
 
 // The same on a receive buffer: the frame read is taken out of its front.
 DecodeStatus decode(Bytes &buffer, std::uint64_t maxPayload, Frame &frame);
+
+// What a client sends, message by message: a browser cuts a long one into fragments. decode()'s rules, but a message may come in several
+// frames, with control frames between them; `maxPayload` is for the whole of it. One for each connection.
+class Reader {
+public:
+    DecodeStatus next(Bytes &buffer, std::uint64_t maxPayload, Frame &frame);
+
+private:
+    Bytes m_started; // the message whose end has not come
+    int m_opcode = Continuation;
+};
 
 // The client's side. A client's frame is masked with four bytes it chooses (unpredictable ones); a server's is not masked.
 Bytes encodeMasked(int opcode, const std::uint8_t *payload, std::size_t size, std::uint32_t mask);

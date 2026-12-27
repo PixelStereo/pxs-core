@@ -3,6 +3,8 @@
 
 #include "check.h"
 
+#include <pxs/core/websocket/frame.h> // a client's frames, for the controls page
+
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -964,10 +966,98 @@ void widgets()
 void widgets() {}
 #endif
 
+// The controls page: the application moves the bytes and does what a client asks
+void controlsPage()
+{
+    const auto own = [](char *p) {
+        std::string s = p ? p : "";
+        pxs_free(p);
+        return s;
+    };
+    const std::string read = own(pxs_control_read(R"({"id":"4","kind":"slider","min":5,"max":1,"name":"Dim","other":1})"));
+    CHECK(read.find("\"max\":6.0") != std::string::npos && read.find("other") == std::string::npos);
+    CHECK(pxs_control_read("[]") == nullptr && pxs_control_read("{") == nullptr && pxs_control_read(nullptr) == nullptr);
+    CHECK(own(pxs_control_edit(read.c_str(), R"({"name":"Fog","curve":99})")).find("\"curve\":10.0") != std::string::npos);
+    CHECK(pxs_control_edit(read.c_str(), "3") == nullptr);
+    CHECK(own(pxs_control_edit(R"({"id":"5","kind":"multi","count":2,"values":[0.5,0.25]})", R"({"count":3,"default":0.75})"))
+              .find("[0.5,0.25,0.75]") != std::string::npos);
+    CHECK(own(pxs_controls_tidy(R"([{"id":"1","kind":"slider","group":"9"}])")).find("group") == std::string::npos);
+    CHECK(own(pxs_control_filter_catalog()).find("\"filters\"") != std::string::npos);
+    pxs_physics p;
+    pxs_physics_defaults(&p);
+    p.mode = 2;
+    pxs_physics_homing(&p);
+    CHECK(p.tension > 0);
+
+    pxs_control_hub *hub = pxs_control_hub_new();
+    CHECK(pxs_control_hub_set_pin(hub, "no") == PXS_ERR_REFUSED && pxs_control_hub_set_pin(hub, "") == PXS_OK);
+    CHECK(pxs_control_hub_set_front_page(hub, "<p>front</p>", "default-src 'none'") == PXS_OK);
+    CHECK(pxs_control_hub_set_options(hub, R"({"name":"Desk","maxFrame":100000,"sharedPage":true})") == PXS_OK);
+    CHECK(pxs_control_hub_set_options(hub, "[") == PXS_ERR_MALFORMED);
+    CHECK(pxs_control_hub_set_controls(hub, R"([{"id":"1","kind":"slider"},{"id":"1","kind":"slider"}])") == PXS_ERR_ARGUMENT);
+    CHECK(pxs_control_hub_set_controls(hub, R"([{"id":"1","kind":"slider","reset":true},{"id":"2","kind":"text"},
+        {"id":"3","kind":"slider","targets":[{"scope":"8","path":"/a","label":"Desk:/a"}]}])") == PXS_OK);
+    const double half = 0.5, wild = std::nan("");
+    CHECK(pxs_control_hub_set_numbers(hub, 1, &half, 1) == PXS_OK && pxs_control_hub_set_numbers(hub, 9, &half, 1) == PXS_ERR_NOT_FOUND);
+    CHECK(pxs_control_hub_set_numbers(hub, 1, &wild, 1) == PXS_ERR_ARGUMENT);
+
+    bool closed = false;
+    const auto drain = [&] {
+        std::string all;
+        pxs_control_hub_out o;
+        while (pxs_control_hub_drain(hub, &o) == 1) {
+            all.append(reinterpret_cast<const char *>(o.data), o.size);
+            closed |= o.close != 0;
+        }
+        return all;
+    };
+    const auto say = [&](uint64_t id, const std::string &bytes) {
+        return pxs_control_hub_receive(hub, id, reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size(), 0);
+    };
+    const uint64_t get = pxs_control_hub_open(hub, "10.0.0.1", 0);
+    CHECK(say(get, "GET / HTTP/1.1\r\nHost: 10.0.0.9\r\n\r\n") == PXS_OK && drain().find("<p>front</p>") != std::string::npos && closed);
+    pxs_control_hub_closed(hub, get);
+    const uint64_t id = pxs_control_hub_open(hub, "10.0.0.1", 0);
+    say(id, "GET /ws HTTP/1.1\r\nHost: 10.0.0.9\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+    const std::string first = drain();
+    CHECK(first.find("\"title\":\"Desk\"") != std::string::npos && first.find("\"reset\":true") != std::string::npos);
+    CHECK(first.find("\"value\":0.5") != std::string::npos && first.find("Desk:/a") != std::string::npos &&
+          pxs_control_hub_clients(hub) == 1);
+    const auto frame = [](const std::string &json) {
+        const auto b = pxs::core::websocket::encodeMasked(1, std::vector<uint8_t>(json.begin(), json.end()), 7);
+        return std::string(b.begin(), b.end());
+    };
+    say(id, frame(R"({"t":"set","id":"1","v":0.75})") + frame(R"({"t":"watch","id":"1"})"));
+    uint64_t who = 0;
+    CHECK(own(pxs_control_hub_message(hub, &who)) == R"({"t":"set","id":"1","v":0.75})" && who == id);
+    CHECK(own(pxs_control_hub_message(hub, &who)) == R"({"t":"watch","id":"1"})" && pxs_control_hub_message(hub, &who) == nullptr);
+    const double stage = 0.25, now = 0.75;
+    pxs_control_hub_set_trace(hub, 1, 0.75, &stage, 1);
+    pxs_control_hub_set_numbers(hub, 1, &now, 1);
+    pxs_control_hub_set_text(hub, 2, "Hello");
+    pxs_control_hub_tick(hub, 50);
+    const std::string then = drain();
+    CHECK(then.find("\"1\":0.75") != std::string::npos && then.find("\"2\":\"Hello\"") != std::string::npos &&
+          then.find("\"stages\"") != std::string::npos);
+    pxs_control_hub_leave_controls(hub, id);
+    pxs_control_hub_set_controls(hub, "[]");
+    pxs_control_hub_tick(hub, 100);
+    CHECK(drain().empty());
+    pxs_control_hub_send(hub, id, "{}");
+    CHECK(drain().size() == 4);
+    say(id, frame("{}"));
+    pxs_control_hub_closed(hub, id); // what it asked and nobody took goes with it
+    CHECK(pxs_control_hub_message(hub, &who) == nullptr && pxs_control_hub_clients(hub) == 0);
+    pxs_control_hub_reset(hub);
+    pxs_control_hub_free(hub);
+    pxs_control_hub_free(nullptr);
+}
+
 } // namespace
 
 int main()
 {
+    controlsPage();
     widgets();
     testEveryWidget();
     freedFromACallback();

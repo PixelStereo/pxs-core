@@ -141,7 +141,12 @@ struct FakeBackend : Backend {
 
 struct FakeDelegate : Delegate {
     std::vector<std::string> events;
-    bool show = false;
+    bool show = false, all = false; // all: it takes every message itself
+    bool takes(ClientId, const std::string &type, const std::string &) override
+    {
+        if (all) events.push_back("takes " + type);
+        return all;
+    }
     bool hasShowPage() const override { return show; }
     bool servePage(const std::string &path, std::string *html, std::string *csp) override
     {
@@ -756,8 +761,33 @@ void theLastWordOfABurst()
     CHECK(r.backend.at(3) != nullptr);
 }
 
+// An application with its own engine takes the messages, those past the limit included; a silent client is asked, then dropped
+void theApplicationsOwn()
+{
+    Rig r;
+    r.delegate.all = true;
+    r.hub.setMaxClients(2);
+    r.hub.setPingInterval(1000);
+    r.hub.setSharedPage(true);
+    const ClientId a = r.connect(), b = r.connect();
+    CHECK(text(r.wire[r.connect()]).find(" 429 ") != std::string::npos);
+    r.say(a, {{"t", "set"}, {"id", "1"}, {"v", 5}});
+    r.say(a, {{"t", "undo"}});
+    CHECK(r.backend.calls.empty() && r.delegate.count("takes set") == 1 && r.delegate.count("takes undo") == 1);
+    r.hub.leaveControls(b);
+    r.texts(a), r.texts(b);
+    r.hub.setCurrentPage(7);
+    r.pump();
+    CHECK(r.texts(a).size() == 1 && r.texts(b).empty());
+    r.tick(1000); // both are asked
+    r.feed(a, websocket::encodeMasked(websocket::Pong, Bytes(), 1u));
+    r.tick(1000);
+    CHECK(!r.closing.count(a) && r.closing.count(b));
+}
+
 int main()
 {
+    theApplicationsOwn();
     theLastWordOfABurst();
     aButtonOfAClientThatIsGone();
     pages();

@@ -14,6 +14,7 @@ functions:
     include:
       - 'pxs_filter_chain_free' # a NativeFinalizer frees a chain the application forgot
       - 'pxs_ui_free' # the same for a widget surface
+      - 'pxs_control_hub_free' # and for the hub of a controls page
 structs:
   include:
     - 'pxs_.*'

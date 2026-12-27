@@ -5,6 +5,8 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- C interface: the controls page. `pxs_control_hub_*` is `controls::Hub` for a host that moves the bytes itself and takes each message of a client with its own engine; `pxs_control_read`, `pxs_control_edit`, `pxs_controls_tidy` and `pxs_control_filter_catalog` are the model of a control. Dart `PxsControlHub` and `PxsControls`. `pxs_physics_homing`, Dart `PxsPhysics.homing`.
+- `controls::Hub`: a message a browser cut into fragments is read (`websocket::Reader`; it closed the connection). `Delegate::takes`: the application takes a message before the hub reads it. `setMaxClients`, and `setPingInterval`: a client that says nothing is asked whether it is there, then dropped. A client that left the controls (`leaveControls`) is not told the current page any more.
 - **Breaking:** DMX universes have the protocol's own numbers everywhere (`dmx::Universes`, `device::Patch`, `Output::wireUniverse`): Art-Net from 0, sACN from 1. An Art-Net patch saved before means one universe higher.
 - `ui::XYPad::swing`: with `spring`, the point let go of goes back to its default on a spring, from the speed of the hand, swings and rests; pressed on its way, it is caught. `physics::swinging(inertia)` gives its settings. C `PXS_UI_INERTIA`, Dart `PxsUiOption.inertia`.
 - `controls::Physics::home` (`"home"` in its JSON): let go of, the numbers of a control go back to its default, not to where the finger last was.

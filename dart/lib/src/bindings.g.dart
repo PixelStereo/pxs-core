@@ -32,6 +32,524 @@ class PxsBindings {
   late final _pxs_api_version = _pxs_api_versionPtr
       .asFunction<int Function()>();
 
+  /// ... after what a page changed of its settings (`props`, the "edit" message's), kept within bounds
+  ffi.Pointer<ffi.Char> pxs_control_edit(
+    ffi.Pointer<ffi.Char> json,
+    ffi.Pointer<ffi.Char> props,
+  ) {
+    return _pxs_control_edit(json, props);
+  }
+
+  late final _pxs_control_editPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('pxs_control_edit');
+  late final _pxs_control_edit = _pxs_control_editPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+        )
+      >();
+
+  /// What the filter editor of a tile offers (a JSON object: filters, ops, curves, max)
+  ffi.Pointer<ffi.Char> pxs_control_filter_catalog() {
+    return _pxs_control_filter_catalog();
+  }
+
+  late final _pxs_control_filter_catalogPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
+        'pxs_control_filter_catalog',
+      );
+  late final _pxs_control_filter_catalog = _pxs_control_filter_catalogPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function()>();
+
+  int pxs_control_hub_clients(ffi.Pointer<pxs_control_hub> hub) {
+    return _pxs_control_hub_clients(hub);
+  }
+
+  late final _pxs_control_hub_clientsPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_control_hub>)>
+      >('pxs_control_hub_clients');
+  late final _pxs_control_hub_clients = _pxs_control_hub_clientsPtr
+      .asFunction<int Function(ffi.Pointer<pxs_control_hub>)>();
+
+  int pxs_control_hub_closed(ffi.Pointer<pxs_control_hub> hub, int client) {
+    return _pxs_control_hub_closed(hub, client);
+  }
+
+  late final _pxs_control_hub_closedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_control_hub>, ffi.Uint64)
+        >
+      >('pxs_control_hub_closed');
+  late final _pxs_control_hub_closed = _pxs_control_hub_closedPtr
+      .asFunction<int Function(ffi.Pointer<pxs_control_hub>, int)>();
+
+  int pxs_control_hub_drain(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<pxs_control_hub_out> out,
+  ) {
+    return _pxs_control_hub_drain(hub, out);
+  }
+
+  late final _pxs_control_hub_drainPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Pointer<pxs_control_hub_out>,
+          )
+        >
+      >('pxs_control_hub_drain');
+  late final _pxs_control_hub_drain = _pxs_control_hub_drainPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_control_hub>,
+          ffi.Pointer<pxs_control_hub_out>,
+        )
+      >();
+
+  void pxs_control_hub_free(ffi.Pointer<pxs_control_hub> hub) {
+    return _pxs_control_hub_free(hub);
+  }
+
+  late final _pxs_control_hub_freePtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_control_hub>)>
+      >('pxs_control_hub_free');
+  late final _pxs_control_hub_free = _pxs_control_hub_freePtr
+      .asFunction<void Function(ffi.Pointer<pxs_control_hub>)>();
+
+  /// This client shows a page of the application's: neither the controls nor the current page are told to it
+  int pxs_control_hub_leave_controls(
+    ffi.Pointer<pxs_control_hub> hub,
+    int client,
+  ) {
+    return _pxs_control_hub_leave_controls(hub, client);
+  }
+
+  late final _pxs_control_hub_leave_controlsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_control_hub>, ffi.Uint64)
+        >
+      >('pxs_control_hub_leave_controls');
+  late final _pxs_control_hub_leave_controls =
+      _pxs_control_hub_leave_controlsPtr
+          .asFunction<int Function(ffi.Pointer<pxs_control_hub>, int)>();
+
+  /// The next message a client sent (its JSON text, free it) and who; NULL: none
+  ffi.Pointer<ffi.Char> pxs_control_hub_message(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<ffi.Uint64> client,
+  ) {
+    return _pxs_control_hub_message(hub, client);
+  }
+
+  late final _pxs_control_hub_messagePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Pointer<ffi.Uint64>,
+          )
+        >
+      >('pxs_control_hub_message');
+  late final _pxs_control_hub_message = _pxs_control_hub_messagePtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<pxs_control_hub>,
+          ffi.Pointer<ffi.Uint64>,
+        )
+      >();
+
+  ffi.Pointer<pxs_control_hub> pxs_control_hub_new() {
+    return _pxs_control_hub_new();
+  }
+
+  late final _pxs_control_hub_newPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<pxs_control_hub> Function()>>(
+        'pxs_control_hub_new',
+      );
+  late final _pxs_control_hub_new = _pxs_control_hub_newPtr
+      .asFunction<ffi.Pointer<pxs_control_hub> Function()>();
+
+  /// A connection accepted from an address: its id, 0: no room, close it
+  int pxs_control_hub_open(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<ffi.Char> peer,
+    int now_ms,
+  ) {
+    return _pxs_control_hub_open(hub, peer, now_ms);
+  }
+
+  late final _pxs_control_hub_openPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Uint64 Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Int64,
+          )
+        >
+      >('pxs_control_hub_open');
+  late final _pxs_control_hub_open = _pxs_control_hub_openPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_control_hub>, ffi.Pointer<ffi.Char>, int)
+      >();
+
+  int pxs_control_hub_receive(
+    ffi.Pointer<pxs_control_hub> hub,
+    int client,
+    ffi.Pointer<ffi.Uint8> data,
+    int size,
+    int now_ms,
+  ) {
+    return _pxs_control_hub_receive(hub, client, data, size, now_ms);
+  }
+
+  late final _pxs_control_hub_receivePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Uint8>,
+            ffi.Size,
+            ffi.Int64,
+          )
+        >
+      >('pxs_control_hub_receive');
+  late final _pxs_control_hub_receive = _pxs_control_hub_receivePtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_control_hub>,
+          int,
+          ffi.Pointer<ffi.Uint8>,
+          int,
+          int,
+        )
+      >();
+
+  int pxs_control_hub_reset(ffi.Pointer<pxs_control_hub> hub) {
+    return _pxs_control_hub_reset(hub);
+  }
+
+  late final _pxs_control_hub_resetPtr =
+      _lookup<
+        ffi.NativeFunction<ffi.Int Function(ffi.Pointer<pxs_control_hub>)>
+      >('pxs_control_hub_reset');
+  late final _pxs_control_hub_reset = _pxs_control_hub_resetPtr
+      .asFunction<int Function(ffi.Pointer<pxs_control_hub>)>();
+
+  int pxs_control_hub_send(
+    ffi.Pointer<pxs_control_hub> hub,
+    int client,
+    ffi.Pointer<ffi.Char> json,
+  ) {
+    return _pxs_control_hub_send(hub, client, json);
+  }
+
+  late final _pxs_control_hub_sendPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('pxs_control_hub_send');
+  late final _pxs_control_hub_send = _pxs_control_hub_sendPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_control_hub>, int, ffi.Pointer<ffi.Char>)
+      >();
+
+  /// The controls (an array, as saved, plus "reset": the tile has a reset button, and a "label" for each target), told to every client. Each
+  /// with an id of its own
+  int pxs_control_hub_set_controls(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<ffi.Char> json,
+  ) {
+    return _pxs_control_hub_set_controls(hub, json);
+  }
+
+  late final _pxs_control_hub_set_controlsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_control_hub>, ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_control_hub_set_controls');
+  late final _pxs_control_hub_set_controls = _pxs_control_hub_set_controlsPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_control_hub>, ffi.Pointer<ffi.Char>)
+      >();
+
+  int pxs_control_hub_set_current_page(
+    ffi.Pointer<pxs_control_hub> hub,
+    int id,
+  ) {
+    return _pxs_control_hub_set_current_page(hub, id);
+  }
+
+  late final _pxs_control_hub_set_current_pagePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_control_hub>, ffi.Uint64)
+        >
+      >('pxs_control_hub_set_current_page');
+  late final _pxs_control_hub_set_current_page =
+      _pxs_control_hub_set_current_pagePtr
+          .asFunction<int Function(ffi.Pointer<pxs_control_hub>, int)>();
+
+  /// The page at / (NULL: it goes to /control)
+  int pxs_control_hub_set_front_page(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<ffi.Char> html,
+    ffi.Pointer<ffi.Char> csp,
+  ) {
+    return _pxs_control_hub_set_front_page(hub, html, csp);
+  }
+
+  late final _pxs_control_hub_set_front_pagePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('pxs_control_hub_set_front_page');
+  late final _pxs_control_hub_set_front_page =
+      _pxs_control_hub_set_front_pagePtr
+          .asFunction<
+            int Function(
+              ffi.Pointer<pxs_control_hub>,
+              ffi.Pointer<ffi.Char>,
+              ffi.Pointer<ffi.Char>,
+            )
+          >();
+
+  /// The numbers of a control now (at most 64): one, or those of a color, a pad (X, Y), an envelope, a row of sliders, the points of a pad
+  int pxs_control_hub_set_numbers(
+    ffi.Pointer<pxs_control_hub> hub,
+    int id,
+    ffi.Pointer<ffi.Double> numbers,
+    int count,
+  ) {
+    return _pxs_control_hub_set_numbers(hub, id, numbers, count);
+  }
+
+  late final _pxs_control_hub_set_numbersPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Double>,
+            ffi.Size,
+          )
+        >
+      >('pxs_control_hub_set_numbers');
+  late final _pxs_control_hub_set_numbers = _pxs_control_hub_set_numbersPtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_control_hub>,
+          int,
+          ffi.Pointer<ffi.Double>,
+          int,
+        )
+      >();
+
+  /// A JSON object, each member optional: name, sizes ({"knob":[2,2]…}), inspector ("always" or "onDemand"), sharedPage (one page for every
+  /// client), nameParts (1..4), maxFrame (bytes a message may have), maxClients (16), pingInterval (ms before a silent client is asked whether
+  /// it is there; 0: never)
+  int pxs_control_hub_set_options(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<ffi.Char> json,
+  ) {
+    return _pxs_control_hub_set_options(hub, json);
+  }
+
+  late final _pxs_control_hub_set_optionsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_control_hub>, ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_control_hub_set_options');
+  late final _pxs_control_hub_set_options = _pxs_control_hub_set_optionsPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_control_hub>, ffi.Pointer<ffi.Char>)
+      >();
+
+  /// The page at /control and its Content-Security-Policy; `frameable`: a page of the same site may frame it
+  int pxs_control_hub_set_page(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<ffi.Char> html,
+    ffi.Pointer<ffi.Char> csp,
+    int frameable,
+  ) {
+    return _pxs_control_hub_set_page(hub, html, csp, frameable);
+  }
+
+  late final _pxs_control_hub_set_pagePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Int,
+          )
+        >
+      >('pxs_control_hub_set_page');
+  late final _pxs_control_hub_set_page = _pxs_control_hub_set_pagePtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_control_hub>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+          int,
+        )
+      >();
+
+  int pxs_control_hub_set_pin(
+    ffi.Pointer<pxs_control_hub> hub,
+    ffi.Pointer<ffi.Char> pin,
+  ) {
+    return _pxs_control_hub_set_pin(hub, pin);
+  }
+
+  late final _pxs_control_hub_set_pinPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_control_hub>, ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_control_hub_set_pin');
+  late final _pxs_control_hub_set_pin = _pxs_control_hub_set_pinPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_control_hub>, ffi.Pointer<ffi.Char>)
+      >();
+
+  int pxs_control_hub_set_text(
+    ffi.Pointer<pxs_control_hub> hub,
+    int id,
+    ffi.Pointer<ffi.Char> text,
+  ) {
+    return _pxs_control_hub_set_text(hub, id, text);
+  }
+
+  late final _pxs_control_hub_set_textPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Uint64,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('pxs_control_hub_set_text');
+  late final _pxs_control_hub_set_text = _pxs_control_hub_set_textPtr
+      .asFunction<
+        int Function(ffi.Pointer<pxs_control_hub>, int, ffi.Pointer<ffi.Char>)
+      >();
+
+  /// What the filters of a tile made of its last value, for the clients that watch it (the message "watch"). No stage: nothing to show
+  int pxs_control_hub_set_trace(
+    ffi.Pointer<pxs_control_hub> hub,
+    int id,
+    double in$,
+    ffi.Pointer<ffi.Double> stages,
+    int count,
+  ) {
+    return _pxs_control_hub_set_trace(hub, id, in$, stages, count);
+  }
+
+  late final _pxs_control_hub_set_tracePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(
+            ffi.Pointer<pxs_control_hub>,
+            ffi.Uint64,
+            ffi.Double,
+            ffi.Pointer<ffi.Double>,
+            ffi.Size,
+          )
+        >
+      >('pxs_control_hub_set_trace');
+  late final _pxs_control_hub_set_trace = _pxs_control_hub_set_tracePtr
+      .asFunction<
+        int Function(
+          ffi.Pointer<pxs_control_hub>,
+          int,
+          double,
+          ffi.Pointer<ffi.Double>,
+          int,
+        )
+      >();
+
+  int pxs_control_hub_tick(ffi.Pointer<pxs_control_hub> hub, int now_ms) {
+    return _pxs_control_hub_tick(hub, now_ms);
+  }
+
+  late final _pxs_control_hub_tickPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Int Function(ffi.Pointer<pxs_control_hub>, ffi.Int64)
+        >
+      >('pxs_control_hub_tick');
+  late final _pxs_control_hub_tick = _pxs_control_hub_tickPtr
+      .asFunction<int Function(ffi.Pointer<pxs_control_hub>, int)>();
+
+  int pxs_control_pin_valid(ffi.Pointer<ffi.Char> pin) {
+    return _pxs_control_pin_valid(pin);
+  }
+
+  late final _pxs_control_pin_validPtr =
+      _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<ffi.Char>)>>(
+        'pxs_control_pin_valid',
+      );
+  late final _pxs_control_pin_valid = _pxs_control_pin_validPtr
+      .asFunction<int Function(ffi.Pointer<ffi.Char>)>();
+
+  /// A control as pxs-core keeps and saves it (pxs/core/controls/control.h), a JSON object. These read it whole: what is of the wrong type is
+  /// the default, a number outside its bounds is brought within them, what is not a control's is left out. NULL: not a JSON object. Free it.
+  ffi.Pointer<ffi.Char> pxs_control_read(ffi.Pointer<ffi.Char> json) {
+    return _pxs_control_read(json);
+  }
+
+  late final _pxs_control_readPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_control_read');
+  late final _pxs_control_read = _pxs_control_readPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
+
+  /// A JSON array of controls, read, with the groups that are missing or hold themselves put right. Same order. NULL: not an array
+  ffi.Pointer<ffi.Char> pxs_controls_tidy(ffi.Pointer<ffi.Char> json) {
+    return _pxs_controls_tidy(json);
+  }
+
+  late final _pxs_controls_tidyPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)
+        >
+      >('pxs_controls_tidy');
+  late final _pxs_controls_tidy = _pxs_controls_tidyPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
+
   /// The value of a curve at `position` (its keys sorted by time): 1 and `*out`, 0 for a curve without keys, or a status. What a Curve filter
   /// makes of a value, and what its editor draws.
   int pxs_curve_at(
@@ -1144,6 +1662,18 @@ class PxsBindings {
         'pxs_physics_defaults',
       );
   late final _pxs_physics_defaults = _pxs_physics_defaultsPtr
+      .asFunction<void Function(ffi.Pointer<pxs_physics>)>();
+
+  /// The settings of a number that goes back to its default once let go of: a Mass-Spring without a tension gets one that brings it home
+  void pxs_physics_homing(ffi.Pointer<pxs_physics> settings) {
+    return _pxs_physics_homing(settings);
+  }
+
+  late final _pxs_physics_homingPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_physics>)>>(
+        'pxs_physics_homing',
+      );
+  late final _pxs_physics_homing = _pxs_physics_homingPtr
       .asFunction<void Function(ffi.Pointer<pxs_physics>)>();
 
   /// One step of `dt` seconds of `count` numbers, each in the 0..1 of its range: `pos` and `vel` are moved in place towards `target`. `held`:
@@ -2551,6 +3081,10 @@ class _SymbolAddresses {
   final PxsBindings _library;
   _SymbolAddresses(this._library);
   ffi.Pointer<
+    ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_control_hub>)>
+  >
+  get pxs_control_hub_free => _library._pxs_control_hub_freePtr;
+  ffi.Pointer<
     ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pxs_filter_chain>)>
   >
   get pxs_filter_chain_free => _library._pxs_filter_chain_freePtr;
@@ -2574,6 +3108,41 @@ typedef Dartpxs_action_fnFunction =
       ffi.Pointer<pxs_value> args,
       int argc,
     );
+
+/// The server of a controls page without its sockets (pxs/core/controls/hub.h says what it asks and its protocol): HTTP, the code, the
+/// origin, the WebSocket, how fast a client may talk, what each client has been told. The application opens the port and moves the bytes;
+/// it says what the controls are and what changed; it takes each message of a client and does what it asks with its own engine. Time is
+/// given (milliseconds that only go forward). After any call, write what pxs_control_hub_drain gives and take the messages.
+///
+/// id = open(peer) … receive(id, bytes) … closed(id)      tick() every 50 ms
+final class pxs_control_hub extends ffi.Opaque {}
+
+final class pxs_control_hub_out extends ffi.Struct {
+  @ffi.Uint64()
+  external int client;
+
+  /// valid until the next call with this hub
+  external ffi.Pointer<ffi.Uint8> data;
+
+  @ffi.Size()
+  external int size;
+
+  /// once written, close the connection (then pxs_control_hub_closed)
+  @ffi.Int()
+  external int close;
+
+  static ffi.Pointer<pxs_control_hub_out> $allocate(
+    ffi.Allocator $allocator, {
+    required int client,
+    required ffi.Pointer<ffi.Uint8> data,
+    required int size,
+    required int close,
+  }) => $allocator<pxs_control_hub_out>()
+    ..ref.client = client
+    ..ref.data = data
+    ..ref.size = size
+    ..ref.close = close;
+}
 
 /// A key of a Curve filter: (t, v) in 0..1, eased towards the next one (curve: 0 to 5, 6 a Bézier by the handles, 100 a hold).
 final class pxs_curve_key extends ffi.Struct {

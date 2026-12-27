@@ -415,6 +415,8 @@ typedef struct pxs_physics {
 
 PXS_API void pxs_physics_defaults(pxs_physics *out);
 PXS_API void pxs_physics_clamp(pxs_physics *settings); /* each setting within its range, the mode one of the three */
+/* The settings of a number that goes back to its default once let go of: a Mass-Spring without a tension gets one that brings it home */
+PXS_API void pxs_physics_homing(pxs_physics *settings);
 /* One step of `dt` seconds of `count` numbers, each in the 0..1 of its range: `pos` and `vel` are moved in place towards `target`. `held`:
  * the hand is on the control; `hand` (NULL: all of them) says which numbers it holds. Number i moves by each[i], by the last one when
  * there are fewer, held within its range as pxs_physics_clamp does. 1 while something still moves, 0 when all is still, or a status:
@@ -597,6 +599,70 @@ PXS_API int pxs_ui_theme_preset(int preset, pxs_ui_theme *out); /* 0 graphite, 1
 PXS_API int pxs_ui_set_theme(pxs_ui *ui, const pxs_ui_theme *theme);
 /* The controls that look different from the last frame (`all`: every one). Valid until the next call of pxs_ui_paint. */
 PXS_API const pxs_ui_frame *pxs_ui_paint(pxs_ui *ui, int all);
+
+/* ---- the controls page -------------------------------------------------------------------------------------------------------- */
+
+/* A control as pxs-core keeps and saves it (pxs/core/controls/control.h), a JSON object. These read it whole: what is of the wrong type is
+ * the default, a number outside its bounds is brought within them, what is not a control's is left out. NULL: not a JSON object. Free it. */
+PXS_API char *pxs_control_read(const char *json);
+/* ... after what a page changed of its settings (`props`, the "edit" message's), kept within bounds */
+PXS_API char *pxs_control_edit(const char *json, const char *props);
+/* A JSON array of controls, read, with the groups that are missing or hold themselves put right. Same order. NULL: not an array */
+PXS_API char *pxs_controls_tidy(const char *json);
+/* What the filter editor of a tile offers (a JSON object: filters, ops, curves, max) */
+PXS_API char *pxs_control_filter_catalog(void);
+
+/* The server of a controls page without its sockets (pxs/core/controls/hub.h says what it asks and its protocol): HTTP, the code, the
+ * origin, the WebSocket, how fast a client may talk, what each client has been told. The application opens the port and moves the bytes;
+ * it says what the controls are and what changed; it takes each message of a client and does what it asks with its own engine. Time is
+ * given (milliseconds that only go forward). After any call, write what pxs_control_hub_drain gives and take the messages.
+ *
+ *   id = open(peer) … receive(id, bytes) … closed(id)      tick() every 50 ms */
+typedef struct pxs_control_hub pxs_control_hub;
+
+PXS_API pxs_control_hub *pxs_control_hub_new(void);
+PXS_API void pxs_control_hub_free(pxs_control_hub *hub);
+PXS_API int pxs_control_pin_valid(const char *pin);                         /* 1: a code (4 to 32 letters or digits) */
+PXS_API int pxs_control_hub_set_pin(pxs_control_hub *hub, const char *pin); /* "": none asked. PXS_ERR_REFUSED: not a code */
+/* The page at /control and its Content-Security-Policy; `frameable`: a page of the same site may frame it */
+PXS_API int pxs_control_hub_set_page(pxs_control_hub *hub, const char *html, const char *csp, int frameable);
+/* The page at / (NULL: it goes to /control) */
+PXS_API int pxs_control_hub_set_front_page(pxs_control_hub *hub, const char *html, const char *csp);
+/* A JSON object, each member optional: name, sizes ({"knob":[2,2]…}), inspector ("always" or "onDemand"), sharedPage (one page for every
+ * client), nameParts (1..4), maxFrame (bytes a message may have), maxClients (16), pingInterval (ms before a silent client is asked whether
+ * it is there; 0: never) */
+PXS_API int pxs_control_hub_set_options(pxs_control_hub *hub, const char *json);
+/* The controls (an array, as saved, plus "reset": the tile has a reset button, and a "label" for each target), told to every client. Each
+ * with an id of its own */
+PXS_API int pxs_control_hub_set_controls(pxs_control_hub *hub, const char *json);
+/* The numbers of a control now (at most 64): one, or those of a color, a pad (X, Y), an envelope, a row of sliders, the points of a pad */
+PXS_API int pxs_control_hub_set_numbers(pxs_control_hub *hub, uint64_t id, const double *numbers, size_t count);
+PXS_API int pxs_control_hub_set_text(pxs_control_hub *hub, uint64_t id, const char *text);
+/* What the filters of a tile made of its last value, for the clients that watch it (the message "watch"). No stage: nothing to show */
+PXS_API int pxs_control_hub_set_trace(pxs_control_hub *hub, uint64_t id, double in, const double *stages, size_t count);
+PXS_API int pxs_control_hub_set_current_page(pxs_control_hub *hub, uint64_t id);
+
+/* A connection accepted from an address: its id, 0: no room, close it */
+PXS_API uint64_t pxs_control_hub_open(pxs_control_hub *hub, const char *peer, int64_t now_ms);
+PXS_API int pxs_control_hub_receive(pxs_control_hub *hub, uint64_t client, const uint8_t *data, size_t size, int64_t now_ms);
+PXS_API int pxs_control_hub_closed(pxs_control_hub *hub, uint64_t client); /* the connection is gone: its messages are dropped */
+PXS_API int pxs_control_hub_reset(pxs_control_hub *hub);                   /* the port is closed: every client and wrong code forgotten */
+PXS_API int pxs_control_hub_tick(pxs_control_hub *hub, int64_t now_ms);
+PXS_API int pxs_control_hub_clients(const pxs_control_hub *hub); /* the WebSockets open */
+
+typedef struct pxs_control_hub_out {
+    uint64_t client;
+    const uint8_t *data; /* valid until the next call with this hub */
+    size_t size;
+    int close; /* once written, close the connection (then pxs_control_hub_closed) */
+} pxs_control_hub_out;
+
+PXS_API int pxs_control_hub_drain(pxs_control_hub *hub, pxs_control_hub_out *out); /* 1 and what to write, in order; 0: nothing more */
+/* The next message a client sent (its JSON text, free it) and who; NULL: none */
+PXS_API char *pxs_control_hub_message(pxs_control_hub *hub, uint64_t *client);
+PXS_API int pxs_control_hub_send(pxs_control_hub *hub, uint64_t client, const char *json); /* a message of the application's own */
+/* This client shows a page of the application's: neither the controls nor the current page are told to it */
+PXS_API int pxs_control_hub_leave_controls(pxs_control_hub *hub, uint64_t client);
 
 /* ---- WebSocket ---------------------------------------------------------------------------------------------------------------- */
 

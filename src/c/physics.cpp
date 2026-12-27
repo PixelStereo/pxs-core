@@ -32,6 +32,11 @@ void pxs_physics_clamp(pxs_physics *settings)
     if (settings) *settings = toC(fromC(*settings).clamped());
 }
 
+void pxs_physics_homing(pxs_physics *settings)
+{
+    if (settings) *settings = toC(pxs::core::physics::homing(fromC(*settings).clamped()));
+}
+
 int pxs_physics_step(double *pos, double *vel, const double *target, size_t count, int held, const uint8_t *hand, const pxs_physics *each,
                      size_t each_count, double dt)
 {
