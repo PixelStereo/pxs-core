@@ -22,6 +22,8 @@ final answer = tree.oscQueryAnswer('GET', '/layer/1/opacity?VALUE');   // answer
 tree.dispose();                                              // frees the native tree and the callbacks
 ```
 
+`onOutput` hears what the application changes, not what `applyPacket` wrote: with several clients, send that value to the others.
+
 Values are `null`, `bool`, `int`, `double`, `String`, `Uint8List` (a blob) and `Vec` (2 to 4 floats). The type tag decides what goes on the wire.
 
 ## Building and testing

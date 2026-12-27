@@ -618,6 +618,32 @@ void groupsInALoop()
     CHECK_EQ(runner.groups()[3].parent, std::uint64_t(1));
 }
 
+// The same scene asked for again, after another was chosen by hand: it comes back. And what is chosen by hand stays while nothing new comes
+void aChoiceMovedByHand()
+{
+    FakeHost host;
+    Slot &mode = host.add(5, "mode", Info::Type::Choice);
+    Runner runner(host);
+    Interaction it = Interaction::made(Source::Keyboard);
+    it.key = "s";
+    it.holder = 5;
+    it.path = "mode";
+    runner.addInteraction(it);
+    const auto press = [&runner] {
+        runner.feed(key("s", 1));
+        runner.step(dt);
+    };
+    press();
+    CHECK(near(mode.number, 1) && mode.writes == 1);
+    press();
+    CHECK_EQ(mode.writes, 1); // it is there already
+    mode.number = 2;
+    for (int i = 0; i < 10; ++i) runner.step(dt);
+    CHECK(near(mode.number, 2));
+    press();
+    CHECK(near(mode.number, 1) && mode.writes == 2);
+}
+
 void aChoiceByNumber()
 {
     Info info;
@@ -648,6 +674,7 @@ int main()
     needsFramesOnlyWhileItMoves();
     aGraphEditedElsewhere();
     groupsInALoop();
+    aChoiceMovedByHand();
     aChoiceByNumber();
     return pxs_test::finish("interaction_runner");
 }

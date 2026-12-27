@@ -182,9 +182,41 @@ void sourceOnTheLink()
     CHECK(onLink(0x0A000001, 0x0A000001, 0xFFFFFFFF));
 }
 
+// A device with two cards may say the addresses of both on each: it is reached at the one that is on a network of ours
+static void addressesOnOurNetworks()
+{
+    constexpr std::uint32_t kArtNet = 0x0200000A, kWifi = 0xC0A80114, kCable = 0xA9FE0505; // 2.0.0.10, 192.168.1.20, 169.254.5.5
+    const Link wifi{0xC0A8011E, 0xFFFFFF00}, artNet{0x02000001, 0xFF000000}, cable{0xA9FE0909, 0xFFFF0000};
+    const auto found = [](std::vector<Link> ours, const std::vector<std::uint32_t> &says) {
+        Browser browser;
+        CHECK(browser.setLinks(std::move(ours)).empty());
+        const Bytes p = buildResponse("Desk", "desk", {{"_oscjson._tcp", 8080}}, says, 120);
+        const auto events = browser.handle(p.data(), p.size(), 0);
+        return events.size() == 1 && events[0].found ? events[0].device.address : 0u;
+    };
+    CHECK_EQ(found({wifi}, {kArtNet, kWifi}), kWifi);
+    CHECK_EQ(found({wifi}, {kWifi, kArtNet}), kWifi);
+    CHECK_EQ(found({artNet}, {kWifi, kArtNet}), kArtNet);
+    CHECK_EQ(found({cable}, {kWifi, kCable}), kCable);                      // a cable between the two and no other network
+    CHECK_EQ(found({cable, wifi}, {kCable, kWifi}), kWifi);                 // both reach it: not the makeshift one
+    CHECK_EQ(found({{0x0A000001, 0xFF000000}}, {kArtNet, kWifi}), kArtNet); // none is ours: the first, as with no network known
+    CHECK_EQ(found({}, {kCable, kArtNet, kWifi}), kArtNet);
+
+    // The cards change while the device is known: it is found again only when it is no longer where it was
+    Browser browser;
+    browser.setLinks({wifi});
+    const Bytes p = buildResponse("Desk", "desk", {{"_oscjson._tcp", 8080}}, {kArtNet, kWifi}, 120);
+    browser.handle(p.data(), p.size(), 0);
+    CHECK(browser.setLinks({artNet, wifi}).empty());
+    CHECK(browser.handle(p.data(), p.size(), 1000).empty());
+    const auto moved = browser.setLinks({artNet});
+    CHECK(moved.size() == 1 && moved[0].found && moved[0].device.address == kArtNet);
+}
+
 int main()
 {
     sourceOnTheLink();
+    addressesOnOurNetworks();
     exchange();
     addressesAge();
     names();

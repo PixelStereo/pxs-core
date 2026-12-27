@@ -19,6 +19,12 @@ std::optional<int> Output::wireUniverse(int universe) const
     return universe;
 }
 
+std::string Output::universeProblem(int universe) const
+{
+    if (wireUniverse(universe)) return {};
+    return std::string(sacn() ? "sACN has universes 1 to 63999" : "Art-Net has universes 0 to 32767") + ", not " + std::to_string(universe);
+}
+
 std::string Output::validate() const
 {
     if (!(rate >= 1 && rate <= maxRate())) return "The rate is 1 to " + std::to_string(int(maxRate())) + " frames a second";

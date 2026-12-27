@@ -143,6 +143,8 @@ def wrong_command_lines(folder):
     for line, why in [
         ("--artnet nowhere", ""), ("--artnet 127.0.0.1 --fixture a 1 512 red,green", ""), ("--fixture a 1 1 red", "name its output"),
         ("--artnet 127.0.0.1 --map /a /nothing", "nothing at /nothing"),
+        ("--sacn 127.0.0.1 --fixture a 0 1 dimmer", "sACN has universes 1 to 63999"),
+        ("--artnet 127.0.0.1 --fixture a 32768 1 dimmer", "Art-Net has universes 0 to 32767"),
     ]:
         said = call("dmx-console", *line.split(), expected=2)
         assert said.strip() and "usage:" not in said and why in said, (line, said)
@@ -160,6 +162,11 @@ def wrong_projects(folder):
         call("dmx-console", "--project", file, "--local", "--seconds", 0.05, expected=1)
         call("cue-player", "--project", file, "--local", "--seconds", 0.05, expected=1)
         assert file.read_text(encoding="utf-8") == text  # never written over
+    deep = "[" * 200000 + "]" * 200000
+    file.write_text('{"version":1,"outputs":[],"app":{},"patch":' + deep + "}", encoding="utf-8")
+    call("dmx-console", "--project", file, "--local", "--seconds", 0.05, expected=1)
+    file.write_text('{"version":1,"app":{},"cues":' + deep + "}", encoding="utf-8")
+    call("cue-player", "--project", file, "--local", "--seconds", 0.05, expected=1)
     call("dmx-console", "--project", folder / "missing.json", expected=1)
     call("headless", "project", folder, "--local", "--seconds", 0.05, expected=1)  # a folder is not a project
     call("dmx-console", "--project", folder, "--local", "--seconds", 0.05, expected=1)

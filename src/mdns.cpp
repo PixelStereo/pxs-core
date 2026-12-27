@@ -444,6 +444,36 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
         }
     }
     for (Event &e : expire(nowMs)) out.push_back(std::move(e));
+    resolve(out);
+    return out;
+}
+
+std::vector<Browser::Event> Browser::setLinks(std::vector<Link> links)
+{
+    m_links = std::move(links);
+    std::vector<Event> out;
+    resolve(out);
+    return out;
+}
+
+// Of the addresses of a host, the one to reach it at: on a network of ours if there is one, and last an address that an interface with no
+// network gave itself (169.254.0.0/16: USB links, an unplugged cable). The current one stays while there is none better
+std::uint32_t Browser::best(const std::vector<Address> &heard, std::uint32_t current) const
+{
+    const auto rank = [this](std::uint32_t ip) {
+        const bool here = std::any_of(m_links.begin(), m_links.end(), [ip](const Link &l) { return onLink(ip, l.address, l.netmask); });
+        return (here ? 2 : 0) + (isLinkLocal(ip) || isLoopback(ip) ? 0 : 1);
+    };
+    std::uint32_t chosen = heard.front().ip;
+    for (const Address &a : heard)
+        if (rank(a.ip) > rank(chosen) || (a.ip == current && rank(a.ip) == rank(chosen))) chosen = a.ip;
+    return chosen;
+}
+
+// The devices whose service and host are both known, told when they are new or not where they were
+void Browser::resolve(std::vector<Event> &out)
+{
+    const std::string suffix = '.' + m_type;
     for (const auto &[key, srv] : m_srv) {
         const auto host = m_hosts.find(detail::asciiLower(srv.target));
         if (host == m_hosts.end() || host->second.empty()) continue;
@@ -452,20 +482,13 @@ std::vector<Browser::Event> Browser::handle(const std::uint8_t *packet, std::siz
         const std::string instance = name != m_names.end() ? name->second : key;
         d.name = instance.substr(0, instance.size() - std::min(instance.size(), suffix.size()));
         d.host = srv.target;
-        // 169.254.0.0/16 is what an interface with no network gives itself (USB links, an unplugged cable): the last resort
-        d.address = host->second.front().ip;
-        for (const Address &a : host->second)
-            if (!isLinkLocal(a.ip) && !isLoopback(a.ip)) {
-                d.address = a.ip;
-                break;
-            }
-        d.port = srv.port;
         const auto known = m_devices.find(key);
+        d.address = best(host->second, known != m_devices.end() ? known->second.address : 0);
+        d.port = srv.port;
         if (known != m_devices.end() && known->second == d) continue;
         m_devices[key] = d;
         out.push_back({true, d});
     }
-    return out;
 }
 
 } // namespace pxs::core::mdns

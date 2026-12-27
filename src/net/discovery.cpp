@@ -85,6 +85,21 @@ public:
 
     explicit operator bool() const { return bool(m_fd); }
     std::vector<std::uint32_t> addresses() const { return addressesOf(m_links); }
+    std::vector<mdns::Link> links() const
+    {
+        std::vector<mdns::Link> out;
+        out.reserve(m_links.size());
+        for (const Interface &i : m_links) out.push_back({i.address, i.netmask});
+        return out;
+    }
+    // Those to say to who asked from there: see addressesOn()
+    std::vector<std::uint32_t> addressesFor(const sockaddr_in &from) const
+    {
+        const std::uint32_t source = ntohl(from.sin_addr.s_addr);
+        for (const Interface &i : m_links)
+            if (mdns::onLink(source, i.address, i.netmask)) return addressesOn(i);
+        return addresses();
+    }
     std::uint16_t port() const { return boundPort(m_fd.get()); }
     bool hears(const sockaddr_in &from) const // what comes from elsewhere than our links is neither answered nor believed
     {
@@ -121,7 +136,7 @@ public:
             return false;
         }
         for (const Interface &card : m_cards)
-            if (join(card.address)) m_joined.push_back(card.address);
+            if (join(card.address)) m_joined.push_back(card);
         if (m_joined.empty()) join(0);
         m_loop.watch(m_fd.get(), [this](bool readable, bool) {
             if (readable) m_readable(m_fd.get());
@@ -136,8 +151,8 @@ public:
         m_joined.clear();
     }
 
-    // To the group, once on each card
-    void send(const mdns::Bytes &packet, const Log &log)
+    // To the group, once on each card. `packetFor` makes the packet of a card from the addresses to say there
+    void send(const std::function<mdns::Bytes(const std::vector<std::uint32_t> &)> &packetFor, const Log &log)
     {
         if (!m_fd || m_cards.empty()) return; // no network yet
         const sockaddr_in to = ipv4(kGroup, mdns::kPort);
@@ -145,19 +160,31 @@ public:
         setOption(m_fd.get(), IPPROTO_IP, IP_MULTICAST_TTL, ttl);
         setOption(m_fd.get(), IPPROTO_IP, IP_MULTICAST_LOOP, loop);
         bool sent = false;
-        const auto send = [&] { sent = sendDatagram(m_fd.get(), packet.data(), packet.size(), to) || sent; };
-        for (const std::uint32_t card : m_joined) {
+        const auto send = [&](const std::vector<std::uint32_t> &addresses) {
+            const mdns::Bytes packet = packetFor(addresses);
+            sent = sendDatagram(m_fd.get(), packet.data(), packet.size(), to) || sent;
+        };
+        for (const Interface &card : m_joined) {
             in_addr a{};
-            a.s_addr = htonl(card);
-            if (setOption(m_fd.get(), IPPROTO_IP, IP_MULTICAST_IF, a)) send();
+            a.s_addr = htonl(card.address);
+            if (setOption(m_fd.get(), IPPROTO_IP, IP_MULTICAST_IF, a)) send(addressesOn(card));
         }
-        if (m_joined.empty()) send();
+        if (m_joined.empty()) send(addresses());
         if (!sent && log) log("mDNS: cannot send to the group: " + systemError());
     }
 
     void reply(const mdns::Bytes &packet, const sockaddr_in &to) { sendDatagram(m_fd.get(), packet.data(), packet.size(), to); }
 
 private:
+    // The addresses of a card, and not those of the others (RFC 6762, section 6.2): who hears one there may have no way to it. Only this
+    // machine hears the loopback, and it reaches them all
+    std::vector<std::uint32_t> addressesOn(const Interface &card) const
+    {
+        std::vector<std::uint32_t> out;
+        for (const Interface &i : m_links)
+            if (i.address == card.address || (i.index && i.index == card.index)) out.push_back(i.address);
+        return out.empty() ? addresses() : out;
+    }
     bool join(std::uint32_t card)
     {
         ip_mreq m{};
@@ -169,7 +196,7 @@ private:
     std::function<void(Handle)> m_readable;
     Fd m_fd;
     std::vector<Interface> m_cards, m_links; // those that multicast, and those with an address on a network, at the last look
-    std::vector<std::uint32_t> m_joined;     // the cards it hears and sends on
+    std::vector<Interface> m_joined;         // the cards it hears and sends on
 };
 
 // What the Announcers of this program announce, for its Discoveries to know their own
@@ -267,14 +294,19 @@ struct Announcer::State {
         if (asked < 3) {
             ++asked;
             step = loop.after(250, [this] { next(); });
-            group.send(responder.probe(), self.log);
+            group.send([this](const auto &) { return responder.probe(); }, self.log);
             return;
         }
         const bool again = announced;
         announced = true;
         step = again ? 0 : loop.after(1000, [this] { next(); });
-        group.send(responder.announcement(group.addresses()), self.log);
+        announce();
         if (!again && self.log) self.log("OSCQuery announced on the network as \"" + responder.instance() + "\"");
+    }
+
+    void announce(std::uint32_t ttl = 120)
+    {
+        group.send([this, ttl](const auto &addresses) { return responder.announcement(addresses, ttl); }, self.log);
     }
 
     void heard(const std::uint8_t *data, std::size_t size, const sockaddr_in &from)
@@ -292,9 +324,9 @@ struct Announcer::State {
             ask(++conflicts > 15 ? 5000 : soon());
         } else if (!announced) {
             if (responder.yields(data, size)) ask(1000); // asked for by two at the same moment: the other one goes first
-        } else if (const auto a = responder.answer(data, size, ntohs(from.sin_port), group.addresses(), Loop::nowMs())) {
+        } else if (const auto a = responder.answer(data, size, ntohs(from.sin_port), group.addressesFor(from), Loop::nowMs())) {
             if (a->unicast) group.reply(a->packet, from);
-            else group.send(a->packet, self.log);
+            else announce();
         }
     }
 
@@ -342,7 +374,7 @@ void Announcer::stop()
     s.loop.cancel(s.step);
     s.loop.cancel(s.look);
     s.step = s.look = 0;
-    if (s.announced) s.group.send(s.responder.announcement(s.group.addresses(), 0), log); // goodbye: dropped from the caches
+    if (s.announced) s.announce(0); // goodbye: dropped from the caches
     s.announced = false;
     s.group.close();
     OwnServices::get().set(this, {});
@@ -370,7 +402,7 @@ struct Discovery::State {
     }
     void question() // a legacy unicast query uses a port of its own and a nonzero transaction ID
     {
-        group.send(mdns::buildQuery(type, group.port() == mdns::kPort ? 0 : 1), self.log);
+        group.send([this](const auto &) { return mdns::buildQuery(type, group.port() == mdns::kPort ? 0 : 1); }, self.log);
     }
     void read(Handle fd)
     {
@@ -421,11 +453,15 @@ bool Discovery::start(const std::string &serviceType)
     s.type = serviceType;
     s.browser = mdns::Browser(serviceType);
     s.group.look();
+    s.browser.setLinks(s.group.links());
     if (!s.open(true)) return false;
     s.run = std::make_shared<int>(0);
     s.ask = s.loop.every(5000, [&s] { s.question(); });
     s.look = s.loop.every(Group::kLookMs, [&s] {
         const bool changed = s.group.look();
+        const std::weak_ptr<int> running = s.run;
+        if (changed) s.tell(s.browser.setLinks(s.group.links()));
+        if (running.expired()) return; // stopped by who was told
         if ((changed || !s.group) && s.open(changed)) s.question();
     });
     s.expire = s.loop.every(1000, [&s] { s.tell(s.browser.expire(Loop::nowMs())); });

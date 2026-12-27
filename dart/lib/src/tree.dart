@@ -331,6 +331,7 @@ class PxsTree {
   }
 
   /// Applies the messages of an OSC packet from the network; how many nodes took one. Throws for a packet that is malformed.
+  /// [onOutput] is not told of what was written so: an application with several clients sends the values its setters took to the others.
   int applyPacket(Uint8List packet) {
     _alive();
     return _inside(() => using((arena) {

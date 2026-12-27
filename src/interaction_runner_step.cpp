@@ -305,12 +305,11 @@ void Runner::writeTarget(const Interaction &it, Run &run, const Info &target, do
     }
     case Info::Type::Choice: {
         if (target.choices.empty()) break;
-        const int k = int(target.choiceAt(out));
-        if (!run.choiceSet || k != run.lastChoice) {
-            run.choiceSet = true;
-            run.lastChoice = k;
-            wrote = m_host.write(it.holder, it.path, Value(target.choices[std::size_t(k)]));
-        }
+        const std::size_t k = target.choiceAt(out);
+        // Compared with what the target holds now, which something else may have chosen; one that cannot be read, with what was written last
+        const bool there = m_host.read(it.holder, it.path, &current) ? target.choiceAt(current) == k : run.lastChoice == k;
+        if (!there) wrote = m_host.write(it.holder, it.path, Value(target.choices[k]));
+        run.lastChoice = k;
         break;
     }
     case Info::Type::Trigger: {

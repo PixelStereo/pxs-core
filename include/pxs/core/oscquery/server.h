@@ -25,6 +25,8 @@ constexpr std::size_t kMaxBacklog = 1 << 20;        // what a WebSocket client m
 constexpr std::size_t kMaxListening = 4096;         // addresses one client listens to
 constexpr std::size_t kMaxConnections = 128;        // open connections, HTTP and WebSocket
 constexpr int kHeaderMs = 10000;                    // a request that has not said what it wants by then is dropped
+constexpr int kPingMs = 10000;                      // how often a WebSocket client is asked whether it is there
+constexpr int kMaxUnanswered = 3;                   // one that neither said nor read anything since that many pings is dropped
 
 struct ServerSettings {
     ServerInfo info;

@@ -17,6 +17,7 @@
 #include <pxs/core/net/dmx_sender.h>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -36,6 +37,7 @@ public:
         // A fixture whose circuits follow each other from the channel `start`: "dimmer", "red"… or "pan:16" for two channels
         std::uint64_t addFixture(const std::string &name, std::uint64_t output, int universe, int start,
                                  const std::vector<std::string> &circuits);
+        std::string problem(const core::device::Device &fixture) const; // why it cannot be lit as it is patched, or empty
     };
 
     DmxConsole(const std::string &name, const core::app::Options &options, Patch patch);
@@ -48,6 +50,9 @@ public:
     const Patch &patch() const { return m_patch; }
     const std::vector<std::string> &levels() const { return m_paths; } // the addresses of the circuits
     core::dmx::Universes universes();                                  // what is on the stage now, the master and the blackout applied
+    // The fixtures of a project that nothing reaches, each with why: it opens all the same, and they are to be patched again
+    std::vector<std::string> problems() const;
+    std::function<void(const std::string &output, const std::string &error)> sendingFailed; // told when the error of an output changes
     void listenToMidi();                                               // every MIDI input of the machine, while a mapping wants one
 
     // The patch, and everything the App keeps (levels, presets, mappings with their filters)
@@ -75,6 +80,7 @@ private:
     core::app::Number *m_master = nullptr, *m_fade = nullptr;
     core::app::Switch *m_blackout = nullptr;
     int m_pending = 0;
+    std::map<std::uint64_t, std::string> m_told;  // the last error of each output
     std::unique_ptr<core::midi::Listener> m_midi; // last: its threads stop first
 };
 

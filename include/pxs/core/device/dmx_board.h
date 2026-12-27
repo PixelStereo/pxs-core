@@ -30,6 +30,10 @@ public:
     // patched on it). The id of a deleted output is not given to another
     std::uint64_t nextOutputId(const Registry &registry) const;
 
+    // Why a fixture's patches cannot be used on these outputs (a universe that the protocol of its output does not have), or empty. One on an
+    // output that is not there is not a problem. Registry::patchProblem says the rest
+    std::string patchProblem(const Device &device) const;
+
     void configure(const Registry &registry); // the fixtures changed
     bool send(std::uint64_t device, const std::string &path, double value); // false: no such circuit
     std::optional<double> value(std::uint64_t device, const std::string &path) const { return m_levels.value(device, path); } // sent; none: never

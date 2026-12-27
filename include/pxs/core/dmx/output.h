@@ -40,7 +40,9 @@ struct Output {
     bool sacn() const { return protocol == Protocol::Sacn; }
     int effectivePort() const { return port > 0 ? port : sacn() ? kSacnPort : kArtNetPort; }
     double maxRate() const { return sacn() ? 120 : 44; } // Art-Net's limit; sACN has none, LED pixels want more
-    std::optional<int> wireUniverse(int universe) const; // none: the protocol has no such universe
+    std::optional<int> wireUniverse(int universe) const;
+    std::string
+    universeProblem(int universe) const; // why it never leaves by this output, or empty // none: the protocol has no such universe
     std::string validate() const;                        // why it cannot send, or empty
     bool operator==(const Output &) const = default;
 };

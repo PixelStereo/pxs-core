@@ -1,6 +1,8 @@
 // The DMX console (apps/dmx_console) from end to end: OSC, OSCQuery and MIDI come in as bytes, Art-Net and sACN are read off a socket.
 #include "dmx_console/dmx_console.h"
 
+#include <pxs/core/app/file.h>
+
 #include "apps.h"
 
 #include <algorithm>
@@ -252,6 +254,38 @@ void keepsItsProject()
         CHECK(DmxConsole::fromJson(wrong, "No", local(), &error) == nullptr && !error.empty());
 }
 
+// Patched on Art-Net's universe 0, then the output made an sACN one: the project opens, and says which fixture is in the dark
+void saysWhatIsInTheDark()
+{
+    DmxConsole::Patch made;
+    const auto output = made.addOutput(outputTo(6454));
+    made.addFixture("spot", output, 0, 1, {"dimmer"});
+    const auto id = made.addFixture("wash", output, 1, 1, {"dimmer"});
+    CHECK(made.problem(*made.registry.findDevice(id)).empty());
+    made.outputs[0].protocol = dmx::Protocol::Sacn;
+    const DmxConsole console("Console", local(), std::move(made));
+    std::string error;
+    const auto again = DmxConsole::fromJson(console.toJson(), "Again", local(), &error);
+    CHECK(again != nullptr);
+    if (!again) return;
+    CHECK(again->problems() == std::vector<std::string>{"spot: sACN has universes 1 to 63999, not 0"});
+    std::string failed;
+    again->sendingFailed = [&failed](const std::string &, const std::string &why) { failed = why; };
+    again->app().tree().write("/spot/dimmer", {Value(1.0)});
+    CHECK(again->app().loop().runUntil([&failed] { return !failed.empty(); }, kPatienceMs));
+}
+
+// A small file of '[' under a key that is copied: refused, where it ended the process
+void refusesWhatIsTooDeep()
+{
+    const std::string deep = std::string(200000, '[') + std::string(200000, ']');
+    std::string error;
+    CHECK(DmxConsole::fromJson(R"({"version":1,"outputs":[],"app":{},"patch":)" + deep + "}", "No", local(), &error) == nullptr);
+    CHECK(!error.empty());
+    CHECK(app::nestedWithin(R"({"a":[[1]],"b":"[[[[\"[[[[","c":"\\"})", 3) && !app::nestedWithin("[[[[]]]]", 3));
+    CHECK(app::nestedWithin("[[]][[]]]]]][[]]", 2) && app::nestedWithin("", 0));
+}
+
 // sACN: the source a receiver knows by its name and priority, its per-channel priorities, and its end, said
 void streamsSacn()
 {
@@ -440,6 +474,8 @@ int main()
     isPlayedFromAController();
     restsWhenNothingMoves();
     keepsItsProject();
+    saysWhatIsInTheDark();
+    refusesWhatIsTooDeep();
     streamsSacn();
     keepsItsRate();
     sendsNoPrioritiesWhenAllIsOurs();

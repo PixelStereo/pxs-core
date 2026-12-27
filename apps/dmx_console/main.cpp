@@ -73,8 +73,7 @@ int main(int argc, char **argv)
             const int universe = words.number(), channel = words.number();
             const auto id = patch.addFixture(fixture, output, universe, channel, split(words.text()));
             const auto &made = *patch.registry.findDevice(id);
-            auto why = output ? made.validate() : "name its output first (--artnet, --sacn)";
-            if (why.empty()) why = patch.registry.patchProblem(made);
+            const std::string why = output ? patch.problem(made) : "name its output first (--artnet, --sacn)";
             if (words.ok() && !why.empty()) {
                 std::fprintf(stderr, "%s: %s\n", fixture.c_str(), why.c_str());
                 return 2;
@@ -110,6 +109,10 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "nothing at %s\n", path.c_str());
             return 2;
         }
+    for (const auto &problem : console->problems()) std::fprintf(stderr, "%s\n", problem.c_str());
+    console->sendingFailed = [](const std::string &output, const std::string &error) {
+        std::fprintf(stderr, "%s: %s\n", output.c_str(), error.c_str());
+    };
     const auto &registry = console->patch().registry;
     for (const auto &both : registry.dmxOverlaps()) // allowed, but the last one patched has the channel
         std::fprintf(stderr, "%s and %s are both on channel %d of universe %d\n", registry.findDevice(both.first)->name.c_str(),
