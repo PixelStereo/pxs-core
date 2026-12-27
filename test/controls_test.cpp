@@ -232,6 +232,7 @@ void filters()
     for (auto &s : stages) s.enabled = false;
     CHECK(!anyFilterOn(stages));
     CHECK_EQ(filtersFromJson(R"([1,{"kind":"damper"},"x"])").size(), 1u);
+    CHECK_EQ(filtersFromJson(R"([{"type":"clamp"},{"type":"no such filter"}])").size(), 1u);
     CHECK(filtersFromJson("{}").empty());
     CHECK_EQ(filtersFromJson(filtersToJson(clean)).size(), clean.size());
 

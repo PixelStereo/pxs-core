@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-PixelStereo-Commercial
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:io' as io;
 import 'dart:typed_data';
 
 import 'package:pxs_core/pxs_core.dart';
@@ -455,6 +457,101 @@ void main() {
       interactions.step(1 / 60);
       expect(host.values[(1, 'a')], closeTo(0.25, 1e-9));
       expect(() => interactions.step(1 / 60), throwsStateError); // and it is disposed, once it returned
+    });
+  });
+
+  group('the controls page', () {
+    test('a control is read, edited, and put back in a group that is', () {
+      final c = PxsControls.read({'id': '4', 'kind': 'slider', 'min': 5, 'max': 1, 'other': 1});
+      expect((c['min'], c['max']), (5, 6));
+      expect(c.containsKey('other'), isFalse);
+      expect(PxsControls.edit(c, {'name': 'Fog', 'curve': 99}), containsPair('curve', 10));
+      expect(PxsControls.tidy([{'id': '1', 'kind': 'slider', 'group': '9'}]).single.containsKey('group'), isFalse);
+      expect(PxsControls.filterCatalog()['filters'], hasLength(PxsFilters.count));
+      expect(const PxsPhysics(mode: PxsPhysics.massSpring).homing().tension, greaterThan(0));
+    });
+
+    test('a browser is served, told the values, and what it asks comes to the application', () async {
+      final hub = PxsControlHub();
+      expect(PxsControlHub.pinValid('no'), isFalse);
+      expect(hub.setPin('no'), isFalse);
+      hub.setFrontPage('<p>front</p>', "default-src 'none'");
+      hub.setPage('<p>controls</p>', "default-src 'none'", frameable: true);
+      hub.setOptions(name: 'Desk', maxFrame: 1 << 20, maxClients: 4, pingInterval: 5000, sharedPage: true);
+      expect(() => hub.setControls([{'id': '1'}, {'id': '1'}]), throwsA(isA<PxsException>()));
+      hub.setControls([{'id': '1', 'kind': 'slider', 'reset': true}, {'id': '2', 'kind': 'text'}]);
+      expect(hub.setNumbers(1, [0.5]), isTrue);
+      expect(hub.setNumbers(9, [0.5]), isFalse);
+
+      // the transport: what a server on a port does
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final sockets = <int, Socket>{};
+      final asked = <Map<String, dynamic>>[];
+      void pump() {
+        asked.addAll([for (final (_, m) in hub.messages()) m]);
+        for (final o in hub.drain()) {
+          sockets[o.client]?.add(o.bytes);
+          if (o.close) {
+            hub.closed(o.client);
+            sockets.remove(o.client)?.close();
+          }
+        }
+      }
+
+      server.listen((s) {
+        final id = hub.open(s.remoteAddress.address, 0);
+        sockets[id] = s;
+        s.listen((data) {
+          hub.receive(id, data, 0);
+          pump();
+        }, onDone: () {
+          hub.closed(id);
+          sockets.remove(id);
+        });
+      });
+      final http = HttpClient();
+      final page = await (await http.get('127.0.0.1', server.port, '/')).close();
+      expect(await utf8.decodeStream(page), '<p>front</p>');
+      final ws = await io.WebSocket.connect('ws://127.0.0.1:${server.port}/ws');
+      final told = StreamIterator(ws.map((m) => jsonDecode(m as String) as Map<String, dynamic>));
+      Future<Map<String, dynamic>> next() async {
+        expect(await told.moveNext(), isTrue);
+        return told.current;
+      }
+
+      final first = await next();
+      expect(first['title'], 'Desk');
+      expect((first['list'] as List).first, allOf(containsPair('value', 0.5), containsPair('reset', true)));
+      ws.add(jsonEncode({'t': 'watch', 'id': '1'}));
+      ws.add(jsonEncode({'t': 'load', 'doc': 'é' * 100000})); // longer than one read
+      while (asked.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(asked.last['doc'], hasLength(100000));
+      hub.setNumbers(1, [0.75]);
+      hub.setText(2, 'Hé');
+      hub.setTrace(1, 0.75, [0.25]);
+      hub.tick(50);
+      pump();
+      expect((await next())['v'], {'1': 0.75, '2': 'Hé'});
+      expect(await next(), containsPair('v', [0.25]));
+      hub.setCurrentPage(7);
+      pump();
+      expect(await next(), {'t': 'page', 'id': '7'});
+      hub.leaveControls(sockets.keys.single);
+      hub.setControls([]);
+      hub.tick(100);
+      hub.send(sockets.keys.single, '{"t":"own"}');
+      pump();
+      expect((await next())['t'], 'own');
+      expect(hub.clients, 1);
+      await ws.close();
+      http.close(force: true);
+      await server.close();
+      hub.reset();
+      hub.dispose();
+      hub.dispose();
+      expect(() => hub.clients, throwsStateError);
     });
   });
 

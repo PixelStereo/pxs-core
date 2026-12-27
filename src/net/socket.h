@@ -2,6 +2,8 @@
 // The few socket calls pxs-core::net needs, in one place: POSIX sockets, or Winsock on Windows
 #include <pxs/core/net/loop.h>
 
+#include <algorithm>
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -336,7 +338,7 @@ inline bool drain(Handle h, std::vector<std::uint8_t> &out)
 {
     std::size_t sent = 0;
     while (sent < out.size()) {
-        const long n = sendSome(h, out.data() + sent, out.size() - sent);
+        const long n = sendSome(h, out.data() + sent, std::min(out.size() - sent, std::size_t{64} << 10)); // Windows takes it all at once
         if (n > 0) {
             sent += static_cast<std::size_t>(n);
             continue;

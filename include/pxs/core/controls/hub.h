@@ -24,7 +24,7 @@
 //   client -> {"t":"undo"} / {"t":"redo"}   the page's last change, back and forth (Backend::restore)
 //   client -> {"t":"watch","id":".."}   the filters of this tile are watched (0: none)   hub -> {"t":"stages","id":..,"in":x,"v":[..]}
 //   client -> {"t":"rel","id":"...","i":ball}   the hand let go of a control: its physics takes over
-//   client -> {"t":"hb","ids":["..",".."]}   every second, the controls a hand holds: one that rests is not let go (after 4 s without a word, it is)
+//   client -> {"t":"hb","ids":["..",".."]}   every second, the controls a hand holds: one that rests is not let go (after 4 s without a word, it is, a button too)
 //   client -> {"t":"layout","items":{"<id>":{"x","y","w","h"}}}   {"t":"edit","id":..,"props":{…}} (Control::applyProps)   {"t":"remove","id":..}
 //   client -> {"t":"remove","ids":["..",".."]}   several at once (one step of undo)
 //   client -> {"t":"copy","ids":[..]} / {"t":"cut","ids":[..]} / {"t":"paste","page":"<id>"}   the clipboard is the hub's, for every client
@@ -91,6 +91,12 @@ public:
     {
         return static_cast<void>(path), static_cast<void>(html), static_cast<void>(csp), false;
     }
+    // Any message of a client, before the hub reads it (true: taken, the hub does nothing with it): for an application that has its own
+    // physics, history or clipboard
+    virtual bool takes(ClientId client, const std::string &type, const std::string &json)
+    {
+        return static_cast<void>(client), static_cast<void>(type), static_cast<void>(json), false;
+    }
     // Another message of a client (true: taken); `json` is the whole message
     virtual bool message(ClientId client, const std::string &type, const std::string &json)
     {
@@ -113,7 +119,7 @@ struct Out {
 
 class Hub {
 public:
-    static constexpr int kMaxClients = 16;                           // WebSockets
+    static constexpr int kMaxClients = 16;                           // WebSockets, unless setMaxClients
     static constexpr std::size_t kMaxHeader = 16384;                 // the head of a request
     static constexpr int kMaxFailures = 8;                           // wrong codes from one address before it is refused…
     static constexpr std::int64_t kLockMs = 60'000;                  // …for this long
@@ -139,6 +145,10 @@ public:
     void setName(std::string name);                        // what the status calls it ("Remote")
     void setMaxFrame(std::uint64_t bytes);                 // the largest message a client may send (4 KB: a control's settings)
     void setIdleTimeout(int ms);                           // a connection that has not become a WebSocket by then is dropped
+    void setMaxClients(int count);                         // the WebSockets open at once
+    // A WebSocket that has said nothing for so long is asked whether it is there, and dropped after as long again: a phone that left the
+    // network does not say so. 0 (as it is made): never
+    void setPingInterval(int ms);
     // One current page for every client (off: each client has its own). The page is a top-level Group's id
     void setSharedPage(bool on);
     bool sharedPage() const;
@@ -162,7 +172,7 @@ public:
     int clientCount() const;
     std::vector<ClientId> websockets() const;
     void sendText(ClientId client, const std::string &json);
-    void leaveControls(ClientId client); // this client has pages of its own: the controls are not pushed to it
+    void leaveControls(ClientId client); // this client has pages of its own: neither the controls nor the current page are pushed to it
     // Before a change of the page: what undo goes back to (the same `what` in a row: one step)
     void checkpoint(const std::string &what = std::string());
     bool undo();

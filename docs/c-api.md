@@ -40,6 +40,10 @@ int status; char *json = pxs_oscquery_answer(tree, "MyApp", osc_port, "GET", "/l
 pxs_free(json);
 ```
 
+The output says what the application changes (`pxs_tree_changed`, `pxs_tree_fire`), not what `pxs_tree_apply_packet` wrote: the sender knows it,
+and an echo to it could go round for ever. With several clients, the application sends the value to those that listen to it, except on the
+way back over UDP. `net::OscService` (C++) and `PxsOscQueryService` (pxs-flutter) do.
+
 The C interface has no sockets: a phone uses `dart:io`, with the platform's permissions and multicast rules, and pxs-core decides what
 the bytes mean and what the answer is. A C++ program without a toolkit takes [`pxs-core::net`](network.md).
 

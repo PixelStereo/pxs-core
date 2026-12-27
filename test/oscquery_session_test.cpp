@@ -124,6 +124,10 @@ static void client()
     const auto info = parseHostInfo(R"({"NAME":"x","OSC_PORT":9000,"EXTENSIONS":{"LISTEN":true}})", 5000);
     CHECK(info && info->name == "x" && info->oscPort == 9000 && info->wsPort == 5000 && info->listen);
     CHECK(!parseHostInfo("[]", 1));
+    // A device that does not say its OSC port hears OSC on the port of its HTTP side; one that says 0 hears none
+    const auto unsaid = parseHostInfo(R"({"NAME":"x"})", 5000), none = parseHostInfo(R"({"OSC_PORT":0})", 5000);
+    CHECK(unsaid && unsaid->oscPort == 5000);
+    CHECK(none && none->oscPort == 0);
 
     RemoteNode node;
     node.path = "/a";

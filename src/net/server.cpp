@@ -13,6 +13,10 @@ namespace pxs::core::net {
 
 namespace {
 
+// What the system may hold for a client: with the megabytes that Linux lets it have, a slow reader showed no progress for too long, and was
+// taken for one that sleeps
+constexpr int kSendBuffer = 64 << 10;
+
 // TCP on every interface, IPv6 and IPv4 ("localhost" is either), or IPv4 alone (the loopback)
 Fd listenOn(std::uint16_t port, bool localOnly, std::optional<std::uint32_t> only, int &error)
 {
@@ -53,6 +57,8 @@ struct OscService::State {
         oscquery::ServerConnection protocol;
         oscquery::Bytes out;
         bool closing = false;
+        bool blocked = false; // the last write left something: what waits goes as the client reads
+        int unanswered = 0;   // pings since it last said or read something
         int deadline = 0;
     };
 
@@ -72,6 +78,7 @@ struct OscService::State {
     int observer = 0;
     int structureObserver = 0;
     int pathTimer = 0;
+    int pingMs = 0, pingTimer = 0; // the timer runs while there is a WebSocket
     std::deque<std::function<void(const osc::Message &, int)>> receivers;
     std::shared_ptr<int> alive; // reset by stop(): what was posted before is dropped
     std::atomic<int> webSockets{0}; // read by the thread that writes: nothing is built when nobody listens
@@ -90,9 +97,30 @@ struct OscService::State {
 
     void countWebSockets()
     {
-        int n = 0;
-        for (const auto &[id, c] : clients) n += c.protocol.websocket() && !c.closing;
+        int n = 0, all = 0;
+        for (const auto &[id, c] : clients) {
+            all += c.protocol.websocket();
+            n += c.protocol.websocket() && !c.closing;
+        }
         webSockets = n;
+        if (all && !pingTimer && pingMs > 0) pingTimer = loop.every(pingMs, [this] { ping(); });
+        if (all) return;
+        loop.cancel(pingTimer);
+        pingTimer = 0;
+    }
+
+    // Who is still there: a client that sleeps never closes its connection, and would hold its place for ever
+    void ping()
+    {
+        static const oscquery::Bytes frame = websocket::encode(websocket::Ping, oscquery::Bytes());
+        std::vector<int> asked, gone;
+        for (auto &[id, c] : clients) {
+            if (!c.protocol.websocket()) continue;
+            if (++c.unanswered > oscquery::kMaxUnanswered) gone.push_back(id);
+            else if (!c.closing && c.out.size() <= oscquery::kMaxBacklog) asked.push_back(id);
+        }
+        for (const int id : gone) drop(id);
+        for (const int id : asked) write(id, frame);
     }
 
     void drop(int id)
@@ -111,12 +139,15 @@ struct OscService::State {
         const auto it = clients.find(id);
         if (it == clients.end()) return false;
         Client &c = it->second;
+        const std::size_t waiting = c.out.size();
         if (!drain(c.fd.get(), c.out) || (c.closing && c.out.empty())) {
             if (c.out.empty()) ::shutdown(c.fd.get(), kShutdownSend);
             drop(id);
             return false;
         }
-        loop.wantWrite(c.fd.get(), !c.out.empty());
+        if (c.blocked && c.out.size() < waiting) c.unanswered = 0; // slow, but it reads: its answer is behind what waits
+        c.blocked = !c.out.empty();
+        loop.wantWrite(c.fd.get(), c.blocked);
         return true;
     }
 
@@ -140,6 +171,7 @@ struct OscService::State {
             Fd fd = acceptFrom(listener.get());
             if (!fd) return;
             if (clients.size() >= oscquery::kMaxConnections) continue; // a flood must not take the application's memory
+            setOption(fd.get(), SOL_SOCKET, SO_SNDBUF, kSendBuffer);
             const int id = nextClient++;
             const Handle raw = fd.get();
             Client &c = clients[id];
@@ -165,6 +197,7 @@ struct OscService::State {
             const long n = receiveSome(c.fd.get(), data, sizeof data);
             if (n < 0 && wouldBlock(lastError())) return;
             if (n <= 0) return drop(id);
+            c.unanswered = 0;
             if (c.closing) continue;
             auto in = c.protocol.receive(data, static_cast<std::size_t>(n), tree, settings,
                                          static_cast<std::size_t>(webSockets.load()) < oscquery::kMaxWebSockets);
@@ -315,6 +348,7 @@ bool OscService::start(const ServiceOptions &options)
         return own;
     };
     s.destinations.setLearnSenders(options.learnSenders);
+    s.pingMs = options.pingMs;
 
     s.loop.watch(s.listener.get(), [&s](bool readable, bool) {
         if (readable) s.accept();

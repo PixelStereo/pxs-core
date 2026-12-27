@@ -110,7 +110,7 @@ std::optional<HostInfo> parseHostInfo(std::string_view json, int httpPort)
     };
     const auto name = o.find("NAME");
     if (name != o.end() && name->is_string()) info.name = name->get<std::string>();
-    info.oscPort = port("OSC_PORT", 0);
+    info.oscPort = port("OSC_PORT", httpPort);
     info.wsPort = port("WS_PORT", httpPort);
     const auto extensions = o.find("EXTENSIONS");
     if (extensions != o.end() && extensions->is_object()) {

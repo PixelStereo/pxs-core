@@ -254,7 +254,7 @@ endif()
 # library always; a shared one (libpxs_c) on request, with only the pxs_* functions exported.
 set(PXS_C_SOURCES
     src/c/core.cpp src/c/osc.cpp src/c/tree.cpp src/c/dmx.cpp src/c/midi.cpp
-    src/c/filter.cpp src/c/physics.cpp src/c/websocket.cpp src/c/interaction.cpp)
+    src/c/filter.cpp src/c/physics.cpp src/c/websocket.cpp src/c/interaction.cpp src/c/controls.cpp)
 if(PXS_CORE_BUILD_UI)
     list(APPEND PXS_C_SOURCES src/c/ui.cpp)
 endif()
@@ -266,7 +266,7 @@ target_include_directories(pxs_core_c PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_include_directories(pxs_core_c PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(pxs_core_c PUBLIC pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
+target_link_libraries(pxs_core_c PUBLIC pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics pxs-core::controls)
 if(PXS_CORE_BUILD_UI)
     target_link_libraries(pxs_core_c PUBLIC pxs-core::ui)
 endif()
@@ -282,7 +282,7 @@ if(PXS_CORE_BUILD_SHARED_C)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_include_directories(pxs_c PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-    target_link_libraries(pxs_c PRIVATE pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics)
+    target_link_libraries(pxs_c PRIVATE pxs-core::tree pxs-core::oscquery pxs-core::dmx pxs-core::midi pxs-core::websocket pxs-core::osc pxs-core::value pxs-core::filter pxs-core::interaction pxs-core::physics pxs-core::controls)
     if(PXS_CORE_BUILD_UI)
         target_link_libraries(pxs_c PRIVATE pxs-core::ui)
     endif()

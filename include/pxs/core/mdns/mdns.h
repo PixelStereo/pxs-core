@@ -28,6 +28,10 @@ inline bool onLink(std::uint32_t source, std::uint32_t address, std::uint32_t ne
 {
     return netmask != 0 && (source & netmask) == (address & netmask);
 }
+// A network this machine is on: its address there, and the netmask
+struct Link {
+    std::uint32_t address = 0, netmask = 0;
+};
 
 struct Service {
     std::string type; // "_oscjson._tcp"
@@ -122,6 +126,9 @@ public:
 
     std::vector<Event> handle(const std::uint8_t *packet, std::size_t size, std::int64_t nowMs);
     std::vector<Event> expire(std::int64_t nowMs);
+    // The networks this machine is on, given at the start and each time they change: a device with several cards may say the addresses of
+    // all of them, and is reached at one that is on a network of ours. The devices that get another address by it are found again
+    std::vector<Event> setLinks(std::vector<Link> links);
     std::vector<Device> devices() const;
     void clear();
 
@@ -129,6 +136,8 @@ public:
 
 private:
     void forget(const std::string &instance, std::vector<Event> &out);
+    void resolve(std::vector<Event> &out);
+    std::vector<Link> m_links;
     std::string m_type; // "_oscjson._tcp.local"
     std::map<std::string, Device> m_devices; // by instance name (lower case)
     std::map<std::string, Record> m_srv;     // instance -> its SRV
@@ -137,6 +146,7 @@ private:
         std::uint32_t ip = 0;
         std::int64_t until = 0; // its record is not believed past its TTL
     };
+    std::uint32_t best(const std::vector<Address> &heard, std::uint32_t current) const;
     std::map<std::string, std::vector<Address>> m_hosts;       // host -> every address heard, in the order they came
     std::map<std::string, std::string> m_names;                // instance (lower case) -> the name as announced
 };

@@ -4,6 +4,7 @@
 #include "detail/sha1.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace pxs::core::websocket {
 
@@ -51,7 +52,9 @@ Bytes encode(int opcode, const Bytes &payload) { return encode(opcode, payload.d
 
 namespace {
 
-DecodeStatus decodeOne(const std::uint8_t *d, std::size_t size, std::uint64_t maxPayload, bool fromClient, Frame &frame, std::size_t &consumed)
+DecodeStatus decodeOne(const std::uint8_t *d, std::size_t size, std::uint64_t maxPayload, bool fromClient, Frame &frame,
+                       std::size_t &consumed,
+                       bool *last = nullptr) // given: a fragment is read too, and whether it is the last of its message
 {
     consumed = 0;
     if (size < 2) return DecodeStatus::NeedMore;
@@ -66,8 +69,10 @@ DecodeStatus decodeOne(const std::uint8_t *d, std::size_t size, std::uint64_t ma
     const bool control = opcode >= Close;
     const bool defined = opcode == Continuation || opcode == Text || opcode == Binary || opcode == Close || opcode == Ping ||
                          opcode == Pong;
-    if (rsv != 0 || !defined || opcode == Continuation || !fin || masked != fromClient) return DecodeStatus::Drop;
-    if (control && length > 125) return DecodeStatus::Drop;
+    if (rsv != 0 || !defined || masked != fromClient) return DecodeStatus::Drop;
+    if (last) *last = fin;
+    else if (opcode == Continuation || !fin) return DecodeStatus::Drop;
+    if (control && (length > 125 || !fin)) return DecodeStatus::Drop;
     if (length == 126) {
         if (size < 4) return DecodeStatus::NeedMore;
         length = (std::uint64_t(d[2]) << 8) | d[3];
@@ -122,6 +127,33 @@ DecodeStatus decode(Bytes &buffer, std::uint64_t maxPayload, Frame &frame)
     const DecodeStatus status = decode(buffer.data(), buffer.size(), maxPayload, frame, consumed);
     if (status == DecodeStatus::Frame) buffer.erase(buffer.begin(), buffer.begin() + std::ptrdiff_t(consumed));
     return status;
+}
+
+DecodeStatus Reader::next(Bytes &buffer, std::uint64_t maxPayload, Frame &frame)
+{
+    for (;;) {
+        std::size_t consumed = 0;
+        bool last = true;
+        Frame f;
+        // What is left for this message; a control frame may come in the middle of one that is full
+        const std::uint64_t left = maxPayload - std::min<std::uint64_t>(maxPayload, m_started.size());
+        const bool control = !buffer.empty() && (buffer[0] & 0x08) != 0;
+        const DecodeStatus status = decodeOne(buffer.data(), buffer.size(), control ? std::uint64_t{125} : left, true, f, consumed, &last);
+        if (status != DecodeStatus::Frame) return status;
+        buffer.erase(buffer.begin(), buffer.begin() + std::ptrdiff_t(consumed));
+        if (f.opcode >= Close) {
+            frame = std::move(f);
+            return DecodeStatus::Frame;
+        }
+        const bool started = m_opcode != Continuation;
+        if ((f.opcode == Continuation) != started) return DecodeStatus::Drop; // the end of nothing, or a message inside another
+        if (!started) m_opcode = f.opcode;
+        m_started.insert(m_started.end(), f.payload.begin(), f.payload.end());
+        if (!last) continue;
+        frame.opcode = std::exchange(m_opcode, static_cast<int>(Continuation));
+        frame.payload = std::exchange(m_started, Bytes());
+        return DecodeStatus::Frame;
+    }
 }
 
 } // namespace pxs::core::websocket

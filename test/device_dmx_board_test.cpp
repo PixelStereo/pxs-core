@@ -99,8 +99,33 @@ void hosts()
 
 } // namespace
 
+// A universe that the protocol of the output does not have never leaves: said when the fixture is patched
+static void aUniverseOfTheProtocol()
+{
+    Registry registry;
+    dmx::Output artnet, sacn;
+    artnet.id = 1;
+    sacn.id = 2;
+    sacn.protocol = dmx::Protocol::Sacn;
+    DmxBoard board;
+    board.setOutputs({artnet, sacn}, registry);
+    const auto on = [&board](std::uint64_t output, int universe) {
+        Device lamp;
+        lamp.kind = Kind::Dmx;
+        Patch p;
+        p.endpoint = dmxEndpointOf(output);
+        p.universe = universe;
+        lamp.patches = {p};
+        return board.patchProblem(lamp).empty();
+    };
+    CHECK(on(1, 0) && on(1, 32767) && !on(1, 32768) && !on(1, -1));
+    CHECK(!on(2, 0) && on(2, 1) && on(2, 63999) && !on(2, 64000));
+    CHECK(on(3, 0)); // its output is not there: offline, not wrong
+}
+
 int main()
 {
+    aUniverseOfTheProtocol();
     outputs();
     levels();
     hosts();

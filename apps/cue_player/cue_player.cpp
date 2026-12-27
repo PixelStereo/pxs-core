@@ -1,5 +1,7 @@
 #include "cue_player/cue_player.h"
 
+#include <pxs/core/app/file.h>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -159,6 +161,7 @@ std::string CuePlayer::toJson() const
 
 bool CuePlayer::load(std::string_view text)
 {
+    if (!core::app::nestedWithin(text)) return false;
     const Json json = Json::parse(text, nullptr, false);
     if (!json.is_object() || json.value("version", Json()) != 1 || !json.contains("app") || !json.contains("cues")) return false;
     auto cues = seq::documentFromJson(json["cues"].dump());

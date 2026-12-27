@@ -5,6 +5,9 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ## Unreleased
 
+- C interface: the controls page. `pxs_control_hub_*` is `controls::Hub` for a host that moves the bytes itself and takes each message of a client with its own engine; `pxs_control_read`, `pxs_control_edit`, `pxs_controls_tidy` and `pxs_control_filter_catalog` are the model of a control. Dart `PxsControlHub` and `PxsControls`. `pxs_physics_homing`, Dart `PxsPhysics.homing`.
+- `controls::Control`: a filter of a kind this version does not have is left out of a tile; it became an average.
+- `controls::Hub`: a message a browser cut into fragments is read (`websocket::Reader`; it closed the connection). `Delegate::takes`: the application takes a message before the hub reads it. `setMaxClients`, and `setPingInterval`: a client that says nothing is asked whether it is there, then dropped. A client that left the controls (`leaveControls`) is not told the current page any more.
 - **Breaking:** DMX universes have the protocol's own numbers everywhere (`dmx::Universes`, `device::Patch`, `Output::wireUniverse`): Art-Net from 0, sACN from 1. An Art-Net patch saved before means one universe higher.
 - `ui::XYPad::swing`: with `spring`, the point let go of goes back to its default on a spring, from the speed of the hand, swings and rests; pressed on its way, it is caught. `physics::swinging(inertia)` gives its settings. C `PXS_UI_INERTIA`, Dart `PxsUiOption.inertia`.
 - `controls::Physics::home` (`"home"` in its JSON): let go of, the numbers of a control go back to its default, not to where the finger last was.
@@ -45,6 +48,16 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- Controls hub: a button held on a phone that lost its network is let go after 4 s without a word, as `hb` promised; it stayed on until the connection was closed.
+- `interaction::Runner`: a message that chooses a scene or a mode is compared with what the target holds now, not with what the interaction wrote last: asked for again after another was chosen by hand, it had no effect.
+- `dmx::Output::universeProblem` and `device::DmxBoard::patchProblem`: a universe that the protocol of the output does not have (0 in sACN, 32768 in Art-Net) is said, not accepted and never sent. `pxs-dmx-console` refuses such a fixture, and says what a project has in the dark and why an output does not send.
+- `app::nestedWithin`: whether a JSON text is nested within a limit. `pxs-dmx-console` and `pxs-cue-player` refuse a project nested too deep; it ended them.
+- C interface: `pxs_tree_apply_packet` says that the output is not told of what it wrote.
+- `net::OscQueryClient`: one value that a device does not answer no longer loses the whole device. It is left alone, asked again half a minute later, and only a device that no longer says who it is or what it holds is `failed`.
+- `net::OscQueryClient` opens its WebSocket again when it closes, every three seconds: the signals of the device were never heard after that.
+- `oscquery::parseHostInfo`: a device that does not say `OSC_PORT` hears OSC on its HTTP port, as the OSCQuery proposal says. Every write to it was refused.
+- `net::OscService` asks its WebSocket clients every ten seconds whether they are there (`ServiceOptions::pingMs`) and drops those that neither say nor read anything: tablets asleep held the 32 places for ever.
+- mDNS: `net::Announcer` says on each network card the addresses of that card only (RFC 6762, section 6.2), and `mdns::Browser::setLinks` makes a device with several cards be found at an address of a network this machine is on.
 - An OSC color (`r`) or MIDI message (`m`) out of the unsigned 32-bit range is held to it: -1 went out as 0xFFFFFFFF.
 - `net::DmxSender`: an output whose network card was not there, or went, never sent again; the per-channel sACN priorities are no longer sent when every channel is ours
 - Sequences: splitting a group of steps keeps what the score said of the group (its scene, its section, the variables that hold it, its release), which was lost

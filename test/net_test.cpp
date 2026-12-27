@@ -11,12 +11,14 @@
 #include "net/interfaces.h"
 #include "net/socket.h"
 
+#include <algorithm>
 #include <atomic>
 #include <barrier>
 #include <chrono>
 #include <cstring>
 #include <cerrno>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 #include <random>
@@ -31,6 +33,286 @@
 #endif
 
 using namespace pxs::core;
+
+// A device written by hand, on the loop of the test: what it answers, and what it leaves without an answer, is the test's to choose
+class FakeDevice {
+public:
+    explicit FakeDevice(net::Loop &l) : m_loop(l), m_listener(net::makeSocket(AF_INET, SOCK_STREAM))
+    {
+        CHECK(net::bindTo(m_listener.get(), net::ipv4(INADDR_LOOPBACK, 0)) && ::listen(m_listener.get(), 64) == 0);
+        m_loop.watch(m_listener.get(), [this](bool, bool) {
+            while (net::Fd fd = net::acceptFrom(m_listener.get())) {
+                const net::Handle raw = fd.get();
+                m_peers[raw].fd = std::move(fd);
+                m_loop.watch(raw, [this, raw](bool readable, bool) {
+                    if (readable) read(raw);
+                });
+            }
+        });
+    }
+    ~FakeDevice() { unplug(); }
+
+    std::function<std::optional<std::string>(const std::string &target)> answer; // nothing: the request is left without an answer
+    bool takesWebSockets = true;                                                 // else their handshake is left without an answer
+    int webSocketsAsked = 0;
+    std::vector<std::string> told; // the text frames received
+    std::map<std::string, int> asked;
+
+    std::uint16_t port() const { return net::boundPort(m_listener.get()); }
+    void push(const osc::Message &message) { send(m_webSocket, websocket::encode(websocket::Binary, osc::encode(message))); }
+    void dropWebSocket() { drop(m_webSocket); }
+    void unplug()
+    {
+        while (!m_peers.empty()) drop(m_peers.begin()->first);
+        if (m_listener) m_loop.unwatch(m_listener.get());
+        m_listener.reset();
+    }
+
+private:
+    struct Peer {
+        net::Fd fd;
+        std::string head;
+        websocket::Bytes frames;
+        bool webSocket = false;
+    };
+    void drop(net::Handle raw)
+    {
+        m_loop.unwatch(raw);
+        m_peers.erase(raw);
+    }
+    static void send(net::Handle to, const websocket::Bytes &bytes)
+    {
+        CHECK(net::sendSome(to, bytes.data(), bytes.size()) == long(bytes.size()));
+    }
+    static websocket::Bytes bytes(const std::string &text) { return {text.begin(), text.end()}; }
+
+    void read(net::Handle raw)
+    {
+        std::uint8_t data[4096];
+        const long n = net::receiveSome(raw, data, sizeof data);
+        if (n < 0 && net::wouldBlock(net::lastError())) return;
+        if (n <= 0) return drop(raw);
+        Peer &peer = m_peers[raw];
+        if (peer.webSocket) {
+            peer.frames.insert(peer.frames.end(), data, data + n);
+            websocket::Frame frame;
+            while (websocket::decode(peer.frames, 1 << 16, frame) == websocket::DecodeStatus::Frame)
+                if (frame.opcode == websocket::Text) told.emplace_back(frame.payload.begin(), frame.payload.end());
+            return;
+        }
+        peer.head.append(reinterpret_cast<const char *>(data), std::size_t(n));
+        if (peer.head.find("\r\n\r\n") == std::string::npos) return;
+        if (const auto key = peer.head.find("Sec-WebSocket-Key: "); key != std::string::npos) {
+            ++webSocketsAsked;
+            if (!takesWebSockets) return;
+            const std::string nonce = peer.head.substr(key + 19, peer.head.find("\r\n", key) - key - 19);
+            peer.webSocket = true;
+            m_webSocket = raw;
+            return send(raw,
+                        bytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+                              websocket::acceptKey(nonce) + "\r\n\r\n"));
+        }
+        const std::string target = peer.head.substr(4, peer.head.find(' ', 4) - 4);
+        ++asked[target];
+        const auto body = answer(target);
+        if (!body) return;
+        send(raw, bytes("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + std::to_string(body->size()) + "\r\n\r\n" + *body));
+        drop(raw);
+    }
+
+    net::Loop &m_loop;
+    net::Fd m_listener;
+    std::map<net::Handle, Peer> m_peers;
+    net::Handle m_webSocket = net::kNoHandle;
+};
+
+// One value that the device never answers used to lose the whole device. More of them than the client asks at once: the others go on moving
+static void aValueThatNeverComesIsLeftAlone()
+{
+    constexpr int kSilent = 9;
+    net::Loop loop;
+    FakeDevice device(loop);
+    double level = 0;
+    device.takesWebSockets = false;
+    device.answer = [&level](const std::string &target) -> std::optional<std::string> {
+        if (target == "/?HOST_INFO") return R"({"NAME":"slow","OSC_PORT":9,"EXTENSIONS":{"LISTEN":true}})";
+        if (target == "/level?VALUE") return R"({"VALUE":[)" + std::to_string(level) + "]}";
+        if (target != "/") return std::nullopt;
+        std::string nodes = R"("level":{"FULL_PATH":"/level","TYPE":"f","ACCESS":3,"VALUE":[0.0]})";
+        for (int i = 0; i < kSilent; ++i) {
+            const std::string name = "a" + std::to_string(i);
+            nodes += ",\"" + name + R"(":{"FULL_PATH":"/)" + name + R"(","TYPE":"f","ACCESS":3})";
+        }
+        return R"({"FULL_PATH":"/","CONTENTS":{)" + nodes + "}}";
+    };
+    net::OscQueryClient client(loop);
+    std::string failure;
+    double heard = -1;
+    client.failed = [&failure](const std::string &why) { failure = why; };
+    client.valueChanged = [&heard](const std::string &path, const ValueList &v) {
+        if (path == "/level" && !v.empty()) heard = v[0].number().value_or(-1);
+    };
+    client.ready = [&client] {
+        for (int i = 0; i < kSilent; ++i) client.listen("/a" + std::to_string(i));
+        client.listen("/level");
+    };
+    client.open("127.0.0.1", device.port());
+    loop.runUntil([&failure] { return !failure.empty(); }, 11500); // the nine have been waited for, and given up
+    CHECK_EQ(failure, std::string());
+    CHECK(client.state() == net::OscQueryClient::State::Ready);
+    level = 0.75;
+    CHECK(loop.runUntil([&heard] { return heard == 0.75; }, 1500));
+    for (int i = 0; i < kSilent; ++i) CHECK_EQ(device.asked["/a" + std::to_string(i) + "?VALUE"], 1); // asked again much later
+    // A WebSocket whose handshake is never answered does not keep the next one from being tried
+    CHECK(device.webSocketsAsked >= 2 && !client.pushes());
+    // The device itself goes: that is told at once
+    device.unplug();
+    CHECK(loop.runUntil([&failure] { return !failure.empty(); }, 3000));
+    CHECK(client.state() == net::OscQueryClient::State::Failed);
+}
+
+// A signal has no value to poll: once the WebSocket had closed, none was ever heard again
+static void aWebSocketThatClosesIsOpenedAgain()
+{
+    net::Loop loop;
+    FakeDevice device(loop);
+    device.answer = [](const std::string &target) -> std::optional<std::string> {
+        if (target == "/?HOST_INFO") return R"({"NAME":"push","EXTENSIONS":{"LISTEN":true}})";
+        if (target == "/level?VALUE") return R"({"VALUE":[0.5]})";
+        if (target == "/beat?VALUE") return R"({"VALUE":[]})";
+        return R"({"FULL_PATH":"/","CONTENTS":{"beat":{"FULL_PATH":"/beat","TYPE":"i","ACCESS":0},)"
+               R"("level":{"FULL_PATH":"/level","TYPE":"f","ACCESS":3,"VALUE":[0.5]}}})";
+    };
+    net::OscQueryClient client(loop);
+    std::string failure;
+    int beats = 0;
+    client.failed = [&failure](const std::string &why) { failure = why; };
+    client.valueChanged = [&beats](const std::string &path, const ValueList &) { beats += path == "/beat"; };
+    client.ready = [&client] { client.listen("/beat"); };
+    client.open("127.0.0.1", device.port());
+    const auto listens = [&device] { return std::count(device.told.begin(), device.told.end(), oscquery::commandJson("LISTEN", "/beat")); };
+    CHECK(loop.runUntil([&] { return client.pushes() && listens() == 1; }, 3000));
+    device.push(osc::Message{"/beat", "i", {1}});
+    CHECK(loop.runUntil([&] { return beats == 1; }, 2000));
+
+    device.dropWebSocket();
+    CHECK(loop.runUntil([&] { return !client.pushes(); }, 2000));
+    CHECK(loop.runUntil([&] { return client.pushes() && listens() == 2; }, 6000));
+    device.push(osc::Message{"/beat", "i", {2}});
+    CHECK(loop.runUntil([&] { return beats == 2; }, 2000));
+    CHECK_EQ(device.webSocketsAsked, 2);
+    CHECK_EQ(failure, std::string());
+
+    // This device does not say where it hears OSC: on the port of its HTTP side
+    CHECK_EQ(client.oscPort(), device.port());
+    const net::Fd udp = net::makeSocket(AF_INET, SOCK_DGRAM);
+    CHECK(net::bindTo(udp.get(), net::ipv4(INADDR_LOOPBACK, device.port())));
+    CHECK(client.write("/level", {Value(0.25)}));
+    std::uint8_t data[256];
+    sockaddr_in from{};
+    long size = -1;
+    CHECK(loop.runUntil([&] { return (size = net::receiveDatagram(udp.get(), data, sizeof data, from)) > 0; }, 2000));
+    std::vector<osc::Message> written;
+    CHECK(size > 0 && osc::decode(data, std::size_t(size), written) && written.size() == 1 && written[0].address == "/level");
+}
+
+// A WebSocket client of the service that does only what the test makes it do
+class RawClient {
+public:
+    explicit RawClient(std::uint16_t port, int receiveBuffer = 0) : m_fd(net::makeSocket(AF_INET, SOCK_STREAM))
+    {
+        if (receiveBuffer) net::setOption(m_fd.get(), SOL_SOCKET, SO_RCVBUF, receiveBuffer); // before connecting: the window stays small
+        const sockaddr_in to = net::ipv4(INADDR_LOOPBACK, port);
+        CHECK(::connect(m_fd.get(), net::generic(to), sizeof to) == 0 || net::connectPending(net::lastError()));
+        const std::string upgrade = "GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+        m_out.assign(upgrade.begin(), upgrade.end());
+        const std::string listen = oscquery::commandJson("LISTEN", "/text");
+        const auto frame =
+            websocket::encodeMasked(websocket::Text, reinterpret_cast<const std::uint8_t *>(listen.data()), listen.size(), 7u);
+        m_out.insert(m_out.end(), frame.begin(), frame.end());
+    }
+    bool said() { return net::drain(m_fd.get(), m_out) && m_out.empty(); }
+    // What it was sent, up to `size` bytes; -1: the service closed the connection
+    long read(std::size_t size)
+    {
+        std::vector<char> data(size);
+        const long n = net::receiveSome(m_fd.get(), data.data(), size);
+        if (n < 0 && net::wouldBlock(net::lastError())) return 0;
+        if (n > 0 && m_got.size() < 64) m_got.append(data.data(), std::size_t(std::min<long>(n, 64)));
+        return n > 0 ? n : -1;
+    }
+    const std::string &got() const { return m_got; }
+
+private:
+    net::Fd m_fd;
+    std::vector<std::uint8_t> m_out;
+    std::string m_got;
+};
+
+// Tablets asleep and tabs put aside keep their connection and never read it: they held the places of the service for ever
+static void clientsThatSleepGiveTheirPlaceBack()
+{
+    net::Loop loop;
+    tree::Tree t;
+    const std::string words(1000, 'x');
+    tree::Node &n = t.add("/text");
+    n.type = "s";
+    n.access = 1;
+    n.get = [&words] { return ValueList{Value(words)}; };
+    net::OscService server(loop, t, "places");
+    net::ServiceOptions options;
+    options.localOnly = true;
+    options.pingMs = 100;
+    CHECK(server.start(options));
+
+    net::OscQueryClient awake(loop); // it answers the pings, and stays
+    std::string failure;
+    awake.failed = [&failure](const std::string &why) { failure = why; };
+    awake.open("127.0.0.1", server.httpPort());
+    CHECK(loop.runUntil([&] { return awake.pushes() && awake.state() == net::OscQueryClient::State::Ready; }, 5000));
+
+    std::vector<RawClient> asleep;
+    while (asleep.size() < oscquery::kMaxWebSockets - 1) asleep.emplace_back(server.httpPort());
+    CHECK(loop.runUntil(
+        [&] {
+            for (RawClient &c : asleep) c.said();
+            return server.webSocketCount() == oscquery::kMaxWebSockets;
+        },
+        5000));
+    CHECK(loop.runUntil([&] { return server.webSocketCount() == 1; }, 5000));
+
+    RawClient late(server.httpPort());
+    CHECK(loop.runUntil([&] { return late.said() && late.read(4096) >= 0 && late.got().find("\r\n") != std::string::npos; }, 3000));
+    CHECK(late.got().find(" 101 ") != std::string::npos);
+    CHECK(awake.pushes() && failure.empty());
+}
+
+// One that reads slowly is there, though its answer to a ping waits behind all it has to read
+static void aSlowReaderKeepsItsPlace()
+{
+    net::Loop loop;
+    tree::Tree t;
+    const std::string words(200000, 'x');
+    tree::Node &n = t.add("/text");
+    n.type = "s";
+    n.access = 1;
+    n.get = [&words] { return ValueList{Value(words)}; };
+    net::OscService server(loop, t, "slow reader");
+    net::ServiceOptions options;
+    options.localOnly = true;
+    options.pingMs = 100;
+    CHECK(server.start(options));
+    RawClient slow(server.httpPort(), 8192);
+    CHECK(loop.runUntil([&] { return slow.said() && server.webSocketCount() == 1; }, 3000));
+
+    const int values = loop.every(5, [&t] { t.changed("/text"); });
+    const int reads = loop.every(10, [&slow] { slow.read(16384); });
+    CHECK(!loop.runUntil([&server] { return server.webSocketCount() == 0; }, 2000)); // twenty pings
+    loop.cancel(reads);
+    CHECK(loop.runUntil([&server] { return server.webSocketCount() == 0; }, 5000));
+    loop.cancel(values);
+}
 
 static void aHostSleepsOnWhatTheLoopWaitsOn()
 {
@@ -251,6 +533,35 @@ static void aNetworkThatComesLater()
         up = true;
         CHECK(loop.runUntil([&] { return found > 0; }, 10000));
         CHECK(found == 1 && complaints == 0);
+    }
+    net::listInterfaces = real;
+}
+
+// A machine with two cards says on each the address it has there (RFC 6762, section 6.2): a phone that hears the other one cannot reach it
+static void eachCardSaysItsOwnAddress()
+{
+    static const net::InterfaceList real = net::listInterfaces;
+    constexpr std::uint32_t kElsewhere = 0xC6336401; // 198.51.100.1, on a card that is not there
+    net::listInterfaces = [](bool multicastOnly) {
+        std::vector<net::Interface> cards = real(multicastOnly);
+        for (net::Interface &i : cards) i.index = 1; // the real ones as one card, the loopback too: a machine of the CI may have no other
+        if (!multicastOnly) cards.insert(cards.begin(), {kElsewhere, 0xFFFFFF00, 4242});
+        return cards;
+    };
+    {
+        net::Loop loop;
+        const std::string name = "pxs-cards-" + std::to_string(std::random_device{}());
+        std::uint32_t address = 0;
+        net::Discovery discovery(loop);
+        discovery.found = [&](const mdns::Device &d) {
+            if (d.name == name) address = d.address;
+        };
+        CHECK(discovery.start());
+        net::Announcer announcer(loop);
+        CHECK(announcer.start(name, {{"_oscjson._tcp", 4321}}));
+        CHECK(loop.runUntil([&] { return address != 0; }, 8000));
+        const auto own = net::localAddresses();
+        CHECK(address != kElsewhere && std::find(own.begin(), own.end(), address) != own.end());
     }
     net::listInterfaces = real;
 }
@@ -702,7 +1013,7 @@ static void largeNamespace()
     CHECK(changes == 1);
 }
 
-// The two that wait for the client's poll, every quarter of a second, are tests of their own (CMakeLists.txt), so that they run beside the rest
+// Those that wait for the client's poll, or for what it gives up, are tests of their own (CMakeLists.txt), so that they run beside the rest
 int main(int argc, char **argv)
 {
     const std::string only = argc > 1 ? argv[1] : "";
@@ -717,6 +1028,10 @@ int main(int argc, char **argv)
         return pxs_test::finish("net silent-device");
     }
 #endif
+    if (only == "silent-values") {
+        aValueThatNeverComesIsLeftAlone();
+        return pxs_test::finish("net silent-values");
+    }
     CHECK(only.empty()); // a name that is none of these would pass without a test
     net::Loop limited(2);
     int ran = 0;
@@ -768,8 +1083,12 @@ int main(int argc, char **argv)
     feedbackGoesToTheSenderAndSignalsToTheTargets();
     aPageOfAnotherSiteReadsUnlessLocalOnly();
 #endif
+    aWebSocketThatClosesIsOpenedAgain();
+    clientsThatSleepGiveTheirPlaceBack();
+    aSlowReaderKeepsItsPlace();
     serveAndConsume();
     announceAndDiscover();
+    eachCardSaysItsOwnAddress();
     twoOfOneName();
     oneKnowsItself();
     aNetworkThatComesLater();

@@ -1,5 +1,7 @@
 #include "dmx_console/dmx_console.h"
 
+#include <pxs/core/app/file.h>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -65,6 +67,17 @@ std::uint64_t DmxConsole::Patch::addFixture(const std::string &name, std::uint64
     return registry.put(std::move(fixture));
 }
 
+std::string DmxConsole::Patch::problem(const device::Device &fixture) const
+{
+    if (auto why = fixture.validate(); !why.empty()) return why;
+    if (auto why = registry.patchProblem(fixture); !why.empty()) return why;
+    for (const auto &where : fixture.patches)
+        for (const auto &output : outputs)
+            if (output.id == where.endpoint)
+                if (auto why = output.universeProblem(where.universe); !why.empty()) return why;
+    return {};
+}
+
 DmxConsole::DmxConsole(const std::string &name, const core::app::Options &options, Patch patch)
     : m_app(name, options), m_patch(std::move(patch)), m_sender(m_app.loop())
 {
@@ -98,6 +111,13 @@ DmxConsole::DmxConsole(const std::string &name, const core::app::Options &option
     m_app.tree().addAction("/preset/recall", "s",
                            [this](const core::ValueList &v) { return !v.empty() && m_app.recall(v[0].text(), *m_fade); });
 
+    m_sender.stateChanged = [this](std::uint64_t id) {
+        const std::string error = m_sender.state(id).error;
+        if (error.empty() || !sendingFailed || m_told[id] == error) return;
+        m_told[id] = error;
+        const auto *endpoint = m_patch.registry.findEndpoint(id);
+        sendingFailed(endpoint ? endpoint->name : std::string(), error);
+    };
     m_sender.setOutputs(m_patch.outputs);
     send();
 }
@@ -105,6 +125,14 @@ DmxConsole::DmxConsole(const std::string &name, const core::app::Options &option
 DmxConsole::~DmxConsole()
 {
     m_app.loop().cancel(m_pending);
+}
+
+std::vector<std::string> DmxConsole::problems() const
+{
+    std::vector<std::string> out;
+    for (const auto *fixture : m_patch.registry.devices())
+        if (const auto why = m_patch.problem(*fixture); !why.empty()) out.push_back(fixture->name + ": " + why);
+    return out;
 }
 
 void DmxConsole::touched()
@@ -158,6 +186,7 @@ std::unique_ptr<DmxConsole> DmxConsole::fromJson(std::string_view text, const st
         if (error) *error = why;
         return nullptr;
     };
+    if (!core::app::nestedWithin(text)) return refuse("Not a DMX console project");
     const Json json = Json::parse(text, nullptr, false);
     if (!json.is_object() || json.value("version", Json()) != 1 || !json.contains("outputs") || !json["outputs"].is_array() ||
         !json.contains("patch") || !json.contains("app"))

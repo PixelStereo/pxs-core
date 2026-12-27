@@ -113,6 +113,38 @@ void incrementalDelivery()
     CHECK(buffer.empty());
 }
 
+void aMessageInFragments()
+{
+    Reader reader;
+    Frame frame;
+    Bytes wire;
+    const auto put = [&wire](const Bytes &b) { wire.insert(wire.end(), b.begin(), b.end()); };
+    put(clientFrame(Text, bytes("one "), /*fin*/ false));
+    put(clientFrame(Ping, bytes("!"))); // a control frame between two fragments
+    put(clientFrame(Continuation, bytes("mes"), false));
+    CHECK(reader.next(wire, 11, frame) == DecodeStatus::Frame && frame.opcode == Ping);
+    CHECK(reader.next(wire, 11, frame) == DecodeStatus::NeedMore);
+    put(clientFrame(Continuation, bytes("sage")));
+    put(clientFrame(Binary, bytes("two")));
+    CHECK(reader.next(wire, 11, frame) == DecodeStatus::Frame && frame.opcode == Text && frame.payload == bytes("one message"));
+    CHECK(reader.next(wire, 11, frame) == DecodeStatus::Frame && frame.opcode == Binary && frame.payload == bytes("two") && wire.empty());
+    // The limit is the message's, not the fragment's
+    Reader small;
+    put(clientFrame(Text, bytes("123456"), false));
+    put(clientFrame(Continuation, bytes("789012")));
+    CHECK(small.next(wire, 10, frame) == DecodeStatus::Drop);
+    // The end of nothing, a message inside another, a control frame in fragments
+    for (const Bytes &bad : {clientFrame(Continuation, bytes("x")), clientFrame(Ping, bytes("x"), false)}) {
+        Reader r;
+        Bytes b = bad;
+        CHECK(r.next(b, 100, frame) == DecodeStatus::Drop);
+    }
+    Reader r;
+    wire = clientFrame(Text, bytes("a"), false);
+    put(clientFrame(Text, bytes("b")));
+    CHECK(r.next(wire, 100, frame) == DecodeStatus::Drop);
+}
+
 void protocolViolationsDropThePeer()
 {
     Frame frame;
@@ -188,6 +220,7 @@ int main()
     roundTripThroughAClient();
     incrementalDelivery();
     protocolViolationsDropThePeer();
+    aMessageInFragments();
     refusedFromTheHeaderAlone();
     hugeLengthsDoNotOverflow();
     twoFramesInOneBuffer();

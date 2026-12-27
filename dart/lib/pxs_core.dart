@@ -14,6 +14,7 @@ library;
 
 export 'src/dmx_midi_websocket.dart';
 export 'src/controls.dart';
+export 'src/controls_page.dart';
 export 'src/interactions.dart';
 export 'src/native.dart' show Pxs, PxsException, Vec;
 export 'src/osc.dart';

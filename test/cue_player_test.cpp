@@ -107,6 +107,13 @@ void chasesATimecode()
     CHECK_EQ(player.current(), "c");
 }
 
+void refusesWhatIsTooDeep()
+{
+    CuePlayer player("Cues", local(), 2, {});
+    const std::string deep = std::string(200000, '[') + std::string(200000, ']');
+    CHECK(!player.load(R"({"version":1,"app":{},"cues":)" + deep + "}"));
+}
+
 } // namespace
 
 int main()
@@ -114,5 +121,6 @@ int main()
     isRecordedAndPlayedOverTheNetwork();
     playsItsTiming();
     chasesATimecode();
+    refusesWhatIsTooDeep();
     return finish("cue_player");
 }

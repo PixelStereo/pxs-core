@@ -1,7 +1,7 @@
 # pxs_core (Dart)
 
 Dart bindings to [pxs-core](../README.md) through its C interface (`libpxs_c`): the OSC codec, the address space (parameters, actions,
-signals, OSC applied to it, what an OSCQuery client is told), presets, DMX frames, MIDI messages, the WebSocket handshake. For the Flutter
+signals, OSC applied to it, what an OSCQuery client is told), presets, DMX frames, MIDI messages, the WebSocket handshake, the server of a controls page (`PxsControlHub`). For the Flutter
 applications on iOS and Android, and for any Dart program.
 
 The sockets are Dart's (`dart:io`): this package decides what the bytes mean and what the answer is, not how they travel.
@@ -21,6 +21,8 @@ final answer = tree.oscQueryAnswer('GET', '/layer/1/opacity?VALUE');   // answer
 
 tree.dispose();                                              // frees the native tree and the callbacks
 ```
+
+`onOutput` hears what the application changes, not what `applyPacket` wrote: with several clients, send that value to the others.
 
 Values are `null`, `bool`, `int`, `double`, `String`, `Uint8List` (a blob) and `Vec` (2 to 4 floats). The type tag decides what goes on the wire.
 

@@ -20,7 +20,7 @@ constexpr int kPollMs = 250;
 
 struct HostInfo {
     std::string name;
-    int oscPort = 0;
+    int oscPort = 0;     // OSC_PORT, else the HTTP port (the OSCQuery proposal says so); 0: the device takes no OSC
     bool listen = false; // EXTENSIONS LISTEN: it can push values over its WebSocket
     int wsPort = 0;      // WS_PORT, else the HTTP port
 };

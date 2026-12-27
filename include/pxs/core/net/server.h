@@ -24,6 +24,9 @@ struct ServiceOptions {
     // HOST_INFO: the EXTENSIONS object (empty: what this service supports, LISTEN and the PATH_ notices), and the members added to it
     // next to NAME and OSC_PORT, as the text of a JSON object (empty: WS_PORT, the port of the HTTP side)
     std::string extensionsJson, moreJson;
+    // A tablet asleep or a tab put aside keeps its WebSocket and one of the places: a client is asked this often whether it is there (a ping),
+    // and is dropped after oscquery::kMaxUnanswered of them without a word. 0: never asked
+    int pingMs = oscquery::kPingMs;
 };
 
 class OscService {

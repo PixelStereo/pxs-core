@@ -141,7 +141,12 @@ struct FakeBackend : Backend {
 
 struct FakeDelegate : Delegate {
     std::vector<std::string> events;
-    bool show = false;
+    bool show = false, all = false; // all: it takes every message itself
+    bool takes(ClientId, const std::string &type, const std::string &) override
+    {
+        if (all) events.push_back("takes " + type);
+        return all;
+    }
     bool hasShowPage() const override { return show; }
     bool servePage(const std::string &path, std::string *html, std::string *csp) override
     {
@@ -678,6 +683,38 @@ void gone()
 } // namespace
 
 // A phone that loses the network with a finger on a button: the button is let go for it
+// A phone out of the Wi-Fi's reach: its connection stays, its hand does not
+void aButtonOfAClientThatIsSilent()
+{
+    Rig r;
+    Control fog;
+    fog.id = 3, fog.name = "Fog", fog.key = "fog", fog.kind = Kind::Button;
+    r.backend.list.push_back(fog);
+    const auto value = [&r] { return r.backend.at(3)->value; };
+    const auto press = [&r](ClientId c) { r.say(c, {{"t", "set"}, {"id", "3"}, {"v", 1}}); };
+    const auto seconds = [&r](int n, const std::vector<ClientId> &awake) {
+        for (int i = 0; i < n; ++i) {
+            for (const ClientId c : awake) r.say(c, {{"t", "hb"}, {"ids", {"3"}}});
+            r.tick(1000);
+        }
+    };
+    const ClientId a = r.connect(), b = r.connect();
+    press(a);
+    r.say(a, {{"t", "set"}, {"id", "1"}, {"v", 5}});
+    seconds(10, {a});
+    CHECK(value() == 1);
+    press(b);
+    seconds(10, {b}); // a is gone, b still presses
+    CHECK(value() == 1);
+    seconds(3, {});
+    CHECK(value() == 1);
+    seconds(3, {});
+    CHECK(value() == 0);
+    CHECK(r.backend.at(1)->value == 5); // a level stays where it was put
+    seconds(2, {a, b});
+    CHECK(value() == 0); // the page says it is held, but it was let go: only a press starts it
+}
+
 void aButtonOfAClientThatIsGone()
 {
     Rig r;
@@ -756,10 +793,36 @@ void theLastWordOfABurst()
     CHECK(r.backend.at(3) != nullptr);
 }
 
+// An application with its own engine takes the messages, those past the limit included; a silent client is asked, then dropped
+void theApplicationsOwn()
+{
+    Rig r;
+    r.delegate.all = true;
+    r.hub.setMaxClients(2);
+    r.hub.setPingInterval(1000);
+    r.hub.setSharedPage(true);
+    const ClientId a = r.connect(), b = r.connect();
+    CHECK(text(r.wire[r.connect()]).find(" 429 ") != std::string::npos);
+    r.say(a, {{"t", "set"}, {"id", "1"}, {"v", 5}});
+    r.say(a, {{"t", "undo"}});
+    CHECK(r.backend.calls.empty() && r.delegate.count("takes set") == 1 && r.delegate.count("takes undo") == 1);
+    r.hub.leaveControls(b);
+    r.texts(a), r.texts(b);
+    r.hub.setCurrentPage(7);
+    r.pump();
+    CHECK(r.texts(a).size() == 1 && r.texts(b).empty());
+    r.tick(1000); // both are asked
+    r.feed(a, websocket::encodeMasked(websocket::Pong, Bytes(), 1u));
+    r.tick(1000);
+    CHECK(!r.closing.count(a) && r.closing.count(b));
+}
+
 int main()
 {
+    theApplicationsOwn();
     theLastWordOfABurst();
     aButtonOfAClientThatIsGone();
+    aButtonOfAClientThatIsSilent();
     pages();
     codeAndLock();
     origin();

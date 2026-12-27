@@ -53,4 +53,21 @@ bool writeFile(const std::string &file, std::string_view text)
     return saved;
 }
 
+bool nestedWithin(std::string_view json, std::size_t limit)
+{
+    std::size_t depth = 0;
+    bool text = false;
+    for (std::size_t i = 0; i < json.size(); ++i) {
+        const char c = json[i];
+        if (text) {
+            if (c == '\\') ++i; // the character after it does not end the text
+            else text = c != '"';
+        } else if (c == '"') text = true;
+        else if (c == '[' || c == '{') {
+            if (++depth > limit) return false;
+        } else if ((c == ']' || c == '}') && depth) --depth;
+    }
+    return true;
+}
+
 } // namespace pxs::core::app
