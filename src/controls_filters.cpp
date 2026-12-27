@@ -39,6 +39,8 @@ std::vector<interaction::Stage> filtersFromJson(std::string_view json)
     if (!v.is_array()) return out;
     for (const Json &s : v) {
         if (!s.is_object() || out.size() >= static_cast<std::size_t>(kFiltersMax)) continue;
+        // A kind this version does not have changes nothing: it must not become another one
+        if (const std::string type = jsonread::text(s, "type"); !type.empty() && !filter::kindFromKey(type)) continue;
         if (auto stage = interaction::stageFromJson(jsonbound::dump(s))) out.push_back(std::move(*stage));
     }
     return out;

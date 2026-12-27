@@ -58,13 +58,7 @@ Json filtersJson(const std::vector<interaction::Stage> &stages)
 
 std::vector<interaction::Stage> filtersOf(const Json &array)
 {
-    std::vector<interaction::Stage> out;
-    if (!array.is_array()) return out;
-    for (const Json &v : array) {
-        if (!v.is_object() || out.size() >= static_cast<std::size_t>(kFiltersMax)) continue;
-        if (auto stage = interaction::stageFromJson(jsonbound::dump(v))) out.push_back(std::move(*stage));
-    }
-    return out;
+    return filtersFromJson(jsonbound::dump(array));
 }
 
 } // namespace
