@@ -4,6 +4,7 @@
 
 #include <pxs/core/websocket/frame.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -19,6 +20,8 @@ namespace {
 
 constexpr int kRequestMs = 5000;
 constexpr int kLookupMs = 4000;
+constexpr int kRestMs = 30000;   // a value that did not come is left alone for as long
+constexpr int kReopenTicks = 12; // a WebSocket that closed is tried again every three seconds
 constexpr std::size_t kMaxBacklog = 1 << 20;
 constexpr std::size_t kMaxRequests = 8; // connections at once: a device refuses those past its own limit, and other clients want some
 
@@ -111,13 +114,18 @@ void put(std::vector<std::uint8_t> &out, const std::string &text) { out.insert(o
 } // namespace
 
 struct OscQueryClient::Impl {
+    struct Wanted {
+        std::string path, query;
+        std::function<void(const std::string &)> done;
+        std::function<void()> missing; // the device answers that it does not have it; without it, that is a failure
+        std::function<void()> lost;    // no answer, or none that can be read; without it, the device is gone
+    };
     struct Request {
         Fd fd;
         std::vector<std::uint8_t> out;
         oscquery::HttpResponse response;
         int timeout = 0;
-        std::function<void(const std::string &)> done;
-        std::function<void()> missing;
+        Wanted wanted;
     };
     struct Socket {
         Fd fd;
@@ -126,6 +134,7 @@ struct OscQueryClient::Impl {
         oscquery::HttpResponse handshake;
         std::string accept;
         bool open = false;
+        int timeout = 0; // of the handshake
     };
 
     Impl(OscQueryClient &s, Loop &l) : self(s), loop(l), random(std::random_device{}()) {}
@@ -139,17 +148,15 @@ struct OscQueryClient::Impl {
     oscquery::Follow follow;
     std::string host, name;
     std::uint16_t httpPort = 0, oscPort = 0;
+    std::uint16_t pushPort = 0; // of the WebSocket; 0: the device does not push
     std::uint32_t address = 0;
-    bool pushes = false, refreshing = false;
+    bool pushes = false, refreshing = false, checking = false;
     std::shared_ptr<int> open; // reset by close(): answers of an earlier open() are dropped
-    struct Wanted {
-        std::string path, query;
-        std::function<void(const std::string &)> done;
-        std::function<void()> missing;
-    };
     std::map<int, std::unique_ptr<Request>> requests;
     std::deque<Wanted> waiting; // for one of the requests to end
-    std::set<std::string> polling; // the values a poll is waiting for: not asked again until it has answered (or the client failed)
+    std::set<std::string> polling;               // the values that are waited for: not polled again until they have come, or were given up
+    std::map<std::string, std::int64_t> resting; // the values that did not come, and when they may be asked for again
+    int ticksWithoutSocket = 0;
     int nextRequest = 1;
     std::unique_ptr<Socket> socket;
     Fd udp;
@@ -166,10 +173,13 @@ struct OscQueryClient::Impl {
         waiting.clear();
         while (!requests.empty()) endRequest(requests.begin()->first);
         polling.clear();
+        resting.clear();
         closeSocket();
+        pushPort = 0;
+        ticksWithoutSocket = 0;
         udp.reset();
         follow.clear();
-        refreshing = pushes = false;
+        refreshing = pushes = checking = false;
         tree.clear();
         namespaceSignature.clear();
         state = State::Idle;
@@ -193,26 +203,35 @@ struct OscQueryClient::Impl {
         requests.erase(it);
     }
 
-    void get(const std::string &path, const std::string &query, std::function<void(const std::string &)> done,
-             std::function<void()> missing = {})
+    void get(Wanted wanted)
     {
-        if (requests.size() >= kMaxRequests) {
-            waiting.push_back({path, query, std::move(done), std::move(missing)});
-            return;
-        }
+        if (requests.size() >= kMaxRequests) waiting.push_back(std::move(wanted));
+        else ask(std::move(wanted));
+    }
+
+    // One of those that wait, for each that ends
+    void askNext()
+    {
+        if (waiting.empty() || requests.size() >= kMaxRequests) return;
+        Wanted next = std::move(waiting.front());
+        waiting.pop_front();
+        ask(std::move(next));
+    }
+
+    void ask(Wanted wanted)
+    {
         auto r = std::make_unique<Request>();
         r->fd = connectTo(address, httpPort);
         if (!r->fd) {
             // Told from the loop, as every other failure: never from inside the call that asked
-            loop.after(0, [this, run = std::weak_ptr<int>(open), reason = systemError()] {
-                if (run.lock()) fail(reason);
+            loop.after(0, [this, run = std::weak_ptr<int>(open), wanted = std::move(wanted), reason = systemError()] {
+                if (run.lock()) lost(wanted, reason);
             });
             return;
         }
-        put(r->out, "GET " + encodeTarget(path, query) + " HTTP/1.1\r\nHost: " + host + ':' + std::to_string(httpPort) +
+        put(r->out, "GET " + encodeTarget(wanted.path, wanted.query) + " HTTP/1.1\r\nHost: " + host + ':' + std::to_string(httpPort) +
                         "\r\nConnection: close\r\n\r\n");
-        r->done = std::move(done);
-        r->missing = std::move(missing);
+        r->wanted = std::move(wanted);
         const int id = nextRequest++;
         const Handle fd = r->fd.get();
         r->timeout = loop.after(kRequestMs, [this, id] { finish(id, "No answer"); });
@@ -248,18 +267,31 @@ struct OscQueryClient::Impl {
         loop.cancel(r->timeout);
         loop.unwatch(r->fd.get());
         requests.erase(it);
-        if (!error.empty()) return fail(error);
-        if (!waiting.empty()) { // before the answer is told: the client may be closed by it
-            Wanted next = std::move(waiting.front());
-            waiting.pop_front();
-            get(next.path, next.query, std::move(next.done), std::move(next.missing));
-        }
+        if (!error.empty()) return lost(r->wanted, error);
+        askNext(); // before the answer is told: the client may be closed by it
         const int status = r->response.status();
         if (status != 200) {
-            if (r->missing) return r->missing();
+            if (r->wanted.missing) return r->wanted.missing();
             return fail("HTTP " + std::to_string(status));
         }
-        r->done(r->response.body());
+        r->wanted.done(r->response.body());
+    }
+
+    void lost(const Wanted &wanted, const std::string &reason)
+    {
+        if (!wanted.lost) return fail(reason);
+        askNext();
+        wanted.lost();
+    }
+
+    // Something did not come from a device that is ready: asked once more who it is, it answers, whatever it says, or it is gone. Beside the
+    // other requests, which may all be waiting for what does not come
+    void check()
+    {
+        if (checking) return;
+        checking = true;
+        const auto there = [this] { checking = false; };
+        ask({"/", "HOST_INFO", [there](const std::string &) { there(); }, there, {}});
     }
 
     // -- Opening ----------------------------------------------------------
@@ -283,7 +315,8 @@ struct OscQueryClient::Impl {
                 poll = loop.every(oscquery::kPollMs, [this] { tick(); });
                 if (const auto told = self.ready) told();
             } else {
-                for (const std::string &path : follow.listening()) askValue(path, false);
+                for (const std::string &path : follow.listening())
+                    if (!resting.contains(path)) askValue(path, false);
                 if (const auto told = self.treeChanged) told();
             }
         };
@@ -309,16 +342,19 @@ struct OscQueryClient::Impl {
 
     void start()
     {
-        get("/", "HOST_INFO", [this](const std::string &body) {
-            const auto info = oscquery::parseHostInfo(body, httpPort);
-            if (!info) return fail("Not OSCQuery");
-            name = info->name;
-            oscPort = static_cast<std::uint16_t>(info->oscPort);
-            if (info->listen && info->wsPort) openSocket(static_cast<std::uint16_t>(info->wsPort));
-            get("/", "", [this](const std::string &json) {
-                readTree(json, true);
-            });
-        });
+        get({"/",
+             "HOST_INFO",
+             [this](const std::string &body) {
+                 const auto info = oscquery::parseHostInfo(body, httpPort);
+                 if (!info) return fail("Not OSCQuery");
+                 name = info->name;
+                 oscPort = static_cast<std::uint16_t>(info->oscPort);
+                 pushPort = static_cast<std::uint16_t>(info->listen ? info->wsPort : 0);
+                 if (pushPort) openSocket();
+                 get({"/", "", [this](const std::string &json) { readTree(json, true); }, {}, {}});
+             },
+             {},
+             {}});
     }
 
     void resolve()
@@ -357,6 +393,7 @@ struct OscQueryClient::Impl {
     {
         pushes = false;
         if (!socket) return;
+        loop.cancel(socket->timeout);
         loop.unwatch(socket->fd.get());
         socket.reset();
     }
@@ -377,16 +414,18 @@ struct OscQueryClient::Impl {
         loop.wantWrite(socket->fd.get(), !socket->out.empty());
     }
 
-    void openSocket(std::uint16_t port)
+    void openSocket()
     {
+        ticksWithoutSocket = 0;
         auto s = std::make_unique<Socket>();
-        s->fd = connectTo(address, port);
+        s->fd = connectTo(address, pushPort);
         if (!s->fd) return;
+        s->timeout = loop.after(kRequestMs, [this] { closeSocket(); }); // one that never answers must not keep the next try from being made
         std::uint8_t nonce[16];
         for (auto &b : nonce) b = static_cast<std::uint8_t>(random());
         const std::string key = websocket::makeKey(nonce);
         s->accept = websocket::acceptKey(key);
-        put(s->out, "GET / HTTP/1.1\r\nHost: " + host + ':' + std::to_string(port) +
+        put(s->out, "GET / HTTP/1.1\r\nHost: " + host + ':' + std::to_string(pushPort) +
                         "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key +
                         "\r\n\r\n");
         const Handle fd = s->fd.get();
@@ -405,13 +444,14 @@ struct OscQueryClient::Impl {
         for (int i = 0; i < 64 && socket; ++i) {
             const long n = receiveSome(socket->fd.get(), data, sizeof data);
             if (n < 0 && wouldBlock(lastError())) return;
-            if (n <= 0) return closeSocket(); // the values are polled from now on
+            if (n <= 0) return closeSocket(); // the values are polled until it is open again
             if (!socket->open) {
                 const auto got = socket->handshake.add(data, static_cast<std::size_t>(n));
                 if (got == oscquery::HttpResponse::State::Reading) continue;
                 if (got != oscquery::HttpResponse::State::Done || socket->handshake.status() != 101 ||
                     socket->handshake.header("sec-websocket-accept") != socket->accept)
                     return closeSocket();
+                loop.cancel(socket->timeout);
                 socket->open = pushes = true;
                 socket->in.assign(socket->handshake.rest().begin(), socket->handshake.rest().end());
                 for (const std::string &path : follow.listening()) send(websocket::Text, oscquery::commandJson("LISTEN", path));
@@ -454,31 +494,53 @@ struct OscQueryClient::Impl {
 
     void askValue(const std::string &path, bool onlyChanges)
     {
-        get(path, "VALUE", [this, path, onlyChanges](const std::string &body) {
+        polling.insert(path);
+        const auto answered = [this, path] {
             polling.erase(path);
-            const auto value = oscquery::valueAnswer(body);
-            const oscquery::RemoteNode *n = tree.find(path);
-            if (!value || !n || (onlyChanges && n->value == *value)) return;
-            tell(path, *value);
-        }, [this, path] { polling.erase(path); });
+            resting.erase(path);
+        };
+        get({path, "VALUE",
+             [this, path, onlyChanges, answered](const std::string &body) {
+                 answered();
+                 const auto value = oscquery::valueAnswer(body);
+                 const oscquery::RemoteNode *n = tree.find(path);
+                 if (!value || !n || (onlyChanges && n->value == *value)) return;
+                 tell(path, *value);
+             },
+             answered, [this, path] { // one value that does not come says nothing of the others
+                 polling.erase(path);
+                 if (follow.listening().contains(path)) resting[path] = Loop::nowMs() + kRestMs;
+                 check();
+             }});
     }
 
     void refresh()
     {
         if (state != State::Ready || refreshing) return;
         refreshing = true;
-        get("/", "", [this](const std::string &json) {
-            readTree(json, false);
-        }, [this] { refreshing = false; });
+        get({"/", "", [this](const std::string &json) { readTree(json, false); }, [this] { refreshing = false; }, {}});
     }
 
     void tick()
     {
+        // A signal has no value to poll: without the WebSocket it is not heard
+        if (pushPort && !socket && ++ticksWithoutSocket >= kReopenTicks) openSocket();
         const auto t = follow.tick(pushes);
         if (t.refresh) refresh();
         // A device that stops answering would otherwise collect a socket per value per tick, for the 5 s an unanswered request lives
         for (const std::string &path : t.values)
-            if (polling.insert(path).second) askValue(path, true);
+            if (!polling.contains(path) && !resting.contains(path)) askValue(path, true);
+        askAgain();
+    }
+
+    // The values that did not come, one at a time, the one that waited longest first: they must not hold the connections the others need
+    void askAgain()
+    {
+        const auto asked = [this](const auto &r) { return polling.contains(r.first); };
+        if (resting.empty() || std::any_of(resting.begin(), resting.end(), asked)) return;
+        const auto next =
+            std::min_element(resting.begin(), resting.end(), [](const auto &a, const auto &b) { return a.second < b.second; });
+        if (next->second <= Loop::nowMs()) askValue(next->first, true);
     }
 };
 
@@ -521,6 +583,7 @@ void OscQueryClient::listen(const std::string &path)
 void OscQueryClient::ignore(const std::string &path)
 {
     if (!m->follow.ignore(path)) return;
+    m->resting.erase(path);
     m->send(websocket::Text, oscquery::commandJson("IGNORE", path));
 }
 

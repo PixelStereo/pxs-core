@@ -1,6 +1,8 @@
 #pragma once
 // A client of one OSCQuery device: reads its description (HOST_INFO, then the tree), follows the values it is asked to (LISTEN
-// over its WebSocket; on a device that does not push they are asked for a few times a second) and writes to it over OSC.
+// over its WebSocket, opened again when it closes; on a device that does not push, and meanwhile, they are asked for a few times a second)
+// and writes to it over OSC. A value that does not come is left alone and asked for again later: only a device that does not say who it is,
+// or what it holds, any more is failed().
 #include <pxs/core/net/loop.h>
 #include <pxs/core/oscquery/client.h>
 

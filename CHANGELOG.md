@@ -45,6 +45,11 @@ decoder accepts is breaking unless it only makes a decoder stricter for packets 
 
 ### Fixed
 
+- `net::OscQueryClient`: one value that a device does not answer no longer loses the whole device. It is left alone, asked again half a minute later, and only a device that no longer says who it is or what it holds is `failed`.
+- `net::OscQueryClient` opens its WebSocket again when it closes, every three seconds: the signals of the device were never heard after that.
+- `oscquery::parseHostInfo`: a device that does not say `OSC_PORT` hears OSC on its HTTP port, as the OSCQuery proposal says. Every write to it was refused.
+- `net::OscService` asks its WebSocket clients every ten seconds whether they are there (`ServiceOptions::pingMs`) and drops those that neither say nor read anything: tablets asleep held the 32 places for ever.
+- mDNS: `net::Announcer` says on each network card the addresses of that card only (RFC 6762, section 6.2), and `mdns::Browser::setLinks` makes a device with several cards be found at an address of a network this machine is on.
 - An OSC color (`r`) or MIDI message (`m`) out of the unsigned 32-bit range is held to it: -1 went out as 0xFFFFFFFF.
 - `net::DmxSender`: an output whose network card was not there, or went, never sent again; the per-channel sACN priorities are no longer sent when every channel is ours
 - Sequences: splitting a group of steps keeps what the score said of the group (its scene, its section, the variables that hold it, its release), which was lost
