@@ -22,6 +22,8 @@
 namespace pxs::core::controls {
 namespace {
 
+constexpr std::int64_t kHandMs = 4000; // a hand that has not been heard of for as long is gone: a connection may be lost without a word
+
 using Json = nlohmann::json;
 using Bytes = std::vector<std::uint8_t>;
 
@@ -173,7 +175,7 @@ struct Hub::Impl {
         std::uint64_t watching = 0;                                  // the tile whose filters it watches (its inspector is open)
         std::string traceSeen;
         std::int64_t openedAt = 0;
-        std::set<std::uint64_t> held; // what it has set and not let go ("rel") since
+        std::map<std::uint64_t, std::int64_t> held; // what it has set and not let go ("rel") since, and when it last said so
         std::vector<Late> late;       // the last word on each control past the budget: taken as soon as it allows
     };
     struct Attempts {
@@ -257,6 +259,8 @@ struct Hub::Impl {
     bool intercept(std::uint64_t id, const std::string &type, const Json &o);
     void released(std::uint64_t id, int ball);
     void letGo(const std::set<std::uint64_t> &held);
+    void letGoOfTheSilent();
+    void stillHeld(Client &c, const Json &o);
 };
 
 // ---- the controls the page is told of
@@ -484,7 +488,7 @@ void Hub::Impl::released(std::uint64_t id, int ball)
     b.moving = true;
 }
 
-// The buttons a client that is gone was pressing: nobody else will ever let them go. One that another client presses too stays on
+// The buttons a client that is gone, or silent, was pressing: nobody else will ever let them go. One that another client presses too stays on
 void Hub::Impl::letGo(const std::set<std::uint64_t> &held)
 {
     if (held.empty() || !backend) return;
@@ -495,6 +499,37 @@ void Hub::Impl::letGo(const std::set<std::uint64_t> &held)
         moved |= backend->setValue(control.id, 0);
     }
     if (moved) controlMoved();
+}
+
+// A phone that lost its network says nothing more, and its connection may stay for minutes
+void Hub::Impl::letGoOfTheSilent()
+{
+    std::set<std::uint64_t> silent;
+    for (auto &entry : clients)
+        for (auto h = entry.second.held.begin(); h != entry.second.held.end();) {
+            if (now - h->second <= kHandMs) {
+                ++h;
+                continue;
+            }
+            silent.insert(h->first);
+            h = entry.second.held.erase(h);
+        }
+    letGo(silent);
+}
+
+// A hand that rests on a control moves nothing: it is there all the same
+void Hub::Impl::stillHeld(Client &c, const Json &o)
+{
+    const auto ids = o.find("ids");
+    if (ids == o.end() || !ids->is_array()) return;
+    for (std::size_t i = 0; i < ids->size() && i < 64; ++i) {
+        if (!(*ids)[i].is_string()) continue;
+        const std::uint64_t id = text::parseId((*ids)[i].get<std::string>());
+        const auto body = bodies.find(id);
+        if (body != bodies.end() && body->second.held) body->second.movedAt = now;
+        const auto held = c.held.find(id);
+        if (held != c.held.end()) held->second = now;
+    }
 }
 
 // ---- what a client sends
@@ -511,6 +546,7 @@ void Hub::Impl::keepLate(Client &c, const std::string &text)
 {
     const Json o = jsonbound::parseObject(text);
     const std::string type = jsonread::text(o, "t");
+    if (type == "hb") return stillHeld(c, o); // it moves nothing, and a hand that moves fast is no hand that is gone
     const std::uint64_t id = idIn(o, "id");
     const bool release = type == "rel"; // one for each finger
     if (!id || (!release && !setsAValue(type))) return;
@@ -627,16 +663,7 @@ void Hub::Impl::take(Client &c, const std::string &text)
         released(idIn(o, "id"), jsonread::integer(o, "i", -1));
         return;
     }
-    if (type == "hb") { // a hand that rests on a control moves nothing: it is there all the same
-        const auto ids = o.find("ids");
-        if (ids == o.end() || !ids->is_array()) return;
-        for (std::size_t i = 0; i < ids->size() && i < 64; ++i) {
-            if (!(*ids)[i].is_string()) continue;
-            const auto body = bodies.find(text::parseId((*ids)[i].get<std::string>()));
-            if (body != bodies.end() && body->second.held) body->second.movedAt = now;
-        }
-        return;
-    }
+    if (type == "hb") return stillHeld(c, o);
     if (!setsAValue(type)) {
         if (delegate) delegate->message(c.id, type, text);
         return;
@@ -651,7 +678,7 @@ void Hub::Impl::take(Client &c, const std::string &text)
     const auto value = o.find("v");
     if (type == "set" && value != o.end() && value->is_number()) {
         moved = backend->setValue(id, jsonread::numberOf(*value, 0.0));
-        if (moved) c.held.insert(id);
+        if (moved) c.held[id] = now;
     } else if (type == "point") {
         const std::vector<double> xy = numbersAt(o, "xy", std::size_t{3}, 0.0);
         moved = xy.size() == 2 && backend->setPoint(id, xy[0], xy[1]);
@@ -901,7 +928,8 @@ void Hub::closed(ClientId client)
     if (it == s.clients.end()) return;
     const bool was = it->second.websocket;
     if (s.delegate) s.delegate->clientGone(client);
-    const std::set<std::uint64_t> held = std::move(it->second.held);
+    std::set<std::uint64_t> held;
+    for (const auto &h : it->second.held) held.insert(h.first);
     s.clients.erase(it);
     s.letGo(held);
     if (was) s.changedClients();
@@ -935,6 +963,7 @@ void Hub::tick(std::int64_t nowMs)
         Impl::Client &c = entry.second;
         if (!c.websocket && !c.closing && nowMs - c.openedAt >= s.idleMs) s.say(c.id, {}, true);
     }
+    s.letGoOfTheSilent();
     s.push();
 }
 
@@ -955,7 +984,7 @@ void Hub::stepPhysics(std::int64_t nowMs)
             it = s.bodies.erase(it);
             continue;
         }
-        if (b.held && nowMs - b.movedAt > 4000) b.held = false; // the hand is gone without a word (a lost connection)
+        if (b.held && nowMs - b.movedAt > kHandMs) b.held = false; // the hand is gone without a word (a lost connection)
         const std::vector<double> before = b.pos;
         b.moving = motion::step(*c, b, dt);
         if (b.pos != before) {

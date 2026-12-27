@@ -113,8 +113,8 @@ inline constexpr const char *kVirtualMidiPort = "@virtual";
 // "Show Midi"; empty for an endpoint that is not virtual
 std::string virtualPortName(const Endpoint &e, Direction d);
 
-// Where a device is connected: on the endpoint `endpoint`, in or out (`direction`); a DMX circuit on the universe (the protocol's number:
-// the platform converts it to the protocol's) from the channel `start`; an audio device's channel `channel` (1: its first)
+// Where a device is connected: on the endpoint `endpoint`, in or out (`direction`); a DMX circuit on the universe (the number the
+// output's protocol gives it: see dmx::Output::universeProblem) from the channel `start`; an audio device's channel `channel` (1: its first)
 struct Patch {
     std::uint64_t endpoint = 0;
     Direction direction = Direction::Out;

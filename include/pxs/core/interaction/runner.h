@@ -183,8 +183,7 @@ private:
         std::string targetFor;
         std::array<std::string, 2> axisPaths;
         std::array<std::string, 4> channelTargets;
-        bool choiceSet = false;
-        int lastChoice = -1;
+        std::optional<std::size_t> lastChoice; // for a target that cannot be read
         std::array<double, 4> color{{0, 0, 0, 1}};
         int colorComponents = 0; // last OSC message: RGB(A), or 0 for scalar
         std::array<Processor, 4> channels;               // a whole colour: each channel's chain

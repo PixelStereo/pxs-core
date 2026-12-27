@@ -151,7 +151,7 @@ bool DmxSender::send(Link &link, int universe, const dmx::Bytes &values, std::ui
     const dmx::Output &o = link.settings;
     const auto wire = o.wireUniverse(universe);
     if (!wire) {
-        link.error = "Universe " + std::to_string(universe) + " is outside the protocol's range";
+        link.error = o.universeProblem(universe);
         return false;
     }
     std::uint8_t &sequence = link.streams[universe];

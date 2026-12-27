@@ -1562,6 +1562,7 @@ class PxsBindings {
       >();
 
   /// Applies the messages of an OSC packet from the network; returns how many nodes took one, or a negative status.
+  /// The output is not told of what was written so: an application with several clients sends the values its setters took to the others.
   int pxs_tree_apply_packet(
     ffi.Pointer<pxs_tree> tree,
     ffi.Pointer<ffi.Uint8> data,

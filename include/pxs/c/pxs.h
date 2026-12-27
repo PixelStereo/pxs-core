@@ -144,7 +144,8 @@ PXS_API int pxs_tree_add_signal(pxs_tree *tree, const char *path, const char *ty
 PXS_API int pxs_tree_remove(pxs_tree *tree, const char *path); /* PXS_OK or PXS_ERR_NOT_FOUND */
 
 PXS_API void pxs_tree_set_output(pxs_tree *tree, pxs_output_fn output, void *user); /* NULL: nothing is told */
-/* Applies the messages of an OSC packet from the network; returns how many nodes took one, or a negative status. */
+/* Applies the messages of an OSC packet from the network; returns how many nodes took one, or a negative status.
+ * The output is not told of what was written so: an application with several clients sends the values its setters took to the others. */
 PXS_API int pxs_tree_apply_packet(pxs_tree *tree, const uint8_t *data, size_t size);
 /* Says that a parameter now holds another value (its message goes to the output), or fires a signal with these values. */
 PXS_API int pxs_tree_changed(pxs_tree *tree, const char *path);

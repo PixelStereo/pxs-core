@@ -678,6 +678,38 @@ void gone()
 } // namespace
 
 // A phone that loses the network with a finger on a button: the button is let go for it
+// A phone out of the Wi-Fi's reach: its connection stays, its hand does not
+void aButtonOfAClientThatIsSilent()
+{
+    Rig r;
+    Control fog;
+    fog.id = 3, fog.name = "Fog", fog.key = "fog", fog.kind = Kind::Button;
+    r.backend.list.push_back(fog);
+    const auto value = [&r] { return r.backend.at(3)->value; };
+    const auto press = [&r](ClientId c) { r.say(c, {{"t", "set"}, {"id", "3"}, {"v", 1}}); };
+    const auto seconds = [&r](int n, const std::vector<ClientId> &awake) {
+        for (int i = 0; i < n; ++i) {
+            for (const ClientId c : awake) r.say(c, {{"t", "hb"}, {"ids", {"3"}}});
+            r.tick(1000);
+        }
+    };
+    const ClientId a = r.connect(), b = r.connect();
+    press(a);
+    r.say(a, {{"t", "set"}, {"id", "1"}, {"v", 5}});
+    seconds(10, {a});
+    CHECK(value() == 1);
+    press(b);
+    seconds(10, {b}); // a is gone, b still presses
+    CHECK(value() == 1);
+    seconds(3, {});
+    CHECK(value() == 1);
+    seconds(3, {});
+    CHECK(value() == 0);
+    CHECK(r.backend.at(1)->value == 5); // a level stays where it was put
+    seconds(2, {a, b});
+    CHECK(value() == 0); // the page says it is held, but it was let go: only a press starts it
+}
+
 void aButtonOfAClientThatIsGone()
 {
     Rig r;
@@ -760,6 +792,7 @@ int main()
 {
     theLastWordOfABurst();
     aButtonOfAClientThatIsGone();
+    aButtonOfAClientThatIsSilent();
     pages();
     codeAndLock();
     origin();

@@ -38,6 +38,16 @@ std::uint64_t DmxBoard::nextOutputId(const Registry &registry) const
     return highest + 1;
 }
 
+std::string DmxBoard::patchProblem(const Device &device) const
+{
+    if (device.kind != Kind::Dmx) return {};
+    for (const Patch &p : device.patches)
+        for (const auto &o : m_outputs)
+            if (dmxEndpointOf(o.id) == p.endpoint)
+                if (auto why = o.universeProblem(p.universe); !why.empty()) return why;
+    return {};
+}
+
 void DmxBoard::configure(const Registry &registry)
 {
     std::set<std::uint64_t> endpoints;
