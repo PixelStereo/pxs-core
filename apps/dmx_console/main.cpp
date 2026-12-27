@@ -110,8 +110,8 @@ int main(int argc, char **argv)
             return 2;
         }
     for (const auto &problem : console->problems()) std::fprintf(stderr, "%s\n", problem.c_str());
-    console->sendingFailed = [](const std::string &output, const std::string &error) {
-        std::fprintf(stderr, "%s: %s\n", output.c_str(), error.c_str());
+    console->sendingFailed = [](const std::string &where, const std::string &error) {
+        std::fprintf(stderr, "%s: %s\n", where.c_str(), error.c_str());
     };
     const auto &registry = console->patch().registry;
     for (const auto &both : registry.dmxOverlaps()) // allowed, but the last one patched has the channel
